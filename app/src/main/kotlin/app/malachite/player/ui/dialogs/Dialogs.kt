@@ -1,6 +1,7 @@
 package app.malachite.player.ui.dialogs
 
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.QueueMusic
 import app.malachite.core.i18n.tr
 import androidx.compose.foundation.border

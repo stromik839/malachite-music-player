@@ -5,7 +5,14 @@ import app.malachite.core.library.FavoritesCopies.Copy
 import app.malachite.core.library.FavoritesCopies.Manifest
 import app.malachite.core.library.FavoritesCopies.Song
 import app.malachite.core.library.FavoritesCopies.Step
+import app.malachite.core.library.FavoritesCopies.Send
 import app.malachite.core.library.LibraryLayout
+import app.malachite.core.library.ZipTransfer
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.file.Files
+import java.util.zip.ZipInputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -198,5 +205,96 @@ class FavoritesCopiesTest {
         val m = Manifest(copies = listOf(Copy(blood.path, "Кино - Группа крови.mp3", 1000, 5)), librarySize = 12)
         assertEquals(m, FavoritesCopies.decode(FavoritesCopies.encode(m)))
         assertEquals(null, FavoritesCopies.decode("not json"))
+    }
+
+    // --- taking the favourites elsewhere (a USB stick, the memory card, a ZIP)
+
+    @Test
+    fun takenElsewhereTheSongsGetTheFoldersNames() {
+        val live = song("Кино/Концерт/Группа крови.mp3", "Кино", "Группа крови", size = 2000)
+        val favs = listOf(star, live, blood)
+        val inFolder = FavoritesCopies.plan(favs, Manifest(), emptyMap(), { true }, true).filterIsInstance<Step.Add>().map { it.song.path to it.name }
+        assertEquals(inFolder, FavoritesCopies.names(favs).map { it.first.path to it.second })
+        assertEquals(setOf("Кино - Группа крови.mp3", "Кино - Группа крови (2).mp3", "Кино - Звезда по имени Солнце.flac"), FavoritesCopies.names(favs).map { it.second }.toSet())
+    }
+
+    @Test
+    fun namesFitEveryDiskAndStayDifferent() {
+        assertEquals(
+            listOf("What_.mp3", "what_ (2).mp3", "A_B.flac", "Song", "Кино - Группа крови.mp3"),
+            FavoritesCopies.portable(listOf("What?.mp3", "what_.mp3", "A:B.flac", "Song.", "Кино - Группа крови.mp3")),
+        )
+    }
+
+    @Test
+    fun aTransferAddsWhatIsNewAndNeverWritesOverOthersFiles() {
+        val sent = Copy("a.mp3", "A - B.mp3", 1000, 5)
+        assertEquals(Send.COPY, FavoritesCopies.send(1000, 5, null, null))
+        assertEquals(Send.COPY, FavoritesCopies.send(1000, 5, null, sent))
+        assertEquals(Send.SKIP, FavoritesCopies.send(1000, 5, 1000, sent))
+        // healing wrote the tags (same size, new time) or a cover (new size): sent again
+        assertEquals(Send.REPLACE, FavoritesCopies.send(1000, 9, 1000, sent))
+        assertEquals(Send.REPLACE, FavoritesCopies.send(1500, 9, 1000, sent))
+        // the copy there was cut short
+        assertEquals(Send.REPLACE, FavoritesCopies.send(1000, 5, 400, sent))
+        // not written down: the same size is taken as sent before, another size is somebody's own file
+        assertEquals(Send.SKIP, FavoritesCopies.send(1000, 5, 1000, null))
+        assertEquals(Send.THEIRS, FavoritesCopies.send(1000, 5, 77, null))
+    }
+
+    @Test
+    fun aFolderOfCopiesIsKnownByItsNote() {
+        val dir = Files.createTempDirectory("stick").toFile()
+        try {
+            assertFalse(FavoritesCopies.isCopiesFolder(dir))
+            File(dir, FavoritesCopies.TRANSFER_NOTE).writeText(FavoritesCopies.encode(Manifest()))
+            assertTrue(FavoritesCopies.isCopiesFolder(dir))
+            File(dir, FavoritesCopies.TRANSFER_NOTE).delete()
+            File(dir, FavoritesCopies.MANIFEST).writeText(FavoritesCopies.encode(Manifest()))
+            assertTrue(FavoritesCopies.isCopiesFolder(dir))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun theFavouritesGoIntoOneZipAndComeOutTheSame() {
+        val dir = Files.createTempDirectory("fav").toFile()
+        try {
+            val a = File(dir, "a.mp3").apply { writeBytes(ByteArray(300_000) { (it % 251).toByte() }) }
+            val b = File(dir, "b.flac").apply { writeBytes(ByteArray(1234) { 7 }) }
+            val out = ByteArrayOutputStream()
+            var last = 0L to 0L
+            ZipTransfer.exportFiles(listOf(a to "Избранное/Кино - Группа крови.mp3", b to "Избранное/Кино - Звезда.flac"), out, { d, t -> last = d to t })
+            assertEquals(a.length() + b.length() to a.length() + b.length(), last)
+            val got = LinkedHashMap<String, ByteArray>()
+            ZipInputStream(ByteArrayInputStream(out.toByteArray())).use { z ->
+                while (true) {
+                    val e = z.nextEntry ?: break
+                    got[e.name] = z.readBytes()
+                }
+            }
+            assertEquals(listOf("Избранное/Кино - Группа крови.mp3", "Избранное/Кино - Звезда.flac"), got.keys.toList())
+            assertTrue(got.getValue("Избранное/Кино - Группа крови.mp3").contentEquals(a.readBytes()))
+            assertTrue(got.getValue("Избранное/Кино - Звезда.flac").contentEquals(b.readBytes()))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun theMainFolderZipTakesTheFavouritesOnlyWhenAsked() {
+        val root = Files.createTempDirectory("main").toFile()
+        try {
+            File(root, "Кино/Группа крови/Группа крови.mp3").apply { parentFile.mkdirs(); writeBytes(ByteArray(10)) }
+            val fav = File(root, LibraryLayout.FAVORITES_DIR).apply { mkdirs() }
+            File(fav, "Кино - Группа крови.mp3").writeBytes(ByteArray(10))
+            File(fav, ".Кино - Звезда.flac.part").writeBytes(ByteArray(3))
+            fun names(with: Boolean) = ZipTransfer.filesToExport(root, with).map { it.relativeTo(root).invariantSeparatorsPath }.toSet()
+            assertEquals(setOf("Кино/Группа крови/Группа крови.mp3"), names(false))
+            assertEquals(setOf("Кино/Группа крови/Группа крови.mp3", "_Избранное/Кино - Группа крови.mp3"), names(true))
+        } finally {
+            root.deleteRecursively()
+        }
     }
 }

@@ -203,17 +203,20 @@ fun AddScreen() {
                     error = null
                     progress = 0f
                     stopConvert.set(false)
-                    LongTaskService.start(context, tr("Перевод песни в другой формат"))
+                    LongTaskService.start(context, tr("Перевод песни в другой формат"), "convert")
                     scope.launch {
-                        if (fix) {
-                            result = SongTools.fixExtension(p)
-                        } else if (chosen != null) {
-                            SongTools.convert(context, p, chosen, stopped = { stopConvert.get() }) { f ->
-                                progress = f
-                                LongTaskService.progress(context, p.name, (f * 100).toInt(), 100)
-                            }.onSuccess { result = it }.onFailure { error = it.message ?: it.javaClass.simpleName }
+                        try {
+                            if (fix) {
+                                result = SongTools.fixExtension(p)
+                            } else if (chosen != null) {
+                                SongTools.convert(context, p, chosen, stopped = { stopConvert.get() }) { f ->
+                                    progress = f
+                                    LongTaskService.progress(context, p.name, (f * 100).toInt(), 100)
+                                }.onSuccess { result = it }.onFailure { error = it.message ?: it.javaClass.simpleName }
+                            }
+                        } finally {
+                            LongTaskService.stop(context, "convert")
                         }
-                        LongTaskService.stop(context)
                         working = false
                         // the song has a new file now: it is chosen again from its new place
                         if (error == null) { picked = null; about = "" }

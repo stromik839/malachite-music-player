@@ -254,7 +254,7 @@ class HealingEngine(
         scope.launch {
             for (job in queue) {
                 _state.update { it.copy(running = job.kind, queued = it.queued - job.kind, progress = null) }
-                LongTaskService.start(context, tr("Исцеление: ${title(job.kind)}"))
+                LongTaskService.start(context, tr("Исцеление: ${title(job.kind)}"), KEY_SERVICE)
                 cancelRequested = false
                 var session: File? = null
                 val startedAt = android.os.SystemClock.elapsedRealtime()
@@ -341,7 +341,7 @@ class HealingEngine(
                             (if (report.albumHints.isNotEmpty()) tr(". Для ${report.albumHints.size} песен по найденной обложке известен альбом — смотрите «Пустые альбомы»") else ""),
                     )
                 }
-                if (_state.value.queued.isEmpty()) LongTaskService.stop(context)
+                if (_state.value.queued.isEmpty()) LongTaskService.stop(context, KEY_SERVICE)
             }
         }
     }
@@ -1152,6 +1152,9 @@ class HealingEngine(
     }
 
     companion object {
+        /** Healing's hold on the long-task service (see [LongTaskService.start]). */
+        private const val KEY_SERVICE = "heal"
+
         /** Catalogues whose own picture comes with a downloaded song (see the online section). */
         private val DOWNLOAD_COVER_SOURCES = setOf("Internet Archive", "Audius", "Deezer")
         private val PICTURE_EXT = setOf("jpg", "jpeg", "png", "webp", "bmp")

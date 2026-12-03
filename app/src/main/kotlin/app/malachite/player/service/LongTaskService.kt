@@ -53,7 +53,14 @@ class LongTaskService : Service() {
         @Volatile private var currentTitle = ""
         @Volatile private var lastUpdate = 0L
 
-        fun start(context: Context, title: String) {
+        /**
+         * Who needs the service now (healing, a transfer, an export…): it is stopped only when the
+         * last of them is done – one task ending must not leave another one unprotected.
+         */
+        private val holders = java.util.Collections.synchronizedSet(HashSet<String>())
+
+        fun start(context: Context, title: String, key: String = "task") {
+            holders += key
             try {
                 ContextCompat.startForegroundService(context, Intent(context, LongTaskService::class.java).putExtra(EXTRA_TITLE, title))
             } catch (e: Exception) {
@@ -70,8 +77,9 @@ class LongTaskService : Service() {
             runCatching { nm.notify(NOTIFICATION_ID, build(context, currentTitle, text, done, total)) }
         }
 
-        fun stop(context: Context) {
-            context.stopService(Intent(context, LongTaskService::class.java))
+        fun stop(context: Context, key: String = "task") {
+            holders -= key
+            if (holders.isEmpty()) context.stopService(Intent(context, LongTaskService::class.java))
         }
 
         private fun build(context: Context, title: String, text: String, done: Int, total: Int): Notification {

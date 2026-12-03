@@ -1,8 +1,12 @@
 package app.malachite.player.ui.components
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,11 +15,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,8 +41,10 @@ import androidx.compose.ui.unit.dp
 import app.malachite.core.i18n.tr
 import app.malachite.player.MalachiteApp
 import app.malachite.player.data.FavoritesFolder
+import app.malachite.player.data.FavoritesTransfer
 import app.malachite.player.data.sizeText
 import app.malachite.player.ui.LocalNavigator
+import app.malachite.player.ui.settings.Hint
 import app.malachite.player.ui.settings.SwitchRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -173,3 +181,78 @@ fun FavoritesFolderState(st: FavoritesFolder.Status) {
         st.problem?.let { Text(it, style = small, color = MaterialTheme.colorScheme.error) }
     }
 }
+
+/**
+ * Taking the songs with a heart elsewhere (Settings → «Перенос и резервные копии»): into a folder –
+ * a USB stick, the memory card, a folder of the phone – or into one ZIP file.
+ */
+@Composable
+fun FavoritesTransferControls() {
+    val g = MalachiteApp.graph
+    val nav = LocalNavigator.current
+    val s by g.settings.state.collectAsState()
+    val folderState by g.favoritesFolder.status.collectAsState()
+    val t by g.favoritesTransfer.state.collectAsState()
+    val small = MaterialTheme.typography.bodySmall
+    val dim = MaterialTheme.colorScheme.onSurfaceVariant
+    // what goes, and where the songs went last time: looked up off the main thread
+    var what by remember { mutableStateOf<Triple<Int, Long, Boolean>?>(null) }
+    var last by remember { mutableStateOf<Pair<Uri, String>?>(null) }
+    LaunchedEffect(s.favoritesFolder, folderState.copies, t.running) {
+        if (t.running) return@LaunchedEffect
+        val (w, l) = withContext(Dispatchers.IO) {
+            val x = g.favoritesTransfer.what()
+            Triple(x.items.size, x.items.sumOf { it.file.length() }, x.fromFolder) to g.favoritesTransfer.lastPlace()
+        }
+        what = w
+        last = l
+    }
+    val toFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) g.favoritesTransfer.toFolder(uri) }
+    val toZip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri -> if (uri != null) g.favoritesTransfer.toZip(uri) }
+
+    Hint(tr("Все песни с сердечком одной папкой — на флешку, карту памяти, компьютер, другой телефон или в машину. Имена — «Исполнитель - Название»."))
+    what?.let { (n, bytes, fromFolder) ->
+        Text(
+            when {
+                n == 0 -> tr("Песен с сердечком пока нет")
+                fromFolder -> tr("Перенесётся папка «${g.favoritesFolder.folderName()}»: $n песен • ${sizeText(bytes)}")
+                else -> tr("Перенесутся песни с сердечком прямо из библиотеки: $n • ${sizeText(bytes)}")
+            },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        if (fromFolder && folderState.working) Text(tr("Папка ещё собирается: перенесётся то, что уже скопировано"), style = small, color = dim)
+    }
+    if (t.running) FavoritesTransferProgress(t)
+    else {
+        val any = (what?.first ?: 0) > 0
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            // a phone without the system's file picker (some TV boxes) says so instead of closing the player
+            Button(enabled = any, onClick = {
+                runCatching { toFolder.launch(null) }.onFailure { nav.toast(tr("На этом устройстве нет окна выбора папки")) }
+            }) { Text(tr("Скопировать в папку…")) }
+            OutlinedButton(enabled = any, onClick = {
+                runCatching { toZip.launch(g.favoritesTransfer.targetName() + ".zip") }.onFailure { nav.toast(tr("На этом устройстве нет окна сохранения файла")) }
+            }) { Text(tr("Упаковать в ZIP")) }
+        }
+        last?.let { (uri, name) ->
+            OutlinedButton(enabled = any, onClick = { g.favoritesTransfer.toFolder(uri) }) {
+                Text(tr("Докопировать в «$name»"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+    t.result?.let { Text(it, style = small, color = if (t.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
+    Hint(tr("«Скопировать в папку…»: выберите флешку, карту памяти или папку — в ней появится папка «Избранное». Повторно туда же копируются только новые и изменившиеся песни, остальные пропускаются; там ничего не удаляется, и чужие файлы с теми же именами не перезаписываются. «Упаковать в ZIP» — один файл, чтобы отправить в мессенджер, в облако или на компьютер."))
+}
+
+/** How far taking the favourites elsewhere has got, with a way to stop it. */
+@Composable
+fun FavoritesTransferProgress(t: FavoritesTransfer.State) {
+    val g = MalachiteApp.graph
+    Text(
+        if (t.zip) tr("Упаковываю ${t.done} из ${t.total}: ${t.now}") else tr("Переношу ${minOf(t.done + 1, t.total)} из ${t.total}: ${t.now}"),
+        style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+    )
+    LinearProgressIndicator(progress = { if (t.total > 0) t.done.toFloat() / t.total else 0f }, modifier = Modifier.fillMaxWidth())
+    OutlinedButton(onClick = { g.favoritesTransfer.stop() }) { Text(tr("Остановить")) }
+}
+

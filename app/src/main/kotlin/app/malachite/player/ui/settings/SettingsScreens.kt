@@ -869,23 +869,41 @@ fun SettingsBackupScreen() {
     var progress by remember { mutableStateOf(0f) }
     var msg by remember { mutableStateOf<String?>(null) }
     var sizes by remember { mutableStateOf(g.library.safe?.backupSize() to g.library.safe?.trashSize()) }
+    // the folder of favourites goes into the ZIP only when asked: on a new phone it is made again from the hearts
+    var withFavorites by remember { mutableStateOf(false) }
+    var favoritesBytes by remember { mutableStateOf(0L) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        favoritesBytes = withContext(Dispatchers.IO) {
+            val root = g.library.root ?: return@withContext 0L
+            app.malachite.core.library.FavoritesCopies.FOLDERS.map { java.io.File(root, it) }.filter { it.isDirectory }
+                .sumOf { d -> d.listFiles().orEmpty().filter { it.isFile }.sumOf { it.length() } }
+        }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         val root = g.library.root
         if (uri == null || root == null) return@rememberLauncherForActivityResult
         busy = true; msg = null
-        LongTaskService.start(context, tr("Экспорт главной папки в ZIP"))
+        LongTaskService.start(context, tr("Экспорт главной папки в ZIP"), "export")
+        val favorites = withFavorites
         scope.launch {
-            val r = withContext(Dispatchers.IO) {
-                // the copy of the settings in the main folder goes into the archive as they are now
-                g.settings.flush()
-                runCatching {
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
-                        ZipTransfer.export(root, out, { d, t -> progress = if (t > 0) d.toFloat() / t else 0f; LongTaskService.progress(context, tr("Экспорт"), (progress * 100).toInt(), 100) })
-                    } ?: error(tr("не удалось открыть файл"))
+            val r = try {
+                withContext(Dispatchers.IO) {
+                    // the copy of the settings in the main folder goes into the archive as they are now
+                    g.settings.flush()
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            ZipTransfer.export(
+                                root, out,
+                                { d, t -> progress = if (t > 0) d.toFloat() / t else 0f; LongTaskService.progress(context, tr("Экспорт"), (progress * 100).toInt(), 100) },
+                                withFavorites = favorites,
+                            )
+                        } ?: error(tr("не удалось открыть файл"))
+                    }
                 }
+            } finally {
+                LongTaskService.stop(context, "export")
             }
-            LongTaskService.stop(context)
             busy = false
             msg = r.fold({ tr("Готово. Перенесите ZIP на другой телефон и распакуйте (или используйте «Импорт ZIP»).") }, { tr("Ошибка: ${it.message}") })
         }
@@ -893,14 +911,17 @@ fun SettingsBackupScreen() {
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         busy = true; msg = null
-        LongTaskService.start(context, tr("Импорт ZIP"))
+        LongTaskService.start(context, tr("Импорт ZIP"), "import")
         scope.launch {
-            val r = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { input -> ZipTransfer.import(input, Storage.primaryRoot()) }
+            val r = try {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { input -> ZipTransfer.import(input, Storage.primaryRoot()) }
+                    }
                 }
+            } finally {
+                LongTaskService.stop(context, "import")
             }
-            LongTaskService.stop(context)
             busy = false
             val root = r.getOrNull()
             msg = if (root != null && LibraryStore.isLibraryRoot(root)) {
@@ -912,11 +933,16 @@ fun SettingsBackupScreen() {
     SettingsPage {
         Group(tr("Перенос на другое устройство")) {
             Hint(tr("Главная папка упаковывается в ZIP без сжатия: файлы внутри не меняются. Внутри — все песни, плейлисты, тексты, синхронизация, избранное и настройки."))
+            if (favoritesBytes > 0) SwitchRow(
+                tr("Вместе с папкой «Избранное»"), withFavorites,
+                tr("+${app.malachite.player.data.sizeText(favoritesBytes)}. Не обязательно: на новом телефоне папка соберётся сама, из сердечек"),
+            ) { withFavorites = it }
             Button(enabled = !busy && g.library.root != null, onClick = { exportLauncher.launch((g.library.root?.name ?: "Malachite") + ".zip") }) { Text(tr("Экспорт в ZIP")) }
             OutlinedButton(enabled = !busy, onClick = { importLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*")) }) { Text(tr("Импорт ZIP (распаковать во внутреннюю память)")) }
             if (busy) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
             msg?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         }
+        Group(tr("Папка «Избранное»")) { app.malachite.player.ui.components.FavoritesTransferControls() }
         Group(tr("Резервные копии и корзина")) {
             Text(tr("Копии оригиналов после исцеления: %.1f МБ").format((sizes.first ?: 0L) / 1048576.0))
             Text(tr("Корзина (удалённые клоны и песни): %.1f МБ").format((sizes.second ?: 0L) / 1048576.0))

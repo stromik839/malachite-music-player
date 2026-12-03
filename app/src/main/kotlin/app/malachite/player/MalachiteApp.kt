@@ -46,6 +46,7 @@ class AppGraph(val context: Context) {
     val autoHeal = app.malachite.player.heal.AutoHeal(settings, healing).also { a -> library.onNewSongs = { paths -> a.newSongs(paths) } }
     /** The folder of favourites: copies of the songs with a heart, kept in step (when switched on). */
     val favoritesFolder = app.malachite.player.data.FavoritesFolder(settings, library, healing)
+    val favoritesTransfer = app.malachite.player.data.FavoritesTransfer(context, settings, library, favoritesFolder)
     /**
      * Work started from a window that may close before it ends (tags written, an album renamed):
      * closing the window must not cut the work off in the middle of a file.

@@ -274,6 +274,61 @@ def step(name, ru=None, regex=None, desc=False, lowest=False, scroll=0, wait=12,
         time.sleep(1.5)
 
 
+
+def in_app():
+    """Whether the player's window is the one in front (not the system's file picker)."""
+    out = adb("shell", "dumpsys", "window")
+    focus = re.findall(r"mCurrentFocus=.*", out)
+    return any(PKG in f for f in focus)
+
+
+def back_to_app():
+    for _ in range(3):
+        if in_app():
+            return
+        back()
+    if not in_app():
+        adb("shell", "monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
+        time.sleep(3)
+
+
+def system_tap(regex, wait=8, desc=False):
+    """Taps an element of a system window (the file picker): its words are the system's own."""
+    end = time.time() + wait
+    while time.time() < end:
+        n = find(dump(), regex=regex, desc=desc)
+        if n:
+            tap(n)
+            time.sleep(2)
+            return True
+        time.sleep(1)
+    return False
+
+
+def pick_folder(name):
+    """In the system's folder picker: open the phone's folder [name] and allow the player to use it."""
+    if not system_tap(rf"^{re.escape(name)}$", wait=6):
+        # the picker opened somewhere else: the phone's storage from the list of places
+        system_tap(r"(?i)^show roots$", wait=4, desc=True)
+        system_tap(r"(?i)(android sdk built for|sdk_gphone|internal (shared )?storage|^aosp)", wait=6)
+        if not system_tap(rf"^{re.escape(name)}$", wait=6):
+            return False
+    if not system_tap(r"(?i)^(select|use this folder|allow access to .*)$", wait=8):
+        return False
+    system_tap(r"(?i)^allow$", wait=6)
+    return True
+
+
+def wait_text(regex, seconds):
+    end = time.time() + seconds
+    while time.time() < end:
+        n = find(dump(), regex=regex)
+        if n:
+            return n["text"]
+        time.sleep(2)
+    return None
+
+
 adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity")
 time.sleep(6)
 screen("start")
@@ -582,6 +637,47 @@ if step("Settings", "Настройки", desc=True, optional=True):
     scroll_top()
     if step("Settings: recognition by sound", "Узнавание песен по звуку", optional=True, scroll=4):
         screen("settings sound recognition")
+        back()
+    # the favourites taken elsewhere: into the phone's «Music» through the system's folder picker
+    # (twice: the second time nothing is copied again), then into one ZIP file
+    scroll_top()
+    if step("Settings: moving and backups", "Перенос и резервные копии", optional=True, scroll=8):
+        time.sleep(1)
+        songs_in_library = adb("shell", "find /sdcard/Malachite -type f -name '*.mp3' | grep -v _Favorites | wc -l").strip()
+        if step("Favourites: copy into a folder", "Скопировать в папку…", optional=True, scroll=6):
+            time.sleep(3)
+            screen("the system's folder picker")
+            picked = pick_folder("Music")
+            back_to_app()
+            done = wait_text(pattern("Готово. В «{}»:")[:-1], 60) if picked else None
+            listing = adb("shell", "ls", "-a", "/sdcard/Music/Favorites")
+            sent = [l.strip() for l in listing.splitlines() if re.search(r"\.(mp3|flac|ogg|opus|m4a|wav)$", l.strip(), re.I)]
+            print(f"  favourites copied into Music/Favorites: {sent}; note there: {'.malachite-transfer.json' in listing}; the player says: {done}")
+            if len(sent) < 3:
+                print(f"::warning::Android API {API}: the favourites were not copied through the folder picker ({'picked' if picked else 'the picker could not be worked'})")
+            elif step("Favourites: bring the folder up to date", "Докопировать в «{}»", optional=True, scroll=6, wait=15):
+                again = wait_text(pattern("Готово. В «{}»:")[:-1], 60)
+                print(f"  the second time: {again}")
+            screen("favourites taken into a folder")
+        back_to_app()
+        if step("Favourites: pack into a ZIP", "Упаковать в ZIP", optional=True, scroll=6):
+            time.sleep(3)
+            screen("the system's save window")
+            saved = system_tap(r"(?i)^save$", wait=8)
+            back_to_app()
+            done = wait_text(pattern("Готово: {} песен в ZIP, {}"), 60) if saved else None
+            zips = adb("shell", "ls", "/sdcard/Download")
+            print(f"  favourites packed: {done}; in Download: {[l for l in zips.split() if l.endswith('.zip')]}")
+            if not done:
+                print(f"::warning::Android API {API}: the favourites ZIP was not made through the save window")
+        back_to_app()
+        # the copies in «Music» are not new songs: the library must not take them in once more
+        time.sleep(15)
+        after = adb("shell", "find /sdcard/Malachite -type f -name '*.mp3' | grep -v _Favorites | wc -l").strip()
+        print(f"  songs in the main folder before the transfer: {songs_in_library}, after: {after}")
+        if songs_in_library.isdigit() and after.isdigit() and int(after) > int(songs_in_library):
+            print(f"::warning::Android API {API}: the copies taken into Music came back into the library as new songs")
+            missing.append("copies taken elsewhere stay out of the library")
         back()
     # which build is installed, and what it brought
     scroll_top()

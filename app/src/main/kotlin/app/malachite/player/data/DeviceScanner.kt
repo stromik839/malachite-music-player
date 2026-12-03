@@ -167,7 +167,13 @@ class DeviceScanner(
             }
         }
         listedFromWalk = out.size - listedFromIndex
-        return out.values.toList()
+        // copies the player took somewhere itself (the favourites in «Music», on the memory card):
+        // the library has those songs already
+        val copies = HashMap<String, Boolean>()
+        return out.values.filter { f ->
+            val dir = f.parentFile ?: return@filter true
+            !copies.getOrPut(dir.path) { app.malachite.core.library.FavoritesCopies.isCopiesFolder(dir) }
+        }
     }
 
     private companion object {

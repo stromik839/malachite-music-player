@@ -2,6 +2,7 @@ package app.malachite.core.library
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.io.File
 
 /**
  * The folder of favourites: a copy of every song with a heart, all in one folder of the main
@@ -26,6 +27,19 @@ object FavoritesCopies {
 
     /** Keeps the copies out of Android's media index: other players would show every favourite twice. */
     const val NO_MEDIA = ".nomedia"
+
+    /**
+     * The hidden note a transfer leaves in the folder it filled (on a USB stick, the memory card, a
+     * folder of the phone): what it sent there, so that the next transfer only adds what is new.
+     */
+    const val TRANSFER_NOTE = ".malachite-transfer.json"
+
+    /**
+     * A folder the player filled with copies itself: the folder of favourites, or one it took them
+     * to. The search for new songs on the phone leaves such a folder alone – the copies are not new
+     * songs, the library has them already.
+     */
+    fun isCopiesFolder(dir: File): Boolean = File(dir, MANIFEST).isFile || File(dir, TRANSFER_NOTE).isFile
 
     @Serializable
     data class Copy(
@@ -214,6 +228,76 @@ object FavoritesCopies {
             }
         }
         return ordered(steps)
+    }
+
+    /**
+     * Names for taking [favorites] somewhere as they are, without the folder: «Artist - Title.ext»,
+     * numbered when two would have the same name – the names a new folder of favourites gives them.
+     */
+    fun names(favorites: List<Song>): List<Pair<Song, String>> {
+        val bases = favorites.associate { it.path to baseName(it) }
+        val taken = HashSet<String>()
+        return favorites.sortedWith(compareBy<Song>({ bases.getValue(it.path).lowercase() }, { it.path })).map { s ->
+            val b = bases.getValue(s.path)
+            var n = 1
+            var name = fileName(b, n, s.extension)
+            while (!taken.add(name.lowercase())) {
+                n++
+                name = fileName(b, n, s.extension)
+            }
+            s to name
+        }
+    }
+
+    private val NOT_ON_EVERY_DISK = Regex("[\\\\/:*?\"<>|\\u0000-\\u001F\\u007F]")
+
+    /**
+     * [names] made fit for any disk – a USB stick or a memory card is mostly FAT, which takes no
+     * «?», «:», «"»… and does not tell «a» from «A» – and still different from each other there.
+     */
+    fun portable(names: List<String>): List<String> {
+        val taken = HashSet<String>()
+        return names.map { original ->
+            val clean = NOT_ON_EVERY_DISK.replace(original, "_").trim().trimEnd('.').ifEmpty { "_" }
+            val dot = clean.lastIndexOf('.')
+            val base = if (dot > 0) clean.substring(0, dot) else clean
+            val ext = if (dot > 0) clean.substring(dot + 1) else ""
+            var n = 1
+            var name = clean
+            while (!taken.add(name.lowercase())) {
+                n++
+                name = fileName(base, n, ext)
+            }
+            name
+        }
+    }
+
+    /** What a transfer does with one song in the folder it fills. */
+    enum class Send {
+        /** Not there yet: copied. */
+        COPY,
+
+        /** Put there by an earlier transfer, but the song changed since (or the copy there is broken): copied again. */
+        REPLACE,
+
+        /** There already, the same: left as it is. */
+        SKIP,
+
+        /** A file of that name the player did not put there: never written over. */
+        THEIRS,
+    }
+
+    /**
+     * What to do with a song of [size] bytes changed at [modified], when the folder it is taken to
+     * has [there] bytes under its name (null: no such file) and the last transfer wrote down [sent]
+     * for that name (null: nothing).
+     */
+    fun send(size: Long, modified: Long, there: Long?, sent: Copy?): Send = when {
+        there == null -> Send.COPY
+        // sent before, but the note was not written (the transfer was cut off): the same size is the same song
+        sent == null -> if (there == size) Send.SKIP else Send.THEIRS
+        sent.sourceSize == size && sent.sourceModified == modified && there == size -> Send.SKIP
+        else -> Send.REPLACE
     }
 
     /** First what frees names and space (drops, removals), then renames, then the copying. */

@@ -319,16 +319,19 @@ fun ImportPanel(doneLabel: String = tr("Готово"), onFinished: () -> Unit =
             Button(enabled = toImport.isNotEmpty() && !busy, onClick = {
                 busy = true
                 stopImport.set(false)
-                LongTaskService.start(context, tr("Сбор музыки в главную папку"))
+                LongTaskService.start(context, tr("Сбор музыки в главную папку"), "gather")
                 scope.launch {
-                    result = withContext(Dispatchers.IO) {
-                        g.deviceScanner.import(toImport, stopped = { stopImport.get() }) { d, t, name ->
-                            progress = (if (t > 0) d.toFloat() / t else 0f) to tr("Копирую $d из $t: $name")
-                            LongTaskService.progress(context, name, d, t)
+                    try {
+                        result = withContext(Dispatchers.IO) {
+                            g.deviceScanner.import(toImport, stopped = { stopImport.get() }) { d, t, name ->
+                                progress = (if (t > 0) d.toFloat() / t else 0f) to tr("Копирую $d из $t: $name")
+                                LongTaskService.progress(context, name, d, t)
+                            }
                         }
+                        withContext(Dispatchers.IO) { g.library.rescan() }
+                    } finally {
+                        LongTaskService.stop(context, "gather")
                     }
-                    withContext(Dispatchers.IO) { g.library.rescan() }
-                    LongTaskService.stop(context)
                     busy = false
                 }
             }) { Text(tr("Добавить ${toImport.size} в главную папку")) }

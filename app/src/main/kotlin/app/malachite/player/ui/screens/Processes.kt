@@ -82,6 +82,8 @@ fun ProcessesScreen() {
                 if (scan.total > 0) Text("${scan.done} / ${scan.total}", style = MaterialTheme.typography.bodySmall)
             } else Hint(tr("Главная папка сейчас не перечитывается."))
         }
+        val moving by g.favoritesTransfer.state.collectAsState()
+        if (moving.running) Group(tr("Перенос избранного")) { app.malachite.player.ui.components.FavoritesTransferProgress(moving) }
         val folder by g.favoritesFolder.status.collectAsState()
         val folderOn = g.settings.state.collectAsState().value.favoritesFolder
         if (folderOn || folder.working) Group(tr("Папка «Избранное»")) {

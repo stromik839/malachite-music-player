@@ -24,29 +24,48 @@ object ZipTransfer {
     /** Parts of `.malachite` that are machine-local and not exported. */
     private val SKIP = setOf("work", "journal", "backup", "trash")
 
-    fun filesToExport(root: File): List<File> = root.walkTopDown()
+    /** The files of the main folder that go into the archive; [withFavorites]: the folder of favourites too. */
+    fun filesToExport(root: File, withFavorites: Boolean = false): List<File> = root.walkTopDown()
         .onEnter { d ->
             val rel = d.relativeTo(root).invariantSeparatorsPath
             // the folder of favourites holds only copies: they are made again from the hearts
-            rel !in FavoritesCopies.FOLDERS &&
+            (withFavorites || rel !in FavoritesCopies.FOLDERS) &&
                 !(rel.startsWith(LibraryLayout.DATA_DIR + "/") && rel.removePrefix(LibraryLayout.DATA_DIR + "/").substringBefore('/') in SKIP)
         }
-        .filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".malachite-old") }
+        .filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".renaming") && !it.name.endsWith(".malachite-old") }
         .toList()
 
     /**
      * Writes the archive to [out]. The top-level folder inside the zip is the main folder's name.
      * [progress] gets (bytesDone, bytesTotal).
      */
-    fun export(root: File, out: OutputStream, progress: (Long, Long) -> Unit = { _, _ -> }, cancelled: () -> Boolean = { false }) {
-        val files = filesToExport(root)
-        val total = files.sumOf { it.length() }
-        var done = 0L
+    fun export(
+        root: File,
+        out: OutputStream,
+        progress: (Long, Long) -> Unit = { _, _ -> },
+        cancelled: () -> Boolean = { false },
+        withFavorites: Boolean = false,
+    ) {
         val top = root.name
+        exportFiles(filesToExport(root, withFavorites).map { it to top + "/" + it.relativeTo(root).invariantSeparatorsPath }, out, progress, cancelled)
+    }
+
+    /**
+     * Writes [entries] – a file and its path inside the archive – to [out] as a ZIP without
+     * compression. [progress] gets (bytesDone, bytesTotal) after every file.
+     */
+    fun exportFiles(
+        entries: List<Pair<File, String>>,
+        out: OutputStream,
+        progress: (Long, Long) -> Unit = { _, _ -> },
+        cancelled: () -> Boolean = { false },
+    ) {
+        val total = entries.sumOf { it.first.length() }
+        var done = 0L
         ZipOutputStream(BufferedOutputStream(out, 512 * 1024)).use { zip ->
             zip.setMethod(ZipOutputStream.STORED)
             val buf = ByteArray(256 * 1024)
-            for (f in files) {
+            for ((f, path) in entries) {
                 if (cancelled()) throw IOException("cancelled")
                 val crc = CRC32()
                 FileInputStream(f).use { input ->
@@ -56,7 +75,7 @@ object ZipTransfer {
                         crc.update(buf, 0, n)
                     }
                 }
-                val entry = ZipEntry(top + "/" + f.relativeTo(root).invariantSeparatorsPath).apply {
+                val entry = ZipEntry(path).apply {
                     method = ZipEntry.STORED
                     size = f.length()
                     compressedSize = f.length()
@@ -66,6 +85,7 @@ object ZipTransfer {
                 zip.putNextEntry(entry)
                 FileInputStream(f).use { input ->
                     while (true) {
+                        if (cancelled()) throw IOException("cancelled")
                         val n = input.read(buf)
                         if (n < 0) break
                         zip.write(buf, 0, n)

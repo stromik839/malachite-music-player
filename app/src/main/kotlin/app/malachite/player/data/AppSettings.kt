@@ -374,6 +374,8 @@ data class AppSettings(
     val favoritesFolder: Boolean = false,
     /** Other players see those copies too; off: a ".nomedia" keeps them from showing every favourite twice. */
     val favoritesFolderVisible: Boolean = false,
+    /** The folder the favourites were last taken to (a document tree: a USB stick, the memory card…); "": none. */
+    val favoritesTransferTo: String = "",
     val albumGridColumns: Int = 2,
     // ---- lyrics
     val lyricsAutoSearch: Boolean = true,

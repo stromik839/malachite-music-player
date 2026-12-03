@@ -5614,3 +5614,101 @@ Turn it on at the top of the “Favorites” tab and a folder “_Favorites” w
 К избранному
 To favourites
 
+Перенос избранного
+Taking the favourites elsewhere
+
+Избранное в ZIP
+Favourites into a ZIP
+
+папка недоступна — флешка или карта памяти вставлена?
+the folder can't be reached — is the USB stick or memory card in?
+
+нет песен с сердечком
+there are no songs with a heart
+
+не получилось создать папку «{}» — в это место нельзя записывать?
+couldn't make the folder “{}” — can nothing be written there?
+
+скопировано {}
+copied {}
+
+уже были там {}
+already there {}
+
+не тронуто чужих файлов с теми же именами: {}
+others' files with the same names left alone: {}
+
+не получилось {}
+failed {}
+
+Остановлено. В «{}»:
+Stopped. Into “{}”:
+
+Готово. В «{}»:
+Done. Into “{}”:
+
+это главная папка плеера или папка внутри неё — выберите другое место
+that is the player's main folder or a folder inside it — choose another place
+
+Остановлено: файл ZIP удалён
+Stopped: the ZIP file was deleted
+
+Готово: {} песен в ZIP, {}
+Done: {} songs in the ZIP, {}
+
+Все песни с сердечком одной папкой — на флешку, карту памяти, компьютер, другой телефон или в машину. Имена — «Исполнитель - Название».
+All songs with a heart as one folder — onto a USB stick, a memory card, a computer, another phone or into the car. Named “Artist - Title”.
+
+Песен с сердечком пока нет
+No songs with a heart yet
+
+Перенесётся папка «{}»: {} песен • {}
+The folder “{}” will be taken: {} songs • {}
+
+Перенесутся песни с сердечком прямо из библиотеки: {} • {}
+The songs with a heart will be taken straight from the library: {} • {}
+
+Папка ещё собирается: перенесётся то, что уже скопировано
+The folder is still being filled: what is copied already will be taken
+
+Скопировать в папку…
+Copy into a folder…
+
+Упаковать в ZIP
+Pack into a ZIP
+
+Докопировать в «{}»
+Bring “{}” up to date
+
+«Скопировать в папку…»: выберите флешку, карту памяти или папку — в ней появится папка «Избранное». Повторно туда же копируются только новые и изменившиеся песни, остальные пропускаются; там ничего не удаляется, и чужие файлы с теми же именами не перезаписываются. «Упаковать в ZIP» — один файл, чтобы отправить в мессенджер, в облако или на компьютер.
+“Copy into a folder…”: choose a USB stick, a memory card or a folder — a folder “Favorites” appears in it. Next time only new and changed songs are copied there, the rest are skipped; nothing there is deleted, and others' files with the same names are never written over. “Pack into a ZIP” makes one file to send through a messenger, to a cloud or to a computer.
+
+Упаковываю {} из {}: {}
+Packing {} of {}: {}
+
+Переношу {} из {}: {}
+Copying {} of {}: {}
+
+Как перенести избранные песни на флешку, карту памяти, компьютер или другой телефон?
+How do I take my favourite songs to a USB stick, a memory card, a computer or another phone?
+
+Настройки → «Перенос и резервные копии» → «Папка «Избранное»». «Скопировать в папку…» — выберите флешку, карту памяти или любую папку: в ней появится папка «Избранное» с песнями «Исполнитель - Название». Повторный перенос туда же («Докопировать») добавит только новые и изменившиеся песни; там ничего не удаляется, и чужие файлы не перезаписываются. «Упаковать в ZIP» — один файл, чтобы отправить в мессенджер, в облако или скинуть на компьютер. Если папка «Избранное» на телефоне выключена, песни берутся прямо из библиотеки. Чтобы перенести на другой телефон вообще всё, вместе с сердечками, — «Экспорт в ZIP» главной папки там же.
+Settings → “Moving and backups”, the “Favorites” folder section. “Copy into a folder…”: choose a USB stick, a memory card or any folder — a folder “Favorites” with the songs named “Artist - Title” appears in it. Taking them to the same place again (“Bring up to date”) adds only new and changed songs; nothing there is deleted, and others' files are never written over. “Pack into a ZIP” makes one file to send through a messenger, to a cloud or to copy to a computer. If the “Favorites” folder on the phone is off, the songs are taken straight from the library. To move everything to another phone, hearts included, use “Export to ZIP” of the main folder on the same page.
+
+Перенос избранного на флешку, карту или в ZIP
+Favourites onto a USB stick, a memory card or into a ZIP
+
+Настройки → «Перенос и резервные копии» → «Папка «Избранное»». «Скопировать в папку…» — выберите флешку, карту памяти или папку: там появится папка «Избранное» с песнями «Исполнитель - Название». В следующий раз — кнопка «Докопировать»: добавятся только новые и изменившиеся песни. «Упаковать в ZIP» — один файл для мессенджера, облака или компьютера. Работает и без папки «Избранное» на телефоне: песни берутся прямо из библиотеки.
+Settings → “Moving and backups”, the “Favorites” folder section. “Copy into a folder…”: choose a USB stick, a memory card or a folder — a folder “Favorites” with the songs named “Artist - Title” appears there. Next time there is a “Bring up to date” button: only new and changed songs are added. “Pack into a ZIP” makes one file for a messenger, a cloud or a computer. It works without the “Favorites” folder on the phone too: the songs are taken straight from the library.
+
+Вместе с папкой «Избранное»
+Together with the “Favorites” folder
+
++{}. Не обязательно: на новом телефоне папка соберётся сама, из сердечек
++{}. Not needed: on the new phone the folder fills itself again from the hearts
+
+На этом устройстве нет окна выбора папки
+This device has no window for choosing a folder
+
+На этом устройстве нет окна сохранения файла
+This device has no window for saving a file

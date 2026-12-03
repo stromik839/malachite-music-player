@@ -307,11 +307,44 @@ def system_tap(regex, wait=8, desc=False):
 
 def pick_folder(name):
     """In the system's folder picker: open the phone's folder [name] and allow the player to use it."""
-    if not system_tap(rf"^{re.escape(name)}$", wait=6):
-        # the picker opened somewhere else: the phone's storage from the list of places
-        system_tap(r"(?i)^show roots$", wait=4, desc=True)
-        system_tap(r"(?i)(android sdk built for|sdk_gphone|internal (shared )?storage|^aosp)", wait=6)
-        if not system_tap(rf"^{re.escape(name)}$", wait=6):
+    storage = r"(?i)(android sdk built for|sdk_gphone|internal (shared )?storage|^aosp)"
+    folder = rf"^{re.escape(name)}$"
+
+    def open_folder():
+        # the list may need scrolling: «Music» comes after «Movies», below the fold on a small screen
+        for i in range(5):
+            if system_tap(folder, wait=4):
+                return True
+            if i < 4:
+                swipe_up()
+        return False
+
+    # the picker can take a while to open and to settle (the screen cannot be read while it loads)
+    end = time.time() + 40
+    while not dump() and time.time() < end:
+        time.sleep(2)
+    if not dump():
+        said = adb("shell", "uiautomator dump /sdcard/ui.xml 2>&1", timeout=20).strip()
+        focus = re.findall(r"mCurrentFocus=.*", adb("shell", "dumpsys", "window"))
+        print(f"  the picker cannot be read: {said or 'no answer'}; in front: {focus[:1]}")
+        return False
+    if not system_tap(folder, wait=4):
+        # the phone's storage is open already when its usual folders are on the screen;
+        # otherwise (Recent, Downloads) it is chosen from the list of places
+        if not find(dump(), regex=r"^(Alarms|Android|DCIM|Download)$"):
+            listed = system_tap(r"(?i)^show roots$", wait=4, desc=True)
+            if not system_tap(storage, wait=6):
+                # Android 8 and 9 hide the phone's storage unless the app asks for it (or the menu's
+                # "Show internal storage" is used): that it is missing is worth a warning of its own
+                print(f"::warning::Android API {API}: the folder picker does not list the phone's storage")
+                if listed:
+                    back()  # the list of places closes, the picker stays
+                system_tap(r"(?i)^more options$", wait=4, desc=True)
+                system_tap(r"(?i)^show internal storage$", wait=4)
+                system_tap(r"(?i)^show roots$", wait=4, desc=True)
+                system_tap(storage, wait=6)
+        if not open_folder():
+            print(f"  «{name}» not found in the picker: {words(dump())}")
             return False
     if not system_tap(r"(?i)^(select|use this folder|allow access to .*)$", wait=8):
         return False
@@ -666,8 +699,9 @@ if step("Settings", "Настройки", desc=True, optional=True):
             saved = system_tap(r"(?i)^save$", wait=8)
             back_to_app()
             done = wait_text(pattern("Готово: {} песен в ZIP, {}"), 60) if saved else None
-            zips = adb("shell", "ls", "/sdcard/Download")
-            print(f"  favourites packed: {done}; in Download: {[l for l in zips.split() if l.endswith('.zip')]}")
+            # the save window opens where a file was saved last: Download, or Music after the folder above
+            zips = {d: [l for l in adb("shell", "ls", f"/sdcard/{d}").split() if l.endswith(".zip")] for d in ("Download", "Music")}
+            print(f"  favourites packed: {done}; ZIP files in Download: {zips['Download']}, in Music: {zips['Music']}")
             if not done:
                 print(f"::warning::Android API {API}: the favourites ZIP was not made through the save window")
         back_to_app()

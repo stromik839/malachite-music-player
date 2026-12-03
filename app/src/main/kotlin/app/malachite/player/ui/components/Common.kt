@@ -357,7 +357,7 @@ fun rememberImagePicker(onPicked: (ByteArray?) -> Unit): () -> Unit {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val current by androidx.compose.runtime.rememberUpdatedState(onPicked)
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+        OpenFile(),
     ) { uri: android.net.Uri? ->
         if (uri != null) scope.launch {
             val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

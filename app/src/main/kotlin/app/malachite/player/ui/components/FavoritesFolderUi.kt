@@ -2,7 +2,6 @@ package app.malachite.player.ui.components
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -207,8 +206,8 @@ fun FavoritesTransferControls() {
         what = w
         last = l
     }
-    val toFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) g.favoritesTransfer.toFolder(uri) }
-    val toZip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri -> if (uri != null) g.favoritesTransfer.toZip(uri) }
+    val toFolder = rememberLauncherForActivityResult(PickFolder()) { uri -> if (uri != null) g.favoritesTransfer.toFolder(uri) }
+    val toZip = rememberLauncherForActivityResult(SaveFile("application/zip")) { uri -> if (uri != null) g.favoritesTransfer.toZip(uri) }
 
     Hint(tr("Все песни с сердечком одной папкой — на флешку, карту памяти, компьютер, другой телефон или в машину. Имена — «Исполнитель - Название»."))
     what?.let { (n, bytes, fromFolder) ->
@@ -242,6 +241,7 @@ fun FavoritesTransferControls() {
     }
     t.result?.let { Text(it, style = small, color = if (t.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
     Hint(tr("«Скопировать в папку…»: выберите флешку, карту памяти или папку — в ней появится папка «Избранное». Повторно туда же копируются только новые и изменившиеся песни, остальные пропускаются; там ничего не удаляется, и чужие файлы с теми же именами не перезаписываются. «Упаковать в ZIP» — один файл, чтобы отправить в мессенджер, в облако или на компьютер."))
+    Hint(tr("Если Android не даёт выбрать саму карту памяти, память телефона или «Загрузки», откройте или создайте папку внутри, например «Music»."))
 }
 
 /** How far taking the favourites elsewhere has got, with a way to stop it. */

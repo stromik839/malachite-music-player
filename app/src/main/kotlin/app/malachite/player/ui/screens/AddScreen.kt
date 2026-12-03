@@ -2,7 +2,6 @@ package app.malachite.player.ui.screens
 
 import app.malachite.core.i18n.tr
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -46,6 +45,8 @@ import app.malachite.player.data.Converter
 import app.malachite.player.data.SongTools
 import app.malachite.player.data.Storage
 import app.malachite.player.service.LongTaskService
+import app.malachite.player.ui.components.OpenFile
+import app.malachite.player.ui.components.OpenFiles
 import app.malachite.player.ui.settings.Group
 import app.malachite.player.ui.settings.Hint
 import app.malachite.player.ui.settings.SettingsPage
@@ -72,7 +73,7 @@ fun AddScreen() {
     var path by rememberSaveable { mutableStateOf("") }
     var adding by remember { mutableStateOf(false) }
     var added by remember { mutableStateOf<String?>(null) }
-    val pickToAdd = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+    val pickToAdd = rememberLauncherForActivityResult(OpenFiles()) { uris ->
         if (uris.isNotEmpty()) {
             adding = true
             added = null
@@ -101,7 +102,7 @@ fun AddScreen() {
         result = null
         if (p != null) scope.launch { about = withContext(Dispatchers.IO) { SongTools.describe(p) } }
     }
-    val pickToConvert = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val pickToConvert = rememberLauncherForActivityResult(OpenFile()) { uri ->
         if (uri != null) scope.launch { choose(SongTools.pickForConverting(context, uri)) }
     }
 

@@ -5,7 +5,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import app.malachite.core.i18n.tr
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.TextButton
@@ -58,6 +57,8 @@ import app.malachite.player.playback.AudioEffects
 import app.malachite.player.service.LongTaskService
 import app.malachite.player.ui.LocalNavigator
 import app.malachite.player.ui.Screen
+import app.malachite.player.ui.components.OpenFile
+import app.malachite.player.ui.components.SaveFile
 import app.malachite.player.widget.WidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -135,7 +136,7 @@ fun SettingsAppearanceScreen() {
     val context = LocalContext.current
     fun up(f: (app.malachite.player.data.AppSettings) -> app.malachite.player.data.AppSettings) = g.settings.update(f)
     var fontTarget by remember { mutableStateOf("menu") }
-    val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+    val fontPicker = rememberLauncherForActivityResult(OpenFile()) { uri: Uri? ->
         if (uri != null) {
             val dir = File(context.filesDir, "fonts").apply { mkdirs() }
             val out = File(dir, "${fontTarget}_${System.currentTimeMillis()}.ttf")
@@ -494,7 +495,7 @@ fun SettingsLyricsScreen() {
     val s by g.settings.state.collectAsState()
     fun up(f: (app.malachite.player.data.AppSettings) -> app.malachite.player.data.AppSettings) = g.settings.update(f)
     val context = LocalContext.current
-    val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+    val fontPicker = rememberLauncherForActivityResult(OpenFile()) { uri: Uri? ->
         if (uri != null) {
             val dir = File(context.filesDir, "fonts").apply { mkdirs() }
             val out = File(dir, "lyrics_${System.currentTimeMillis()}.ttf")
@@ -772,7 +773,7 @@ fun SettingsWidgetsScreen() {
         textScale = (s.lyricsFontSize / 24f).coerceIn(0.75f, 1.35f),
     )
     // a font file of the widget's own
-    val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+    val fontPicker = rememberLauncherForActivityResult(OpenFile()) { uri: Uri? ->
         if (uri != null) {
             val dir = File(context.filesDir, "fonts").apply { mkdirs() }
             val out = File(dir, "widget_${System.currentTimeMillis()}.ttf")
@@ -880,7 +881,7 @@ fun SettingsBackupScreen() {
         }
     }
 
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+    val exportLauncher = rememberLauncherForActivityResult(SaveFile("application/zip")) { uri ->
         val root = g.library.root
         if (uri == null || root == null) return@rememberLauncherForActivityResult
         busy = true; msg = null
@@ -908,7 +909,7 @@ fun SettingsBackupScreen() {
             msg = r.fold({ tr("Готово. Перенесите ZIP на другой телефон и распакуйте (или используйте «Импорт ZIP»).") }, { tr("Ошибка: ${it.message}") })
         }
     }
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val importLauncher = rememberLauncherForActivityResult(OpenFile()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         busy = true; msg = null
         LongTaskService.start(context, tr("Импорт ZIP"), "import")

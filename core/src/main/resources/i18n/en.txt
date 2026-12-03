@@ -5712,3 +5712,6 @@ This device has no window for choosing a folder
 
 На этом устройстве нет окна сохранения файла
 This device has no window for saving a file
+
+Если Android не даёт выбрать саму карту памяти, память телефона или «Загрузки», откройте или создайте папку внутри, например «Music».
+If Android does not let you choose the memory card itself, the phone's storage or Downloads, open or create a folder inside, for example “Music”.

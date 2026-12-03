@@ -29,14 +29,22 @@ class LongTaskService : Service() {
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: tr("Работаю…")
         currentTitle = title
         val n = build(this, title, "", 0, 0)
-        try {
+        val inFront = try {
             ServiceCompat.startForeground(
                 this, NOTIFICATION_ID, n,
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0,
             )
             running = true
+            true
         } catch (e: Exception) {
-            stopSelf()
+            false
+        }
+        synchronized(lock) {
+            if (starts > 0) starts--
+            // The work may be over before the service got here (a small ZIP is packed in a blink).
+            // A service started for the foreground may only stop once it is there, so it stops
+            // itself now; stop() leaves it alone while a start is on its way.
+            if (!inFront || (holders.isEmpty() && starts == 0)) stopSelf(startId)
         }
         return START_NOT_STICKY
     }
@@ -53,18 +61,27 @@ class LongTaskService : Service() {
         @Volatile private var currentTitle = ""
         @Volatile private var lastUpdate = 0L
 
+        private val lock = Any()
+
         /**
          * Who needs the service now (healing, a transfer, an export…): it is stopped only when the
          * last of them is done – one task ending must not leave another one unprotected.
          */
-        private val holders = java.util.Collections.synchronizedSet(HashSet<String>())
+        private val holders = HashSet<String>()
+
+        /** Starts asked of the system whose onStartCommand has not run yet. */
+        private var starts = 0
 
         fun start(context: Context, title: String, key: String = "task") {
-            holders += key
-            try {
-                ContextCompat.startForegroundService(context, Intent(context, LongTaskService::class.java).putExtra(EXTRA_TITLE, title))
-            } catch (e: Exception) {
-                // Not allowed from background on new Android versions – the work still runs while the app lives.
+            synchronized(lock) {
+                holders += key
+                starts++
+                try {
+                    ContextCompat.startForegroundService(context, Intent(context, LongTaskService::class.java).putExtra(EXTRA_TITLE, title))
+                } catch (e: Exception) {
+                    // Not allowed from background on new Android versions – the work still runs while the app lives.
+                    starts--
+                }
             }
         }
 
@@ -78,8 +95,15 @@ class LongTaskService : Service() {
         }
 
         fun stop(context: Context, key: String = "task") {
-            holders -= key
-            if (holders.isEmpty()) context.stopService(Intent(context, LongTaskService::class.java))
+            synchronized(lock) {
+                holders -= key
+                // Not while a start is on its way: a service stopped before it reached the foreground
+                // takes the whole app down ("did not then call startForeground()"). It stops itself
+                // as soon as it gets there and finds that nobody needs it.
+                if (holders.isEmpty() && starts == 0) {
+                    runCatching { context.stopService(Intent(context, LongTaskService::class.java)) }
+                }
+            }
         }
 
         private fun build(context: Context, title: String, text: String, done: Int, total: Int): Notification {

@@ -310,22 +310,41 @@ def pick_folder(name):
     storage = r"(?i)(android sdk built for|sdk_gphone|internal (shared )?storage|^aosp)"
     folder = rf"^{re.escape(name)}$"
 
+    # the folders Android makes on its storage: they show where the picker's list is on the screen
+    shelf = r"^(Alarms|Android|Audiobooks|DCIM|Documents|Download|Malachite|Movies|Music|Notifications|Pictures|Podcasts|Recordings|Ringtones)$"
+
+    def scroll_list(nodes):
+        # within the list itself: on some phones it is a small window in the middle of the screen,
+        # and a swipe below it moves nothing
+        items = [n for n in nodes if re.match(shelf, n["text"])]
+        if len(items) >= 2:
+            top = min(items, key=lambda n: n["box"][1])
+            low = max(items, key=lambda n: n["box"][3])
+            x = (low["box"][0] + low["box"][2]) // 2
+            y1, y2 = (low["box"][1] + low["box"][3]) // 2, (top["box"][1] + top["box"][3]) // 2
+            adb("shell", "input", "swipe", str(x), str(y1), str(x), str(y2), "900")
+        else:
+            adb("shell", "input", "swipe", str(W // 4), str(int(H * 0.7)), str(W // 4), str(int(H * 0.4)), "700")
+        time.sleep(1.5)
+
     def open_folder():
         # a list shows more folders at once than a grid of big tiles (Android 9)
-        if not system_tap(r"(?i)^list view$", wait=2, desc=True):
-            system_tap(r"(?i)^list view$", wait=1)
-        # the list may need scrolling: «Music» comes after «Movies», below the fold on a small
-        # screen – or just above the picker's button bar, where a tap lands on the button instead
-        for i in range(6):
-            n = find(dump(), regex=folder)
-            if n and (n["box"][3] < H * 0.75 or i == 5):
+        if system_tap(r"(?i)^list view$", wait=2, desc=True) or system_tap(r"(?i)^list view$", wait=1):
+            time.sleep(1.5)  # the list settles: a tap while it moves is lost
+        for i in range(8):
+            nodes = dump()
+            n = find(nodes, regex=folder)
+            # the lowest folder on the screen may be half hidden under the picker's button bar:
+            # the list is moved up first (unless it cannot move any more)
+            lowest = max((m["box"][3] for m in nodes if re.match(shelf, m["text"])), default=0)
+            if n and (n["box"][3] < lowest or i == 7):
                 tap(n)
-                time.sleep(2)
-                return True
-            if i < 5:
-                # along the left side: between the columns of a grid a swipe may not catch
-                adb("shell", "input", "swipe", str(W // 4), str(int(H * 0.7)), str(W // 4), str(int(H * 0.4)), "700")
-                time.sleep(1.2)
+                time.sleep(2.5)
+                # inside it now: the phone's own folders are gone from the screen
+                if not find(dump(), regex=r"^(Alarms|DCIM)$"):
+                    return True
+                continue  # the tap did not open it: once more
+            scroll_list(nodes)
         print(f"  folders on the phone's storage: {adb('shell', 'ls', '/sdcard').split()}")
         return False
 

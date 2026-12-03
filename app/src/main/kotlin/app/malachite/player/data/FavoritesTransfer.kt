@@ -70,6 +70,9 @@ class FavoritesTransfer(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var stopAsked = false
 
+    /** Why the first song that did not go did not go: shown next to the count. */
+    private var problem: String? = null
+
     /** The name of the folder made in the place the songs are taken to. */
     fun targetName(): String = if (Tr.english) "Favorites" else "Избранное"
 
@@ -182,6 +185,7 @@ class FavoritesTransfer(
         var skipped = 0
         var theirs = 0
         var failed = 0
+        problem = null
         var sinceNote = 0
         val where = "${top.name ?: "…"}/${dir.name ?: name}"
         try {
@@ -191,6 +195,7 @@ class FavoritesTransfer(
                 val time = item.file.lastModified()
                 if (size <= 0L) {
                     failed++
+                    if (problem == null) problem = tr("пустой или пропавший файл: ${item.name}")
                     continue
                 }
                 val key = item.name.lowercase()
@@ -224,7 +229,7 @@ class FavoritesTransfer(
         parts += tr("скопировано $copied")
         if (skipped > 0) parts += tr("уже были там $skipped")
         if (theirs > 0) parts += tr("не тронуто чужих файлов с теми же именами: $theirs")
-        if (failed > 0) parts += tr("не получилось $failed")
+        if (failed > 0) parts += tr("не получилось $failed") + (problem?.let { " ($it)" } ?: "")
         return (if (stopAsked) tr("Остановлено. В «$where»:") else tr("Готово. В «$where»:")) + " " + parts.joinToString(", ")
     }
 
@@ -240,16 +245,22 @@ class FavoritesTransfer(
                 FileInputStream(item.file).use { input -> copy(input, out) }
             } ?: false
             if (!ok || tmp.length() != size) {
+                if (!stopAsked) noteProblem(if (ok) tr("размер копии не совпал") else tr("запись оборвалась"))
                 tmp.delete()
                 return null
             }
             if (old != null && !old.delete()) {
+                noteProblem(tr("не удалось заменить старую копию «${item.name}»"))
                 tmp.delete()
                 return null
             }
             if (tmp.renameTo(item.name) && tmp.name == item.name) return tmp
+            // Android 9 renames the file and still reports a failure (the media index is updated
+            // after the rename, and that step fails): the folder itself is asked what is there now
+            placed(dir, item.name, size)?.let { return it }
         } catch (e: Exception) {
             AppLog.w("favorites-transfer", "Не перенеслось: ${item.name}", e)
+            noteProblem(e.message ?: e.javaClass.simpleName)
             runCatching { tmp.delete() }
             return null
         }
@@ -258,21 +269,46 @@ class FavoritesTransfer(
         return direct(dir, item, null, size)
     }
 
+    private fun noteProblem(why: String) {
+        if (problem == null) problem = why
+    }
+
+    /** The file [name] in [dir], when it is there whole ([size] bytes). */
+    private fun placed(dir: DocumentFile, name: String, size: Long): DocumentFile? {
+        // the phone's storage, its card and USB sticks name a file by its path: no listing needed
+        val guess = runCatching {
+            val id = DocumentsContract.getDocumentId(dir.uri) + "/" + name
+            DocumentFile.fromSingleUri(context, DocumentsContract.buildDocumentUriUsingTree(dir.uri, id))
+        }.getOrNull()?.takeIf { runCatching { it.exists() && it.name == name }.getOrDefault(false) }
+        val doc = guess ?: runCatching { dir.findFile(name) }.getOrNull()
+        return doc?.takeIf { it.isFile && it.length() == size }
+    }
+
     /** Writes [item] straight under its name (over [old], a copy an earlier transfer made). */
     private fun direct(dir: DocumentFile, item: Item, old: DocumentFile?, size: Long): DocumentFile? {
-        if (old != null && !old.delete()) return null
+        if (old != null && !old.delete()) {
+            noteProblem(tr("не удалось заменить старую копию «${item.name}»"))
+            return null
+        }
         val ext = item.name.substringAfterLast('.', "").lowercase()
         val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: OCTET
-        val doc = dir.createFile(mime, item.name) ?: return null
+        val doc = dir.createFile(mime, item.name) ?: run {
+            noteProblem(tr("в эту папку не получается записывать"))
+            return null
+        }
         val ok = try {
             context.contentResolver.openOutputStream(doc.uri, "w")?.use { out ->
                 FileInputStream(item.file).use { input -> copy(input, out) }
             } ?: false
         } catch (e: Exception) {
             AppLog.w("favorites-transfer", "Не перенеслось: ${item.name}", e)
+            noteProblem(e.message ?: e.javaClass.simpleName)
             false
         }
         if (!ok || doc.length() != size || doc.name != item.name) {
+            if (ok && !stopAsked) {
+                noteProblem(if (doc.name != item.name) tr("система дала файлу другое имя: ${doc.name}") else tr("размер копии не совпал"))
+            }
             runCatching { doc.delete() }
             return null
         }

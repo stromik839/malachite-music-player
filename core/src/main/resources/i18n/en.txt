@@ -5715,3 +5715,21 @@ This device has no window for saving a file
 
 Если Android не даёт выбрать саму карту памяти, память телефона или «Загрузки», откройте или создайте папку внутри, например «Music».
 If Android does not let you choose the memory card itself, the phone's storage or Downloads, open or create a folder inside, for example “Music”.
+
+пустой или пропавший файл: {}
+an empty or missing file: {}
+
+размер копии не совпал
+the copy's size did not match
+
+запись оборвалась
+the writing broke off
+
+не удалось заменить старую копию «{}»
+the old copy “{}” could not be replaced
+
+в эту папку не получается записывать
+this folder cannot be written to
+
+система дала файлу другое имя: {}
+the system gave the file another name: {}

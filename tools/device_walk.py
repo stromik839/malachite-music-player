@@ -311,12 +311,22 @@ def pick_folder(name):
     folder = rf"^{re.escape(name)}$"
 
     def open_folder():
-        # the list may need scrolling: «Music» comes after «Movies», below the fold on a small screen
-        for i in range(5):
-            if system_tap(folder, wait=4):
+        # a list shows more folders at once than a grid of big tiles (Android 9)
+        if not system_tap(r"(?i)^list view$", wait=2, desc=True):
+            system_tap(r"(?i)^list view$", wait=1)
+        # the list may need scrolling: «Music» comes after «Movies», below the fold on a small
+        # screen – or just above the picker's button bar, where a tap lands on the button instead
+        for i in range(6):
+            n = find(dump(), regex=folder)
+            if n and (n["box"][3] < H * 0.75 or i == 5):
+                tap(n)
+                time.sleep(2)
                 return True
-            if i < 4:
-                swipe_up()
+            if i < 5:
+                # along the left side: between the columns of a grid a swipe may not catch
+                adb("shell", "input", "swipe", str(W // 4), str(int(H * 0.7)), str(W // 4), str(int(H * 0.4)), "700")
+                time.sleep(1.2)
+        print(f"  folders on the phone's storage: {adb('shell', 'ls', '/sdcard').split()}")
         return False
 
     # the picker can take a while to open and to settle (the screen cannot be read while it loads)
@@ -328,25 +338,25 @@ def pick_folder(name):
         focus = re.findall(r"mCurrentFocus=.*", adb("shell", "dumpsys", "window"))
         print(f"  the picker cannot be read: {said or 'no answer'}; in front: {focus[:1]}")
         return False
-    if not system_tap(folder, wait=4):
-        # the phone's storage is open already when its usual folders are on the screen;
-        # otherwise (Recent, Downloads) it is chosen from the list of places
-        if not find(dump(), regex=r"^(Alarms|Android|DCIM|Download)$"):
-            listed = system_tap(r"(?i)^show roots$", wait=4, desc=True)
-            if not system_tap(storage, wait=6):
-                # Android 8 and 9 hide the phone's storage unless the app asks for it (or the menu's
-                # "Show internal storage" is used): that it is missing is worth a warning of its own
-                print(f"::warning::Android API {API}: the folder picker does not list the phone's storage")
-                if listed:
-                    back()  # the list of places closes, the picker stays
-                system_tap(r"(?i)^more options$", wait=4, desc=True)
-                system_tap(r"(?i)^show internal storage$", wait=4)
-                system_tap(r"(?i)^show roots$", wait=4, desc=True)
-                system_tap(storage, wait=6)
-        if not open_folder():
-            print(f"  «{name}» not found in the picker: {words(dump())}")
-            return False
+    # the phone's storage is open already when its usual folders are on the screen;
+    # otherwise (Recent, Downloads) it is chosen from the list of places
+    if not find(dump(), regex=r"^(Alarms|Android|DCIM|Download)$"):
+        listed = system_tap(r"(?i)^show roots$", wait=4, desc=True)
+        if not system_tap(storage, wait=6):
+            # Android 8 and 9 hide the phone's storage unless the app asks for it (or the menu's
+            # "Show internal storage" is used): that it is missing is worth a warning of its own
+            print(f"::warning::Android API {API}: the folder picker does not list the phone's storage")
+            if listed:
+                back()  # the list of places closes, the picker stays
+            system_tap(r"(?i)^more options$", wait=4, desc=True)
+            system_tap(r"(?i)^show internal storage$", wait=4)
+            system_tap(r"(?i)^show roots$", wait=4, desc=True)
+            system_tap(storage, wait=6)
+    if not open_folder():
+        print(f"  «{name}» not found in the picker: {words(dump())}")
+        return False
     if not system_tap(r"(?i)^(select|use this folder|allow access to .*)$", wait=8):
+        print(f"  no button to choose «{name}»: {words(dump())}")
         return False
     system_tap(r"(?i)^allow$", wait=6)
     return True

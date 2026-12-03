@@ -119,9 +119,12 @@ def raw_dump():
                     continue
                 nodes.append({
                     "cls": a.get("class", ""),
+                    "rid": a.get("resource-id", ""),
                     "text": html.unescape(a.get("text", "")).strip(),
                     "desc": html.unescape(a.get("content-desc", "")).strip(),
                     "enabled": a.get("enabled") == "true",
+                    "clickable": a.get("clickable") == "true",
+                    "focused": a.get("focused") == "true",
                     "box": (x1, y1, x2, y2),
                 })
             return nodes
@@ -136,6 +139,22 @@ def words(nodes):
             if v and v not in seen:
                 seen.append(v)
     return " | ".join(seen)[:1400] or "(nothing readable)"
+
+
+def layout(nodes, limit=70):
+    """The screen's elements with their places and names in the system's layout: what a system
+    window the walk could not work really shows."""
+    out = []
+    for n in nodes:
+        rid = n["rid"].split("/")[-1]
+        label = (n["text"] or n["desc"])[:28]
+        if not (label or rid or n["clickable"]):
+            continue
+        flags = "".join(f for f, on in (("c", n["clickable"]), ("e", n["enabled"]), ("f", n["focused"])) if on)
+        out.append(f"{n['cls'].split('.')[-1]}#{rid} «{label}» {list(n['box'])} {flags}")
+        if len(out) >= limit:
+            break
+    return "; ".join(out) or "(nothing readable)"
 
 
 def alive():
@@ -306,7 +325,8 @@ def system_tap(regex, wait=8, desc=False):
 
 
 def pick_folder(name):
-    """In the system's folder picker: open the phone's folder [name] and allow the player to use it."""
+    """In the system's folder picker: open the phone's folder [name] and allow the player to use it.
+    Gives the folder that was chosen (another one when [name] could not be opened), or None."""
     storage = r"(?i)(android sdk built for|sdk_gphone|internal (shared )?storage|^aosp)"
     folder = rf"^{re.escape(name)}$"
 
@@ -327,25 +347,106 @@ def pick_folder(name):
             adb("shell", "input", "swipe", str(W // 4), str(int(H * 0.7)), str(W // 4), str(int(H * 0.4)), "700")
         time.sleep(1.5)
 
+    def press(n, nodes, how):
+        """One way of opening a folder of the list. On Android 11 the walk's taps on a folder were
+        lost again and again while its taps on buttons worked, so other ways are tried as well."""
+        x1, y1, x2, y2 = n["box"]
+        cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
+        if how == "a tap on the name":
+            tap(n)
+        elif how == "a tap on the row":
+            # the smallest tappable element around the name (its row), in its middle; never the
+            # whole list, whose middle is another folder
+            rows = [m for m in nodes if m["clickable"] and m["box"][0] <= cx <= m["box"][2] and m["box"][1] <= cy <= m["box"][3]
+                    and m["box"][3] - m["box"][1] <= 3 * (y2 - y1) + 80]
+            row = min(rows, key=lambda m: (m["box"][2] - m["box"][0]) * (m["box"][3] - m["box"][1]), default=None)
+            bx = row["box"] if row else (x1, y1, min(W - 40, x2 + (W - x2) // 2), y2)
+            adb("shell", "input", "tap", str((bx[0] + bx[2]) // 2), str((bx[1] + bx[3]) // 2))
+        elif how == "a finger held a moment":
+            adb("shell", "input", "swipe", str(cx), str(cy), str(cx), str(cy), "180")
+        elif how == "the keyboard":
+            # the arrows move along the list until the folder's row has the focus; Enter opens it
+            for _ in range(14):
+                f = next((m for m in dump() if m["focused"]), None)
+                if f and f["box"][1] <= cy <= f["box"][3] and f["box"][3] - f["box"][1] < H // 3:
+                    adb("shell", "input", "keyevent", "66")
+                    return
+                adb("shell", "input", "keyevent", "20")
+                time.sleep(0.8)
+            print(f"  the keyboard did not reach «{name}»")
+
+    ways = ["a tap on the name", "a tap on the row", "a finger held a moment", "the keyboard"]
+
     def open_folder():
         # a list shows more folders at once than a grid of big tiles (Android 9)
         if system_tap(r"(?i)^list view$", wait=2, desc=True) or system_tap(r"(?i)^list view$", wait=1):
             time.sleep(1.5)  # the list settles: a tap while it moves is lost
-        for i in range(8):
+        tried = 0
+        for i in range(10):
             nodes = dump()
             n = find(nodes, regex=folder)
             # the lowest folder on the screen may be half hidden under the picker's button bar:
             # the list is moved up first (unless it cannot move any more)
             lowest = max((m["box"][3] for m in nodes if re.match(shelf, m["text"])), default=0)
-            if n and (n["box"][3] < lowest or i == 7):
-                tap(n)
+            if n and (n["box"][3] < lowest or i >= 6):
+                how = ways[tried % len(ways)]
+                press(n, nodes, how)
+                tried += 1
                 time.sleep(2.5)
                 # inside it now: the phone's own folders are gone from the screen
-                if not find(dump(), regex=r"^(Alarms|DCIM)$"):
+                after = dump()
+                if not find(after, regex=r"^(Alarms|DCIM)$"):
+                    if tried > 1:
+                        print(f"  «{name}» opened by {how}")
                     return True
-                continue  # the tap did not open it: once more
+                if tried == 1:
+                    print(f"  a tap on «{name}» did not open it; the screen: {layout(after)}")
+                continue  # once more, another way
             scroll_list(nodes)
         print(f"  folders on the phone's storage: {adb('shell', 'ls', '/sdcard').split()}")
+        return False
+
+    def new_folder(fresh):
+        """The picker's own "New folder": made in the picker, which then opens it by itself."""
+        if not (system_tap(r"(?i)^(new folder|create new folder)$", wait=4, desc=True)
+                or system_tap(r"(?i)^(new folder|create new folder)$", wait=2)):
+            return False
+        time.sleep(2)
+        adb("shell", "input", "text", fresh)
+        time.sleep(1)
+        if not system_tap(r"(?i)^(ok|create)$", wait=5):
+            return False
+        time.sleep(3)
+        return not find(dump(), regex=r"^(Alarms|DCIM)$")
+
+    select = r"(?i)^(select|use this folder|allow access to .*)$"
+
+    def choose():
+        if system_tap(select, wait=8):
+            return True
+        nodes = dump()
+        print(f"  no button to choose at first; the screen: {layout(nodes)}")
+        # Android 10: a tall heading above the list may push the button bar below the screen;
+        # it folds away when the heading (or the list) is pushed up
+        head = find(nodes, regex=r"(?i)^files (on|in) ")
+        y = (head["box"][1] + head["box"][3]) // 2 if head else int(H * 0.25)
+        adb("shell", "input", "swipe", str(W // 2), str(y), str(W // 2), str(max(y - H // 3, 10)), "500")
+        time.sleep(1.5)
+        if system_tap(select, wait=3):
+            print("  the button showed up once the heading was pushed up")
+            return True
+        adb("shell", "input", "swipe", str(W // 2), str(int(H * 0.8)), str(W // 2), str(int(H * 0.3)), "500")
+        time.sleep(1.5)
+        if system_tap(select, wait=3):
+            print("  the button showed up once the list was pushed up")
+            return True
+        n = next((m for m in dump() if re.search(r"(button1|button2|pick|select)$", m["rid"]) and m["enabled"]
+                  and not re.search(r"(?i)cancel", m["text"])), None)
+        if n:
+            print(f"  a button found by its name in the layout: {n['rid']} «{n['text']}»")
+            tap(n)
+            time.sleep(2)
+            return True
         return False
 
     # the picker can take a while to open and to settle (the screen cannot be read while it loads)
@@ -356,7 +457,7 @@ def pick_folder(name):
         said = adb("shell", "uiautomator dump /sdcard/ui.xml 2>&1", timeout=20).strip()
         focus = re.findall(r"mCurrentFocus=.*", adb("shell", "dumpsys", "window"))
         print(f"  the picker cannot be read: {said or 'no answer'}; in front: {focus[:1]}")
-        return False
+        return None
     # the phone's storage is open already when its usual folders are on the screen;
     # otherwise (Recent, Downloads) it is chosen from the list of places
     if not find(dump(), regex=r"^(Alarms|Android|DCIM|Download)$"):
@@ -371,14 +472,20 @@ def pick_folder(name):
             system_tap(r"(?i)^show internal storage$", wait=4)
             system_tap(r"(?i)^show roots$", wait=4, desc=True)
             system_tap(storage, wait=6)
+    chosen = name
     if not open_folder():
-        print(f"  «{name}» not found in the picker: {words(dump())}")
-        return False
-    if not system_tap(r"(?i)^(select|use this folder|allow access to .*)$", wait=8):
-        print(f"  no button to choose «{name}»: {words(dump())}")
-        return False
+        print(f"  «{name}» could not be opened in the picker: {words(dump())}")
+        # a folder made in the picker is opened by the picker itself
+        chosen = name + "new"
+        if not new_folder(chosen):
+            print(f"  the picker's «New folder» did not help either: {words(dump())}")
+            return None
+        print(f"  a new folder «{chosen}» was made and opened in the picker instead")
+    if not choose():
+        print(f"  no button to choose «{chosen}»: {words(dump())}")
+        return None
     system_tap(r"(?i)^allow$", wait=6)
-    return True
+    return chosen
 
 
 def wait_text(regex, seconds):
@@ -709,15 +816,17 @@ if step("Settings", "Настройки", desc=True, optional=True):
         # a folder of its own that heads the picker's list: no scrolling through the system's
         # window, which every Android version draws differently
         adb("shell", "mkdir", "-p", "/sdcard/0walk")
+        target = "0walk"
         if step("Favourites: copy into a folder", "Скопировать в папку…", optional=True, scroll=6):
             time.sleep(3)
             screen("the system's folder picker")
             picked = pick_folder("0walk")
+            target = picked or target
             back_to_app()
             done = wait_text(pattern("Готово. В «{}»:")[:-1], 60) if picked else None
-            listing = adb("shell", "ls", "-a", "/sdcard/0walk/Favorites")
+            listing = adb("shell", "ls", "-a", f"/sdcard/{target}/Favorites")
             sent = [l.strip() for l in listing.splitlines() if re.search(r"\.(mp3|flac|ogg|opus|m4a|wav)$", l.strip(), re.I)]
-            print(f"  favourites copied into 0walk/Favorites: {sent}; note there: {'.malachite-transfer.json' in listing}; the player says: {done}")
+            print(f"  favourites copied into {target}/Favorites: {sent}; note there: {'.malachite-transfer.json' in listing}; the player says: {done}")
             if len(sent) < 3:
                 print(f"::warning::Android API {API}: the favourites were not copied through the folder picker ({'picked' if picked else 'the picker could not be worked'})")
             elif step("Favourites: bring the folder up to date", "Докопировать в «{}»", optional=True, scroll=6, wait=15):
@@ -732,17 +841,17 @@ if step("Settings", "Настройки", desc=True, optional=True):
             back_to_app()
             done = wait_text(pattern("Готово: {} песен в ZIP, {}"), 60) if saved else None
             # the save window opens where a file was saved last: Download, or the folder above
-            zips = {d: [l for l in adb("shell", "ls", f"/sdcard/{d}").split() if l.endswith(".zip")] for d in ("Download", "0walk", "0walk/Favorites")}
+            zips = {d: [l for l in adb("shell", "ls", f"/sdcard/{d}").split() if l.endswith(".zip")] for d in ("Download", target, f"{target}/Favorites")}
             print(f"  favourites packed: {done}; ZIP files: {', '.join(f'{d}: {z}' for d, z in zips.items() if z) or 'none'}")
             if not done:
                 print(f"::warning::Android API {API}: the favourites ZIP was not made through the save window")
         back_to_app()
-        # the copies in «0walk» are not new songs: the library must not take them in once more
+        # the copies taken elsewhere are not new songs: the library must not take them in once more
         time.sleep(15)
         after = adb("shell", "find /sdcard/Malachite -type f -name '*.mp3' | grep -v _Favorites | wc -l").strip()
         print(f"  songs in the main folder before the transfer: {songs_in_library}, after: {after}")
         if songs_in_library.isdigit() and after.isdigit() and int(after) > int(songs_in_library):
-            print(f"::warning::Android API {API}: the copies taken into 0walk came back into the library as new songs")
+            print(f"::warning::Android API {API}: the copies taken into {target} came back into the library as new songs")
             missing.append("copies taken elsewhere stay out of the library")
         back()
     # which build is installed, and what it brought

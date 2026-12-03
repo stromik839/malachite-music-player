@@ -311,7 +311,7 @@ def pick_folder(name):
     folder = rf"^{re.escape(name)}$"
 
     # the folders Android makes on its storage: they show where the picker's list is on the screen
-    shelf = r"^(Alarms|Android|Audiobooks|DCIM|Documents|Download|Malachite|Movies|Music|Notifications|Pictures|Podcasts|Recordings|Ringtones)$"
+    shelf = r"^(0walk|Alarms|Android|Audiobooks|DCIM|Documents|Download|Malachite|Movies|Music|Notifications|Pictures|Podcasts|Recordings|Ringtones)$"
 
     def scroll_list(nodes):
         # within the list itself: on some phones it is a small window in the middle of the screen,
@@ -706,15 +706,18 @@ if step("Settings", "Настройки", desc=True, optional=True):
     if step("Settings: moving and backups", "Перенос и резервные копии", optional=True, scroll=8):
         time.sleep(1)
         songs_in_library = adb("shell", "find /sdcard/Malachite -type f -name '*.mp3' | grep -v _Favorites | wc -l").strip()
+        # a folder of its own that heads the picker's list: no scrolling through the system's
+        # window, which every Android version draws differently
+        adb("shell", "mkdir", "-p", "/sdcard/0walk")
         if step("Favourites: copy into a folder", "Скопировать в папку…", optional=True, scroll=6):
             time.sleep(3)
             screen("the system's folder picker")
-            picked = pick_folder("Music")
+            picked = pick_folder("0walk")
             back_to_app()
             done = wait_text(pattern("Готово. В «{}»:")[:-1], 60) if picked else None
-            listing = adb("shell", "ls", "-a", "/sdcard/Music/Favorites")
+            listing = adb("shell", "ls", "-a", "/sdcard/0walk/Favorites")
             sent = [l.strip() for l in listing.splitlines() if re.search(r"\.(mp3|flac|ogg|opus|m4a|wav)$", l.strip(), re.I)]
-            print(f"  favourites copied into Music/Favorites: {sent}; note there: {'.malachite-transfer.json' in listing}; the player says: {done}")
+            print(f"  favourites copied into 0walk/Favorites: {sent}; note there: {'.malachite-transfer.json' in listing}; the player says: {done}")
             if len(sent) < 3:
                 print(f"::warning::Android API {API}: the favourites were not copied through the folder picker ({'picked' if picked else 'the picker could not be worked'})")
             elif step("Favourites: bring the folder up to date", "Докопировать в «{}»", optional=True, scroll=6, wait=15):
@@ -728,18 +731,18 @@ if step("Settings", "Настройки", desc=True, optional=True):
             saved = system_tap(r"(?i)^save$", wait=8)
             back_to_app()
             done = wait_text(pattern("Готово: {} песен в ZIP, {}"), 60) if saved else None
-            # the save window opens where a file was saved last: Download, or Music after the folder above
-            zips = {d: [l for l in adb("shell", "ls", f"/sdcard/{d}").split() if l.endswith(".zip")] for d in ("Download", "Music")}
-            print(f"  favourites packed: {done}; ZIP files in Download: {zips['Download']}, in Music: {zips['Music']}")
+            # the save window opens where a file was saved last: Download, or the folder above
+            zips = {d: [l for l in adb("shell", "ls", f"/sdcard/{d}").split() if l.endswith(".zip")] for d in ("Download", "0walk", "0walk/Favorites")}
+            print(f"  favourites packed: {done}; ZIP files: {', '.join(f'{d}: {z}' for d, z in zips.items() if z) or 'none'}")
             if not done:
                 print(f"::warning::Android API {API}: the favourites ZIP was not made through the save window")
         back_to_app()
-        # the copies in «Music» are not new songs: the library must not take them in once more
+        # the copies in «0walk» are not new songs: the library must not take them in once more
         time.sleep(15)
         after = adb("shell", "find /sdcard/Malachite -type f -name '*.mp3' | grep -v _Favorites | wc -l").strip()
         print(f"  songs in the main folder before the transfer: {songs_in_library}, after: {after}")
         if songs_in_library.isdigit() and after.isdigit() and int(after) > int(songs_in_library):
-            print(f"::warning::Android API {API}: the copies taken into Music came back into the library as new songs")
+            print(f"::warning::Android API {API}: the copies taken into 0walk came back into the library as new songs")
             missing.append("copies taken elsewhere stay out of the library")
         back()
     # which build is installed, and what it brought

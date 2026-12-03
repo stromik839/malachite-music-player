@@ -27,7 +27,7 @@ import app.malachite.player.data.Tab
  */
 object WhatsNew {
     /** Raised whenever the list below changes: the window is shown once more after such an update. */
-    const val ID = 12
+    const val ID = 13
 
     class Item(val title: String, val text: String, val open: ((Navigator) -> Unit)? = null, val openLabel: String = "")
 
@@ -35,7 +35,18 @@ object WhatsNew {
         if (MalachiteApp.graph.player.state.value.currentPath != null) n.playerOpen = true else n.openTab(Tab.SONGS)
     }
 
+    /** The «Избранное» tab, or the favourites page when the tab is not on the panel. */
+    private fun favorites(): (Navigator) -> Unit = { n ->
+        if (Tab.FAVORITES in MalachiteApp.graph.settings.value.tabs) n.openTab(Tab.FAVORITES)
+        else n.push(Screen.SmartPlaylist(app.malachite.player.ui.SmartKind.FAVORITES))
+    }
+
     fun items(): List<Item> = listOf(
+        Item(
+            tr("Папка «Избранное»"),
+            tr("Включите её вверху вкладки «Избранное» — и в главной папке появится папка «_Избранное» с копиями всех песен с сердечком, с именами «Исполнитель - Название». Поставили сердечко — песня копируется туда, сняли — копия удаляется, песня изменилась — копия обновляется. Её удобно скинуть на компьютер, флешку или в машину. Копии занимают место: сколько займёт, видно перед включением."),
+            favorites(), tr("К избранному"),
+        ),
         Item(
             tr("Избранные — наверх или только они"),
             tr("В меню сортировки каждого списка — «Сначала избранные» и «Только избранные», так же как и в строке фильтров. Теперь они есть и на страницах альбома, плейлиста, папки и подборок. В сортировке плейлиста «Сначала избранные» записывает избранные наверх самого плейлиста, а «Только избранные» лишь скрывает остальные песни."),

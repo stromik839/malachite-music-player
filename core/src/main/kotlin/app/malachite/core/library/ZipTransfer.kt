@@ -27,7 +27,9 @@ object ZipTransfer {
     fun filesToExport(root: File): List<File> = root.walkTopDown()
         .onEnter { d ->
             val rel = d.relativeTo(root).invariantSeparatorsPath
-            !(rel.startsWith(LibraryLayout.DATA_DIR + "/") && rel.removePrefix(LibraryLayout.DATA_DIR + "/").substringBefore('/') in SKIP)
+            // the folder of favourites holds only copies: they are made again from the hearts
+            rel !in FavoritesCopies.FOLDERS &&
+                !(rel.startsWith(LibraryLayout.DATA_DIR + "/") && rel.removePrefix(LibraryLayout.DATA_DIR + "/").substringBefore('/') in SKIP)
         }
         .filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".malachite-old") }
         .toList()

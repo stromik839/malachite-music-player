@@ -491,6 +491,37 @@ if step("Choose several songs", "Выбрать несколько", desc=True, 
             screen("chosen by sliding")
     step("Stop choosing", "Закончить выбор", desc=True, optional=True)
 
+# --- the folder of favourites: a heart on every song, the folder switched on, the copies appear
+if step("Favourites: choose several songs", "Выбрать несколько", desc=True, optional=True):
+    time.sleep(1)
+    step("Favourites: choose all songs", "Выбрать все", optional=True)
+    if step("Favourites: what to do with the chosen songs", "Что сделать с выбранным", desc=True, optional=True):
+        time.sleep(1)
+        if not step("Favourite the chosen songs", "В избранное", optional=True, scroll=2):
+            back()
+    step("Favourites: stop choosing", "Закончить выбор", desc=True, optional=True)
+if step("Tab «Favorites» with its folder", "Избранное", lowest=True, optional=True):
+    time.sleep(2)
+    if step("Favourites folder: switch on", "Папка «Избранное» на телефоне", optional=True):
+        time.sleep(2)
+        screen("favourites folder: the room it takes")
+        if step("Favourites folder: confirm", "Включить", optional=True):
+            # made in the background, after healing of the new songs (if any) is over
+            copies, listing = [], ""
+            for _ in range(45):
+                time.sleep(2)
+                listing = adb("shell", "ls", "-a", "/sdcard/Malachite/_Favorites", "/sdcard/Malachite/_Избранное")
+                copies = [l.strip() for l in listing.splitlines() if re.search(r"\.(mp3|flac|ogg|opus|m4a|wav)$", l.strip(), re.I)]
+                if len(copies) >= 3:
+                    break
+            nodes = screen("favourites folder on")
+            print(f"  copies in the favourites folder: {copies}; hidden from other players: {'.nomedia' in listing}")
+            if len(copies) < 3:
+                waiting = any(n["text"].startswith(EN.get("Скопирует, когда можно будет: {}", "x").split("{}")[0]) for n in nodes)
+                print(f"::warning::Android API {API}: the favourites folder holds {len(copies)} copies of 3 songs{' (still waiting for healing)' if waiting else ''}")
+                if not waiting:
+                    missing.append("copies in the favourites folder")
+
 # --- settings, help, search
 if step("Settings", "Настройки", desc=True, optional=True):
     screen("settings")

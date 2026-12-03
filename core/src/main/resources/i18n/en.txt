@@ -5526,3 +5526,91 @@ Come back to where I left off
 
 После закрытия приложения открываются та же вкладка и те же экраны, а списки прокручены до того же места
 After the app is closed, the same tab and the same screens open, and the lists are scrolled to the same place
+
+Не получилось обновить папку: {}
+Could not update the folder: {}
+
+ждёт, пока перечитывается главная папка
+waiting while the main folder is being re-read
+
+ждёт окончания исцеления
+waiting for healing to finish
+
+Не получилось создать папку {}
+Could not create the folder {}
+
+Не хватает места на телефоне: скопированы не все избранные. Освободите место — папка дополнится сама
+Not enough space on the phone: not all favourites were copied. Free up some space and the folder will fill up by itself
+
+%.1f ГБ
+%.1f GB
+
+Папка «Избранное» на телефоне
+“Favorites” folder on the phone
+
+Выключена
+Off
+
+Копии всех песен с сердечком собираются в отдельную папку главной папки, с именами «Исполнитель - Название»: её можно скинуть на компьютер, флешку, в машину или отправить. Поставили сердечко — песня копируется туда, сняли — копия удаляется, изменилась песня — копия обновляется. Плейлист вручную собирать не нужно. Занимает место: столько же, сколько сами песни.
+Copies of all songs with a heart are gathered in a separate folder inside the main folder, named “Artist - Title”: you can copy it to a computer, a USB stick or a car, or send it to someone. Put a heart and the song is copied there; take it off and the copy is removed; when the song changes, so does its copy. No need to build a playlist by hand. It takes space: as much as the songs themselves.
+
+Видна другим плеерам
+Visible to other players
+
+Выключено — другие плееры и медиатека Android не видят копии, и избранные песни не показываются там дважды. В файловом менеджере и на компьютере папка видна всегда
+Off: other players and Android's media library do not see the copies, so favourite songs are not shown there twice. In a file manager and on a computer the folder is always visible
+
+Собирать избранное в папку?
+Gather favourites in a folder?
+
+В главной папке появится папка «{}» с копиями избранных песен: сейчас их {}. Копирование идёт в фоне — слушать можно как обычно, а ход виден здесь и в «Процессах».
+A folder “{}” with copies of your favourite songs will appear in the main folder: there are {} of them now. Copying runs in the background, so you can listen as usual; the progress is shown here and in “Processes”.
+
+Займёт примерно {}, свободно на телефоне {}.
+It will take about {}; free on the phone: {}.
+
+На все копии места не хватит: скопируется сколько поместится, и на телефоне останется запас. Освободите место — папка дополнится сама.
+There is not enough space for all the copies: as many as fit will be copied, and some space will be left on the phone. Free up some space and the folder will fill up by itself.
+
+Выключить папку «Избранное»?
+Turn off the “Favorites” folder?
+
+Новые избранные больше не будут туда копироваться. Сделанные копии ({} песен, {}) можно удалить или оставить. Сами песни в библиотеке не трогаются.
+New favourites will no longer be copied there. The copies already made ({} songs, {}) can be deleted or kept. The songs in the library are not touched.
+
+Новые избранные больше не будут туда копироваться. Сами песни в библиотеке не трогаются.
+New favourites will no longer be copied there. The songs in the library are not touched.
+
+Копии удалены: {}. Сами песни на месте
+Copies deleted: {}. The songs themselves are still there
+
+Удалить копии
+Delete the copies
+
+Оставить копии
+Keep the copies
+
+Скопирует, когда можно будет: {}
+Will copy as soon as it can: {}
+
+В папке {} песен • {}
+{} songs in the folder • {}
+
+Готовлю папку…
+Preparing the folder…
+
+Как собрать все избранные песни в одну папку?
+How do I gather all my favourite songs in one folder?
+
+Во вкладке «Избранное» включите «Папка «Избранное» на телефоне» (то же — в Настройках → «Главная папка и новые песни»). В главной папке появится папка «_Избранное» с копиями всех песен с сердечком, с именами «Исполнитель - Название». Дальше она живёт сама: поставили сердечко — песня копируется, сняли — копия удаляется, исцеление изменило песню — копия обновляется. Собирать плейлист вручную не нужно: сами избранные и так всегда во вкладке «Избранное». Копии занимают место; при выключении их можно удалить или оставить. Файлы, положенные в эту папку вручную, плеер не трогает.
+In the “Favorites” tab, turn on “Favorites folder on the phone” (the same is in Settings → “Main folder and new songs”). A folder “_Favorites” with copies of all songs with a heart, named “Artist - Title”, will appear in the main folder. From then on it looks after itself: put a heart and the song is copied; take it off and the copy is removed; when healing changes a song, its copy is updated. No need to build a playlist by hand: your favourites are always in the “Favorites” tab anyway. The copies take space; when you turn the folder off you can delete them or keep them. Files you put into this folder yourself are never touched by the player.
+
+Папка «Избранное»
+“Favorites” folder
+
+Включите её вверху вкладки «Избранное» — и в главной папке появится папка «_Избранное» с копиями всех песен с сердечком, с именами «Исполнитель - Название». Поставили сердечко — песня копируется туда, сняли — копия удаляется, песня изменилась — копия обновляется. Её удобно скинуть на компьютер, флешку или в машину. Копии занимают место: сколько займёт, видно перед включением.
+Turn it on at the top of the “Favorites” tab and a folder “_Favorites” with copies of all songs with a heart, named “Artist - Title”, appears in the main folder. Put a heart and the song is copied there; take it off and the copy is removed; when a song changes, so does its copy. It is handy to copy to a computer, a USB stick or a car. The copies take space: you see how much before turning it on.
+
+К избранному
+To favourites
+

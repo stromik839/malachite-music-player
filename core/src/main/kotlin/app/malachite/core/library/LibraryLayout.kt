@@ -21,8 +21,12 @@ object LibraryLayout {
     const val UNKNOWN_ALBUM = "Без альбома"
     const val SINGLES = "Синглы"
 
-    /** Folders inside the main folder that never contain songs. */
-    val RESERVED = setOf(DATA_DIR, PLAYLISTS_DIR)
+    /** The folder of favourites: copies of the songs with a heart (see FavoritesCopies), named in the interface's language. */
+    const val FAVORITES_DIR = "_Избранное"
+    const val FAVORITES_DIR_EN = "_Favorites"
+
+    /** Folders inside the main folder that never contain songs of the library (the copies there are not new songs). */
+    val RESERVED = setOf(DATA_DIR, PLAYLISTS_DIR, FAVORITES_DIR, FAVORITES_DIR_EN)
 
     data class Options(
         /** "01 - Title.mp3" instead of "Title.mp3". */

@@ -468,6 +468,7 @@ fun SettingsLibraryScreen() {
             SwitchRow(tr("Хранить копии изменённых файлов"), s.keepBackups, tr("При исцелении оригинал уходит в .malachite/backup до очистки")) { v -> up { it.copy(keepBackups = v) } }
             OutlinedButton(onClick = { g.library.rescanAsync() }) { Text(tr("Перечитать главную папку")) }
         }
+        Group(tr("Папка «Избранное»")) { app.malachite.player.ui.components.FavoritesFolderControls() }
         Group(tr("Сортировка и фильтры")) {
             Hint(tr("Над каждым списком — строка с порядком, «Сначала избранные» и фильтрами. Отмеченные списки помнят их и после выхода из приложения, остальные — только пока оно открыто: при следующем запуске они в обычном порядке и без фильтров."))
             app.malachite.player.data.ListKind.entries.forEach { k ->

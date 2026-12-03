@@ -44,6 +44,8 @@ class AppGraph(val context: Context) {
     val scanScheduler = ScanScheduler(context, settings, library, deviceScanner)
     /** New songs heal themselves (when switched on and online). */
     val autoHeal = app.malachite.player.heal.AutoHeal(settings, healing).also { a -> library.onNewSongs = { paths -> a.newSongs(paths) } }
+    /** The folder of favourites: copies of the songs with a heart, kept in step (when switched on). */
+    val favoritesFolder = app.malachite.player.data.FavoritesFolder(settings, library, healing)
     /**
      * Work started from a window that may close before it ends (tags written, an album renamed):
      * closing the window must not cut the work off in the middle of a file.
@@ -138,6 +140,7 @@ class MalachiteApp : Application() {
         }
         graph.openLibraryIfPossible()
         graph.scanScheduler.start()
+        graph.favoritesFolder.start()
         // The widget follows the theme and the look of the lyrics as soon as they are changed
         // (it used to keep the old colours until the next song).
         CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {

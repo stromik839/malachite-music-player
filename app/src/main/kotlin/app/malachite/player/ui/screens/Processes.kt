@@ -82,6 +82,11 @@ fun ProcessesScreen() {
                 if (scan.total > 0) Text("${scan.done} / ${scan.total}", style = MaterialTheme.typography.bodySmall)
             } else Hint(tr("Главная папка сейчас не перечитывается."))
         }
+        val folder by g.favoritesFolder.status.collectAsState()
+        val folderOn = g.settings.state.collectAsState().value.favoritesFolder
+        if (folderOn || folder.working) Group(tr("Папка «Избранное»")) {
+            app.malachite.player.ui.components.FavoritesFolderState(folder)
+        }
         Group(tr("Скачивание из онлайн-раздела")) {
             if (downloads.isEmpty()) Hint(tr("Сейчас ничего не скачивается."))
             downloads.forEach { (id, title, progress) ->

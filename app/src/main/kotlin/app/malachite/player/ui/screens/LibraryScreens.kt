@@ -1046,6 +1046,8 @@ private fun FavoritesScreen() {
     val list = remember(favorites, view, dataKey) { viewSongs(favorites, view, data) }
     TrackList(list, header = {
         Column {
+            // the same songs as copies in a folder of the phone, kept in step with the hearts
+            app.malachite.player.ui.components.FavoritesFolderCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             PlayButtons(list)
             ListViewBar(app.malachite.player.data.ListKind.FAVORITES, view)
             if (list.isEmpty()) NothingMatches()

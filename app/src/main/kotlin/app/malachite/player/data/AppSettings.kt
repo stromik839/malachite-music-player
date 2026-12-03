@@ -370,6 +370,10 @@ data class AppSettings(
     val forgetViews: Set<String> = setOf("search"),
     /** After the app was closed: the same tab and screens again, each list scrolled where it was (see Places). */
     val rememberPlaces: Boolean = true,
+    /** A copy of every favourite song in the folder «_Избранное» of the main folder, kept in step with the hearts (see FavoritesFolder). */
+    val favoritesFolder: Boolean = false,
+    /** Other players see those copies too; off: a ".nomedia" keeps them from showing every favourite twice. */
+    val favoritesFolderVisible: Boolean = false,
     val albumGridColumns: Int = 2,
     // ---- lyrics
     val lyricsAutoSearch: Boolean = true,

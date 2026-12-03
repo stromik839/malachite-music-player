@@ -904,7 +904,7 @@ class HealingEngine(
         val root = library.root ?: return emptyList()
         val out = ArrayList<app.malachite.core.heal.PersonalPicture>()
         root.walkTopDown()
-            .onEnter { d -> d == root || (!d.name.startsWith(".") && d.name != app.malachite.core.library.LibraryLayout.PLAYLISTS_DIR) }
+            .onEnter { d -> d == root || (!d.name.startsWith(".") && !(d.parentFile == root && d.name in app.malachite.core.library.LibraryLayout.RESERVED)) }
             .filter { it.isFile && it.extension.lowercase() in PICTURE_EXT }
             .forEach { f ->
                 val facts = app.malachite.core.cover.ImageFacts.read(f) ?: return@forEach

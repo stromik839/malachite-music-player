@@ -451,6 +451,10 @@ for tab in ["Альбомы", "Исполнители", "Избранное", "�
                 screen("what to heal")
                 if not step("Healing: cancel the choice", "Отмена", optional=True):
                     back()
+            # a long description is folded to two lines: «Подробнее» under it opens the whole text
+            if step("Healing: open a description", "Подробнее", optional=True):
+                time.sleep(1)
+                screen("healing description opened")
             if step("Healing: check", "Проверить", optional=True, scroll=2):
                 time.sleep(8)
                 screen("healing checked")

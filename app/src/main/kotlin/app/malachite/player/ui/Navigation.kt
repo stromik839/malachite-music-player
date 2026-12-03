@@ -128,6 +128,51 @@ class Navigator(firstTab: Tab) {
 
     fun show(d: DialogRequest) { dialog = d }
     fun toast(text: String) { snackbar = text }
+
+    /** Where the user is: the tab shown and the screens opened in each tab (see Places). */
+    fun snapshot(): Pair<Tab, Map<Tab, List<Screen>>> = tab to stacks.mapValues { it.value.toList() }
+
+    /** Back where the user was: [stacks] of the tabs (each from its start), [shown] in front. */
+    fun restore(shown: Tab, stacks: Map<Tab, List<Screen>>) {
+        stacks.forEach { (t, screens) ->
+            val st = stackOf(t)
+            screens.drop(1).forEach { if (st.lastOrNull() != it) st.add(it) }
+        }
+        tab = shown
+    }
+}
+
+/**
+ * A screen written as a short line, to be found again after the app starts anew; null for the
+ * screens that are not come back to (an editor, the settings, a sync in progress…).
+ */
+fun Screen.code(): String? = when (this) {
+    is Screen.TabRoot -> "tab:" + tab.name
+    is Screen.ArtistDetail -> "artist:$key"
+    is Screen.AlbumDetail -> "album:$key"
+    Screen.NoAlbum -> "noalbum"
+    is Screen.PlaylistDetail -> "playlist:$name"
+    is Screen.SmartPlaylist -> "smart:" + kind.name
+    is Screen.Folder -> "folder:$relative"
+    Screen.Search -> "search"
+    else -> null
+}
+
+/** The screen a line made by [code] stands for; null when it does not stand for one (any more). */
+fun screenOf(code: String): Screen? {
+    val what = code.substringBefore(':')
+    val rest = code.substringAfter(':', "")
+    return when (what) {
+        "tab" -> Tab.entries.firstOrNull { it.name == rest }?.let { Screen.TabRoot(it) }
+        "artist" -> Screen.ArtistDetail(rest)
+        "album" -> Screen.AlbumDetail(rest)
+        "noalbum" -> Screen.NoAlbum
+        "playlist" -> Screen.PlaylistDetail(rest)
+        "smart" -> SmartKind.entries.firstOrNull { it.name == rest }?.let { Screen.SmartPlaylist(it) }
+        "folder" -> Screen.Folder(rest)
+        "search" -> Screen.Search
+        else -> null
+    }
 }
 
 val LocalNavigator = staticCompositionLocalOf<Navigator> { error("Navigator not provided") }

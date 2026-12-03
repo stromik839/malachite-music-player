@@ -23,6 +23,10 @@ enum class Order(val title: String) {
     DURATION(tr("По длительности")),
     CREATED(tr("По дате создания")),
     UPDATED(tr("Недавно изменённые")),
+    /** An album's own order: by disc and track number. */
+    TRACK(tr("По номеру в альбоме")),
+    /** The list's own order (a playlist as it was put together, a selection as it was made). */
+    OWN(tr("Свой порядок")),
 }
 
 /**
@@ -32,7 +36,7 @@ enum class Order(val title: String) {
  */
 @Serializable
 enum class Narrow(val title: String) {
-    FAVORITE(tr("Избранное")),
+    FAVORITE(tr("Только избранные")),
     PINNED(tr("Закреплённые")),
     WITH_LYRICS(tr("С текстом")),
     NO_LYRICS(tr("Без текста")),
@@ -105,10 +109,42 @@ enum class ListKind(
         "search", tr("Поиск"),
         listOf(Order.TITLE, Order.ARTIST, Order.ALBUM, Order.NEWEST, Order.OLDEST, Order.ADDED, Order.PLAYS, Order.LAST_PLAYED, Order.DURATION),
         listOf(Narrow.FAVORITE, Narrow.WITH_LYRICS, Narrow.NO_LYRICS, Narrow.NO_COVER, Narrow.NO_ALBUM, Narrow.NEVER_PLAYED),
+    ),
+    /** The songs on an album's page: in the album's order unless asked otherwise. */
+    ALBUM_SONGS(
+        "albumSongs", tr("Песни на странице альбома"),
+        listOf(Order.TRACK, Order.TITLE, Order.ADDED, Order.PLAYS, Order.LAST_PLAYED, Order.DURATION),
+        listOf(Narrow.FAVORITE, Narrow.WITH_LYRICS, Narrow.NO_LYRICS, Narrow.NO_COVER, Narrow.NEVER_PLAYED),
+    ),
+    /**
+     * The songs on a playlist's page: in the playlist's own order unless asked otherwise. Only what
+     * is shown changes; the playlist itself is put in a new order by «Сортировать плейлист».
+     */
+    PLAYLIST_SONGS(
+        "playlistSongs", tr("Песни на странице плейлиста"),
+        listOf(Order.OWN, Order.TITLE, Order.ARTIST, Order.ALBUM, Order.NEWEST, Order.OLDEST, Order.ADDED, Order.PLAYS, Order.LAST_PLAYED, Order.DURATION),
+        listOf(Narrow.FAVORITE, Narrow.WITH_LYRICS, Narrow.NO_LYRICS, Narrow.NO_COVER, Narrow.NO_ALBUM, Narrow.NEVER_PLAYED),
+    ),
+    /** The songs of a folder (the «Папки» tab). */
+    FOLDER_SONGS(
+        "folderSongs", tr("Песни в папках"),
+        listOf(Order.TITLE, Order.ARTIST, Order.ALBUM, Order.NEWEST, Order.OLDEST, Order.ADDED, Order.PLAYS, Order.LAST_PLAYED, Order.DURATION),
+        listOf(Narrow.FAVORITE, Narrow.WITH_LYRICS, Narrow.NO_LYRICS, Narrow.NO_COVER, Narrow.NO_ALBUM, Narrow.NEVER_PLAYED),
+    ),
+    /** The made-up selections (most played, recently added, recently played): their own order first. */
+    SMART_SONGS(
+        "smartSongs", tr("Подборки"),
+        listOf(Order.OWN, Order.TITLE, Order.ARTIST, Order.ALBUM, Order.NEWEST, Order.OLDEST, Order.ADDED, Order.PLAYS, Order.LAST_PLAYED, Order.DURATION),
+        listOf(Narrow.FAVORITE, Narrow.WITH_LYRICS, Narrow.NO_LYRICS, Narrow.NO_COVER, Narrow.NO_ALBUM, Narrow.NEVER_PLAYED),
     );
 
-    /** The name of [order] in this list ("by name" for people, "by title" for the rest). */
-    fun titleOf(order: Order): String = if (this == ARTISTS && order == Order.TITLE) tr("По имени") else order.title
+    /** The name of [order] in this list ("by name" for people, "by title" for the rest, whose own order it is). */
+    fun titleOf(order: Order): String = when {
+        this == ARTISTS && order == Order.TITLE -> tr("По имени")
+        this == PLAYLIST_SONGS && order == Order.OWN -> tr("Как в плейлисте")
+        this == SMART_SONGS && order == Order.OWN -> tr("Как в подборке")
+        else -> order.title
+    }
 }
 
 /** The views of the lists that are not remembered after the app is closed: kept here while it is open. */
@@ -186,7 +222,7 @@ fun AppSettings.view(kind: ListKind): ListView = listViews[kind.key]?.let { v ->
         ArtistAlbumSort.SIZE -> Order.SIZE
     })
     ListKind.ARTIST_SONGS -> ListView(order = Order.ALBUM)
-    else -> ListView()
+    else -> kind.default
 }
 
 /** The settings with [kind] shown as [v]. */

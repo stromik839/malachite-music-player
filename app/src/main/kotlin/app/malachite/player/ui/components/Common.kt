@@ -43,7 +43,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -160,7 +159,12 @@ fun FrostLayer(frost: Bitmap?, opacity: Float, animate: Boolean, modifier: Modif
         animationSpec = if (animate) androidx.compose.animation.core.tween(450) else androidx.compose.animation.core.snap(),
         label = "frost",
     ) { f ->
-        if (f != null) Image(f.asImageBitmap(), null, modifier.graphicsLayer { alpha = opacity }, contentScale = ContentScale.Crop)
+        // the picture drawn at [opacity] itself: a see-through layer the size of the window was
+        // one more picture of the whole screen for the graphics on every frame
+        if (f != null) {
+            val image = remember(f) { f.asImageBitmap() }
+            Image(image, null, modifier, contentScale = ContentScale.Crop, alpha = opacity)
+        }
     }
 }
 

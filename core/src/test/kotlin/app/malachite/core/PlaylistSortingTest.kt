@@ -46,4 +46,13 @@ class PlaylistSortingTest {
         val added = mapOf("Электричка" to 5L, "Война" to 9L)
         assertEquals("Война", PlaylistSorting.sort(mixed, PlaylistOrder.ADDED) { added[it.title] ?: 0L }.first().title)
     }
+
+    @Test
+    fun favouritesGoOnTopKeepingTheirOrder() {
+        val liked = setOf("Война", "Электричка")
+        val sorted = PlaylistSorting.sort(mixed, PlaylistOrder.FAVORITES_FIRST, favorite = { it.title in liked })
+        // the favourites first, in the order they had; the rest after them, also as they were
+        assertEquals(mixed.filter { it.title in liked }, sorted.take(2))
+        assertEquals(mixed.filter { it.title !in liked }, sorted.drop(2))
+    }
 }

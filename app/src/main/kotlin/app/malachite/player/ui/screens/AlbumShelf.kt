@@ -141,7 +141,7 @@ fun AlbumsScreen() {
                 )
             },
         )
-        val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+        val gridState = app.malachite.player.ui.rememberPlaceGridState("albums")
         var menuFor by remember { mutableStateOf<String?>(null) }
         app.malachite.player.ui.components.SelectionMenu(menuFor != null, { menuFor = null }, tr("Выбрано: ${sel.size}"), batch)
         ListViewBar(app.malachite.player.data.ListKind.ALBUMS, view) {
@@ -375,7 +375,7 @@ fun NoAlbumScreen() {
         sel, keys, remember(songs) { songPicks(songs) }, remember(byPath) { songsByName { byPath[it] } }, batch,
         groups = remember(songs) { songGroups(songs) },
     )
-    val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    val gridState = app.malachite.player.ui.rememberPlaceGridState("songs")
     var menuFor by remember { mutableStateOf<String?>(null) }
     app.malachite.player.ui.components.SelectionMenu(menuFor != null, { menuFor = null }, tr("Выбрано: ${sel.size}"), batch)
     androidx.compose.runtime.CompositionLocalProvider(app.malachite.player.ui.components.LocalListSelection provides sel) {

@@ -477,6 +477,10 @@ fun SettingsLibraryScreen() {
                 g.settings.resetViews()
                 nav.toast(tr("Все списки — в обычном порядке, без фильтров"))
             }) { Text(tr("Сбросить сортировку и фильтры везде")) }
+            SwitchRow(
+                tr("Возвращаться туда, где остановился"), s.rememberPlaces,
+                tr("После закрытия приложения открываются та же вкладка и те же экраны, а списки прокручены до того же места"),
+            ) { v -> up { it.copy(rememberPlaces = v) } }
         }
     }
 }
@@ -872,6 +876,8 @@ fun SettingsBackupScreen() {
         LongTaskService.start(context, tr("Экспорт главной папки в ZIP"))
         scope.launch {
             val r = withContext(Dispatchers.IO) {
+                // the copy of the settings in the main folder goes into the archive as they are now
+                g.settings.flush()
                 runCatching {
                     context.contentResolver.openOutputStream(uri)?.use { out ->
                         ZipTransfer.export(root, out, { d, t -> progress = if (t > 0) d.toFloat() / t else 0f; LongTaskService.progress(context, tr("Экспорт"), (progress * 100).toInt(), 100) })

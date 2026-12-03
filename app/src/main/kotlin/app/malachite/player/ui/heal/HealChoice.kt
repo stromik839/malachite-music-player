@@ -107,9 +107,8 @@ fun HealChoiceDialog(paths: List<String>?, close: () -> Unit) {
         },
         text = {
             Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
-                Text(
+                app.malachite.player.ui.components.ExpandableText(
                     tr("Отметьте, что сделать — по отдельности или всё сразу. Делаются только уверенные исправления; сомнительные остаются во вкладке «Исцеление», их можно разобрать вручную."),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(
                     Modifier.fillMaxWidth().clickable { steps = if (allOn) steps - HealStep.ALL else steps + HealStep.ALL }.padding(vertical = 4.dp),

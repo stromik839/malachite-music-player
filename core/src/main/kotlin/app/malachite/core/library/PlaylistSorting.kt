@@ -15,6 +15,8 @@ enum class PlaylistOrder {
     ADDED,
     LONGEST,
     REVERSE,
+    /** The favourite songs on top, each part keeping its order. */
+    FAVORITES_FIRST,
 }
 
 object PlaylistSorting {
@@ -40,10 +42,16 @@ object PlaylistSorting {
             .then(inAlbum)
 
     /**
-     * [tracks] in the order [by]; songs that compare equal keep their places. [addedAt] tells when
-     * a song came into the main folder.
+     * [tracks] in the order [by]; songs that compare equal keep their places. [favorite] tells
+     * the favourite songs, [addedAt] when a song came into the main folder.
      */
-    fun sort(tracks: List<TrackInfo>, by: PlaylistOrder, addedAt: (TrackInfo) -> Long = { it.lastModified }): List<TrackInfo> = when (by) {
+    fun sort(
+        tracks: List<TrackInfo>,
+        by: PlaylistOrder,
+        favorite: (TrackInfo) -> Boolean = { false },
+        addedAt: (TrackInfo) -> Long = { it.lastModified },
+    ): List<TrackInfo> = when (by) {
+        PlaylistOrder.FAVORITES_FIRST -> tracks.sortedBy { !favorite(it) }
         PlaylistOrder.ALBUMS -> tracks.sortedWith(albums)
         PlaylistOrder.ARTISTS -> tracks.sortedWith(names { it.displayArtist }.then(albums))
         PlaylistOrder.TITLES -> tracks.sortedWith(names { it.displayTitle }.then(names { it.displayArtist }))

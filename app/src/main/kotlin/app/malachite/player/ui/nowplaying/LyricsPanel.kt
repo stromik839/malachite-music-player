@@ -56,6 +56,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.text.drawText
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.ui.layout.boundsInRoot
@@ -405,11 +408,14 @@ private fun LyricRow(
         if (animMs == 0) snap() else tween(durationMillis = (animMs * 0.75f).toInt(), easing = FastOutSlowInEasing),
         label = "lyricAlpha",
     )
-    // "blurs": the further from the line being sung, the softer (Android 12+; nothing on older ones).
-    // The radius is read only where the line is drawn: reading it here re-composed every line on
-    // every frame of the change (half the frame rate on a 90 Hz phone).
+    // "blurs": the further from the line being sung, the softer. Each step of softness is made
+    // once into a small picture (BlurBaker) and that picture is drawn: blurring ten lines anew on
+    // every frame took the phone's graphics 20 ms a frame – the screen went at 30–45 frames
+    // instead of 90. A change of line glides from one step to the next. The position is read only
+    // where the line is drawn: reading it here re-composed every line on every frame of the change.
+    val blurStep = if (pass == app.malachite.player.data.LyricsPass.BLUR && !isActive) minOf(distance, BlurBaker.STEPS) else 0
     val blur = animateFloatAsState(
-        if (pass == app.malachite.player.data.LyricsPass.BLUR && !isActive) minOf(distance, 4) * 1.4f else 0f,
+        blurStep.toFloat(),
         if (animMs == 0) snap() else tween(durationMillis = animMs, easing = FastOutSlowInEasing),
         label = "lyricBlur",
     )
@@ -442,6 +448,20 @@ private fun LyricRow(
     // a favourite line gets its mark under (or behind) the words, drawn line by line of the text
     val markColor = s.lineMarkColor?.let { Color(it.toInt()) } ?: MaterialTheme.colorScheme.primary
     var layout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+    // the blurred pictures of this line, one per step, for its present layout
+    val baked = remember(layout) { androidx.compose.runtime.mutableStateMapOf<Int, BlurredLine>() }
+    val density = LocalDensity.current
+    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+    if (blurStep > 0) LaunchedEffect(layout, blurStep) {
+        val lay = layout ?: return@LaunchedEffect
+        if (baked[blurStep] != null) return@LaunchedEffect
+        // the text is drawn here, on the main thread (its paint is the screen's); blurred on another
+        val made = BlurBaker.draw(lay, blurStep, density, direction) ?: return@LaunchedEffect
+        withContext(Dispatchers.Default) { BlurBaker.blur(made, blurStep, density.density) }
+        // the step and its neighbours are enough for the glide between lines
+        baked.keys.filter { kotlin.math.abs(it - blurStep) > 1 }.forEach { baked.remove(it) }
+        baked[blurStep] = made
+    }
     // where each word is, once per layout (a word broken over two rows gets a box on each)
     val wordBoxes = remember(layout, fillWords) {
         val lay = layout
@@ -468,8 +488,13 @@ private fun LyricRow(
                 scaleX = scale
                 scaleY = scale
                 this.alpha = alpha
+                // the dimmed lines take their alpha in each drawing, not through a picture of their own:
+                // ten lines, each drawn into an extra picture on every frame, were work for the graphics
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+                // blurred by the graphics only while its picture is still being made
                 if (Build.VERSION.SDK_INT >= 31) {
-                    renderEffect = LineBlur.effect(blur.value.dp.toPx())
+                    val v = blur.value
+                    renderEffect = if (v > 0.01f && !BlurBaker.ready(baked, v)) LineBlur.effect((v * BlurBaker.STEP_DP).dp.toPx()) else null
                     clip = false
                 }
                 transformOrigin = TransformOrigin(
@@ -483,6 +508,26 @@ private fun LyricRow(
             }.drawBehind {
                 val lay = layout
                 if (marked && lay != null) drawLineMark(lay, s.lineMarkStyle, markColor, s.lineMarkThickness.dp.toPx())
+            }.drawWithContent {
+                // a blurred line: its ready pictures (two of them while it glides between steps)
+                val v = blur.value
+                if (v <= 0.01f || !BlurBaker.ready(baked, v)) {
+                    drawContent()
+                    return@drawWithContent
+                }
+                val lo = kotlin.math.floor(v).toInt()
+                val hi = kotlin.math.ceil(v).toInt()
+                val t = v - lo
+                if (lo == 0) {
+                    // from the sharp line: the text itself fades as the first step comes in
+                    drawContext.canvas.saveLayer(
+                        androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height),
+                        androidx.compose.ui.graphics.Paint().apply { this.alpha = 1f - t },
+                    )
+                    drawContent()
+                    drawContext.canvas.restore()
+                } else BlurBaker.drawStep(this, baked[lo], 1f - t, base)
+                if (hi != lo) BlurBaker.drawStep(this, baked[hi], t, base)
             }.drawWithContent {
                 val lay = layout
                 val read = position
@@ -596,9 +641,122 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLineMark(
     }
 }
 
+/** One step of a blurred line: a small picture of its letters (white, tinted when drawn) and the margin the blur spreads into. */
+private class BlurredLine(val image: androidx.compose.ui.graphics.ImageBitmap, val pad: Float)
+
 /**
- * Blur effects by whole pixels, made once: the change from one line to the next asks for a few
- * dozen radii, not a new effect for every line on every frame.
+ * The blurred lines of "blurs", made once per step instead of on every frame: the line's letters
+ * are drawn at half size into a picture, the picture is blurred by three box blurs (as good as
+ * a Gaussian to the eye) and then drawn stretched back – cheap for the graphics, and the same on
+ * every Android version. Only the shape of the letters is kept: the colour comes when drawing,
+ * so a change of theme colours does not make them again.
+ */
+private object BlurBaker {
+    /** How many steps of softness there are, and how much each adds (as the effect had: 1.4 dp). */
+    const val STEPS = 4
+    const val STEP_DP = 1.4f
+    private const val SCALE = 0.5f
+
+    /** Whether the pictures for blur position [v] are ready (the one or two steps it is between). */
+    fun ready(baked: Map<Int, BlurredLine>, v: Float): Boolean {
+        val lo = kotlin.math.floor(v).toInt()
+        val hi = kotlin.math.ceil(v).toInt()
+        return (lo == 0 || baked[lo] != null) && (hi == 0 || baked[hi] != null)
+    }
+
+    /** The letters of [lay], at half size, with room around them for the blur (main thread). */
+    fun draw(
+        lay: androidx.compose.ui.text.TextLayoutResult,
+        step: Int,
+        density: androidx.compose.ui.unit.Density,
+        direction: androidx.compose.ui.unit.LayoutDirection,
+    ): BlurredLine? = runCatching {
+        val pad = kotlin.math.ceil(sigma(step, density.density) * 3f)
+        val w = ((lay.size.width + 2 * pad) * SCALE).toInt().coerceAtLeast(1)
+        val h = ((lay.size.height + 2 * pad) * SCALE).toInt().coerceAtLeast(1)
+        if (w.toLong() * h > 4_000_000L) return null
+        val image = androidx.compose.ui.graphics.ImageBitmap(w, h, androidx.compose.ui.graphics.ImageBitmapConfig.Argb8888)
+        androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+            density, direction, androidx.compose.ui.graphics.Canvas(image), androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat()),
+        ) {
+            scale(SCALE, SCALE, pivot = androidx.compose.ui.geometry.Offset.Zero) {
+                translate(pad, pad) { drawText(lay, color = Color.White) }
+            }
+        }
+        BlurredLine(image, pad)
+    }.getOrNull()
+
+    /** The blur of a step in screen pixels, as Android turns a radius into one (radius × 0.577 + 0.5). */
+    private fun sigma(step: Int, density: Float) = step * STEP_DP * density * 0.57735f + 0.5f
+
+    /** Blurs the letters of [line] in place: only their shape (alpha), three box blurs each way. */
+    fun blur(line: BlurredLine, step: Int, density: Float) {
+        val bmp = line.image.asAndroidBitmap()
+        val w = bmp.width
+        val h = bmp.height
+        val px = IntArray(w * h)
+        bmp.getPixels(px, 0, w, 0, 0, w, h)
+        val a = IntArray(w * h) { px[it] ushr 24 }
+        val tmp = IntArray(w * h)
+        for (r in boxes(sigma(step, density) * SCALE)) {
+            if (r <= 0) continue
+            boxPass(a, tmp, w, h, r, horizontal = true)
+            boxPass(tmp, a, w, h, r, horizontal = false)
+        }
+        for (i in px.indices) px[i] = (a[i].coerceIn(0, 255) shl 24) or 0xFFFFFF
+        bmp.setPixels(px, 0, w, 0, 0, w, h)
+    }
+
+    /** The half-widths of three box blurs that together blur like a Gaussian of [sigma]. */
+    private fun boxes(sigma: Float): IntArray {
+        val ideal = kotlin.math.sqrt(12f * sigma * sigma / 3f + 1f)
+        var wl = kotlin.math.floor(ideal).toInt()
+        if (wl % 2 == 0) wl--
+        val wu = wl + 2
+        val m = Math.round((12f * sigma * sigma - 3 * wl * wl - 4 * 3 * wl - 3 * 3) / (-4f * wl - 4f))
+        return IntArray(3) { i -> ((if (i < m) wl else wu) - 1) / 2 }
+    }
+
+    /** One box blur of half-width [r] along rows or columns: a running sum, edges counted as empty. */
+    private fun boxPass(src: IntArray, dst: IntArray, w: Int, h: Int, r: Int, horizontal: Boolean) {
+        val lines = if (horizontal) h else w
+        val len = if (horizontal) w else h
+        val stride = if (horizontal) 1 else w
+        val div = 2 * r + 1
+        for (l in 0 until lines) {
+            val start = if (horizontal) l * w else l
+            var sum = 0
+            for (k in -r..r) if (k in 0 until len) sum += src[start + k * stride]
+            for (k in 0 until len) {
+                dst[start + k * stride] = sum / div
+                val out = k - r
+                val inn = k + r + 1
+                if (out >= 0) sum -= src[start + out * stride]
+                if (inn < len) sum += src[start + inn * stride]
+            }
+        }
+    }
+
+    /** Draws one ready step at [alpha], in [color], stretched back to the line's size. */
+    fun drawStep(scope: androidx.compose.ui.graphics.drawscope.DrawScope, line: BlurredLine?, alpha: Float, color: Color) {
+        if (line == null || alpha <= 0.001f) return
+        val pad = line.pad
+        scope.drawImage(
+            line.image,
+            srcOffset = androidx.compose.ui.unit.IntOffset.Zero,
+            srcSize = androidx.compose.ui.unit.IntSize(line.image.width, line.image.height),
+            dstOffset = androidx.compose.ui.unit.IntOffset(-pad.toInt(), -pad.toInt()),
+            dstSize = androidx.compose.ui.unit.IntSize((line.image.width / SCALE).toInt(), (line.image.height / SCALE).toInt()),
+            alpha = alpha,
+            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(color, BlendMode.SrcIn),
+            filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+        )
+    }
+}
+
+/**
+ * Blur effects by whole pixels, made once: used only for the moment a line's blurred picture is
+ * still being made (see BlurBaker).
  */
 private object LineBlur {
     private val made = HashMap<Int, androidx.compose.ui.graphics.RenderEffect>()

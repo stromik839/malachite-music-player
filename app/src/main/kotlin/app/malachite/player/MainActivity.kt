@@ -61,11 +61,23 @@ class MainActivity : ComponentActivity() {
         val graph = MalachiteApp.graph
         graph.player.connect()
         val openPlayer = intent?.getBooleanExtra(EXTRA_OPEN_PLAYER, false) == true
+        // Where the user was (tab, screens, scroll of each list): back after Android closed the app
+        // in the background (it comes with a saved state then), and after it was closed – unless
+        // that is switched off. The lists that do not remember their order keep it the same way.
+        app.malachite.player.ui.Places.load(this)
+        val comeBack = savedInstanceState != null || graph.settings.value.rememberPlaces
+        if (!comeBack) app.malachite.player.ui.Places.clear()
+        if (savedInstanceState != null) restoreSessionViews(savedInstanceState)
         setContent {
             val settings by graph.settings.state.collectAsState()
             val root by graph.library.openRoot.collectAsState()
             val lockedRoot by graph.lockedRootState.collectAsState()
-            val nav = remember { Navigator(settings.tabs.firstOrNull() ?: app.malachite.player.data.Tab.SONGS).also { navigator = it } }
+            val nav = remember {
+                Navigator(settings.tabs.firstOrNull() ?: app.malachite.player.data.Tab.SONGS).also {
+                    navigator = it
+                    if (comeBack) app.malachite.player.ui.Places.restore(it, settings.tabs)
+                }
+            }
             LaunchedEffect(Unit) { if (openPlayer) nav.playerOpen = true }
             // "colours from the cover everywhere": the whole app takes the colours of the song playing
             // (only the song is followed here: nothing else of the player recomposes the whole app)
@@ -160,6 +172,28 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
+    override fun onStop() {
+        // where the user is, for the next start (Android may close the app while it is away)
+        navigator?.let { app.malachite.player.ui.Places.save(it) }
+        super.onStop()
+    }
+
+    /** The order and filters of the lists that last only while the app is open: kept if Android closes it meanwhile. */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        runCatching {
+            val views = app.malachite.player.data.SessionViews.views.toMap()
+            if (views.isNotEmpty()) outState.putString(KEY_SESSION_VIEWS, kotlinx.serialization.json.Json.encodeToString(sessionViewsSerializer, views))
+        }
+    }
+
+    private fun restoreSessionViews(state: Bundle) {
+        val text = state.getString(KEY_SESSION_VIEWS) ?: return
+        if (app.malachite.player.data.SessionViews.views.isNotEmpty()) return
+        runCatching { kotlinx.serialization.json.Json.decodeFromString(sessionViewsSerializer, text) }
+            .getOrNull()?.let { app.malachite.player.data.SessionViews.views.putAll(it) }
+    }
+
     override fun onResume() {
         super.onResume()
         app.malachite.player.data.FrameWatch.attach(window)
@@ -174,6 +208,11 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        private const val KEY_SESSION_VIEWS = "malachite.sessionViews"
+        private val sessionViewsSerializer = kotlinx.serialization.builtins.MapSerializer(
+            kotlinx.serialization.serializer<String>(),
+            app.malachite.player.data.ListView.serializer(),
+        )
         const val EXTRA_OPEN_PLAYER = "open_player"
     }
 }

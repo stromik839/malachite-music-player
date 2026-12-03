@@ -67,8 +67,12 @@ fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
+/**
+ * A description under a setting: a long one is shown in two lines, «Подробнее» under them opens
+ * the rest (see ExpandableText); a short one is shown whole.
+ */
 @Composable
-fun Hint(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun Hint(text: String) = app.malachite.player.ui.components.ExpandableText(text)
 
 @Composable
 fun SwitchRow(title: String, checked: Boolean, subtitle: String? = null, onChange: (Boolean) -> Unit) {

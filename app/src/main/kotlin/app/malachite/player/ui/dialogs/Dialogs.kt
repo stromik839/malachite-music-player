@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -87,6 +88,12 @@ private fun AddToPlaylistDialog(paths: List<String>, close: () -> Unit) {
     val g = MalachiteApp.graph
     val nav = LocalNavigator.current
     val playlists by g.library.playlists.collectAsState()
+    val shelf by app.malachite.player.data.Shelf.state.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(Unit) { app.malachite.player.data.Shelf.ensureLoaded() }
+    // the pinned and the favourite playlists first (the ones most often added to), the rest as in the library
+    val ordered = remember(playlists, shelf) {
+        playlists.sortedWith(compareBy({ it.name !in shelf.pinnedPlaylists }, { it.name !in shelf.favoritePlaylists }))
+    }
     var name by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = close,
@@ -94,7 +101,7 @@ private fun AddToPlaylistDialog(paths: List<String>, close: () -> Unit) {
         text = {
             Column {
                 LazyColumn(Modifier.heightIn(max = 300.dp)) {
-                    items(playlists) { p ->
+                    items(ordered) { p ->
                         // a row that looks like a button: it is clear what is tapped and that it can be
                         androidx.compose.material3.Surface(
                             onClick = { g.library.addToPlaylist(p.name, paths); nav.toast(tr("Добавлено в «${p.name}»")); close() },
@@ -113,6 +120,10 @@ private fun AddToPlaylistDialog(paths: List<String>, close: () -> Unit) {
                                     Text(p.name, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                     Text(tr("${p.entries.size} песен"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
+                                if (p.name in shelf.favoritePlaylists) androidx.compose.material3.Icon(
+                                    androidx.compose.material.icons.Icons.Filled.Favorite, tr("В избранном"),
+                                    Modifier.padding(end = 8.dp).size(16.dp), tint = MaterialTheme.colorScheme.primary,
+                                )
                                 androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Add, tr("Добавить в плейлист"), tint = MaterialTheme.colorScheme.primary)
                             }
                         }

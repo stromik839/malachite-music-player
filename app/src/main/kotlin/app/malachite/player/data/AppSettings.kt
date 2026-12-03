@@ -368,6 +368,8 @@ data class AppSettings(
     val listViews: Map<String, ListView> = emptyMap(),
     /** Lists whose order and filters last only while the app is open ([ListKind.key]); the search by default. */
     val forgetViews: Set<String> = setOf("search"),
+    /** After the app was closed: the same tab and screens again, each list scrolled where it was (see Places). */
+    val rememberPlaces: Boolean = true,
     val albumGridColumns: Int = 2,
     // ---- lyrics
     val lyricsAutoSearch: Boolean = true,
@@ -486,14 +488,35 @@ class SettingsRepository(private val context: Context) {
         return AppSettings()
     }
 
+    /** The settings still to be written (only the newest: those in between are never needed). */
+    private val unsaved = java.util.concurrent.atomic.AtomicReference<AppSettings?>(null)
+    private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "malachite-settings").apply { isDaemon = true }
+    }
+
+    /**
+     * Changes the settings: at once for the app, and into the file on a thread of its own. They were
+     * written on the thread that changed them – the main one – and a slider moved in the settings
+     * wrote the whole file (and its copy in the main folder) at every step of the finger.
+     */
     @Synchronized
     fun update(f: (AppSettings) -> AppSettings) {
         val n = f(_state.value)
         if (n == _state.value) return
         _state.value = n
-        val text = json.encodeToString(AppSettings.serializer(), n)
+        if (unsaved.getAndSet(n) == null) writer.execute(::writeUnsaved)
+    }
+
+    private fun writeUnsaved() {
+        val s = unsaved.getAndSet(null) ?: return
+        val text = json.encodeToString(AppSettings.serializer(), s)
         runCatching { LibraryStore.writeAtomic(file, text) }
-        mirror(n, text)
+        mirror(s, text)
+    }
+
+    /** Waits until the newest settings are in the file (the app is leaving the screen; it may be stopped soon). */
+    fun flush() {
+        runCatching { writer.submit(Runnable { writeUnsaved() }).get(2, java.util.concurrent.TimeUnit.SECONDS) }
     }
 
     private fun mirror(s: AppSettings, text: String) {

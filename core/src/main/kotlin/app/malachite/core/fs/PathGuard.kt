@@ -18,4 +18,13 @@ object PathGuard {
 
     /** [rel] resolved against [root], or null when it leads outside of it. */
     fun child(root: File, rel: String): File? = File(root, rel).takeIf { rel.isNotEmpty() && inside(root, it) }
+
+    /**
+     * A relative path made only of plain names ("Artist/Album/Song.mp3"): no "..", no ".", no
+     * empty part, not absolute. Checked by its words alone, without asking the file system –
+     * for paths the player found itself while reading the main folder.
+     */
+    fun plainRelative(rel: String): Boolean =
+        rel.isNotEmpty() && !rel.startsWith("/") && '\\' !in rel && '\u0000' !in rel &&
+            rel.split('/').none { it.isEmpty() || it == "." || it == ".." }
 }

@@ -27,7 +27,7 @@ import app.malachite.player.data.Tab
  */
 object WhatsNew {
     /** Raised whenever the list below changes: the window is shown once more after such an update. */
-    const val ID = 11
+    const val ID = 12
 
     class Item(val title: String, val text: String, val open: ((Navigator) -> Unit)? = null, val openLabel: String = "")
 
@@ -36,6 +36,25 @@ object WhatsNew {
     }
 
     fun items(): List<Item> = listOf(
+        Item(
+            tr("Избранные — наверх или только они"),
+            tr("В меню сортировки каждого списка — «Сначала избранные» и «Только избранные», так же как и в строке фильтров. Теперь они есть и на страницах альбома, плейлиста, папки и подборок. В сортировке плейлиста «Сначала избранные» записывает избранные наверх самого плейлиста, а «Только избранные» лишь скрывает остальные песни."),
+            { it.openTab(Tab.PLAYLISTS) }, tr("К плейлистам"),
+        ),
+        Item(
+            tr("Плеер помнит, где вы остановились"),
+            tr("После закрытия приложения открываются та же вкладка и те же экраны, списки прокручены до того же места, а сортировка и фильтры не сбрасываются. Выключается: Настройки → «Главная папка и новые песни» → «Возвращаться туда, где остановился»."),
+            { it.push(Screen.SettingsLibrary) }, tr("К настройкам"),
+        ),
+        Item(
+            tr("Плавнее"),
+            tr("Размытые строки текста песни больше не размываются заново в каждом кадре, а рисуются готовыми — текст идёт плавно. Уведомление обновляется без лишних обращений к системе, поиск по библиотеке не тормозит при наборе, очередь из тысячи песен больше не замирает на несколько секунд, настройки записываются в фоне."),
+        ),
+        Item(
+            tr("Короткие описания"),
+            tr("Длинные пояснения в Исцелении, настройках и других меню свёрнуты до двух строк — «Подробнее» под ними открывает весь текст. Плитки Исцеления стали меньше."),
+            { it.openTab(Tab.HEAL) }, tr("К исцелению"),
+        ),
         Item(
             tr("Ваши фото больше не становятся обложками"),
             tr("Если у песни не было обложки, плеер брал картинку из папки, где песня лежала, — и мог взять фото или снимок документа с безымянным именем («IMG_…»), скопировать его в главную папку как «cover.jpg» и вшить в песни. Теперь картинка из папки становится обложкой, только если она так названа («cover», «folder», «обложка» или как альбом), почти квадратная и не снята камерой, а папки фото, загрузок и мессенджеров не просматриваются вовсе. Проверка «Качество обложек» находит уже попавшие фото: картинки — в корзину плеера, из песен — убрать или заменить настоящей обложкой."),
@@ -246,7 +265,7 @@ fun WhatsNewDialog(onClose: () -> Unit) {
                 items.forEach { item ->
                     Column {
                         Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text(item.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        app.malachite.player.ui.components.ExpandableText(item.text, lines = 3)
                         val open = item.open
                         if (open != null) TextButton(onClick = { onClose(); open(nav) }, modifier = Modifier.padding(start = 0.dp)) { Text(item.openLabel) }
                     }

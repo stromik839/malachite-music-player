@@ -94,6 +94,7 @@ import app.malachite.core.library.TrackInfo
 import app.malachite.core.text.TextFold
 import app.malachite.player.MalachiteApp
 import app.malachite.player.data.currentView
+import app.malachite.player.data.setView
 import app.malachite.player.data.Album
 import app.malachite.player.ui.DialogRequest
 import app.malachite.player.ui.LocalNavigator
@@ -153,6 +154,8 @@ fun TrackList(
     contentPadding: PaddingValues = PaddingValues(bottom = 16.dp),
     /** More things to do with the chosen songs, for this list only ("remove from the playlist"). */
     extraActions: (List<TrackInfo>) -> List<MenuAction> = { emptyList() },
+    /** The list's name within its screen: its scroll position is kept under it (see Places). */
+    place: String = "songs",
 ) {
     val g = MalachiteApp.graph
     val nav = LocalNavigator.current
@@ -173,7 +176,7 @@ fun TrackList(
             sel, keys, remember(tracks) { songPicks(tracks) }, remember(byPath) { songsByName { byPath[it] } }, batch,
             groups = remember(tracks) { songGroups(tracks) },
         )
-        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        val listState = app.malachite.player.ui.rememberPlaceListState(place)
         var menuFor by remember { mutableStateOf<String?>(null) }
         app.malachite.player.ui.components.SelectionMenu(menuFor != null, { menuFor = null }, tr("Выбрано: ${sel.size}"), batch)
         androidx.compose.runtime.CompositionLocalProvider(app.malachite.player.ui.components.LocalListSelection provides sel) {
@@ -314,7 +317,7 @@ fun ArtistsScreen() {
             sel, keys, remember(artists) { groupPicks(artists, { it.key }, { it.tracks }) },
             remember(byKey) { app.malachite.player.ui.components.ByName(listOf(tr("Исполнитель") to { k: String -> listOfNotNull(byKey[k]?.name) })) }, batch,
         )
-        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        val listState = app.malachite.player.ui.rememberPlaceListState("artists")
         var menuFor by remember { mutableStateOf<String?>(null) }
         app.malachite.player.ui.components.SelectionMenu(menuFor != null, { menuFor = null }, tr("Выбрано: ${sel.size}"), batch)
         LazyColumn(
@@ -468,7 +471,7 @@ fun ArtistDetailScreen(key: String) {
         TrackList(sorted, header = { Column { header(); if (sorted.isEmpty()) NothingMatches() } })
         return
     }
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), state = app.malachite.player.ui.rememberPlaceListState("albums")) {
         item { header() }
         if (albums.isEmpty()) item { NothingMatches() }
         items(albums, key = { it.key }) { al ->
@@ -492,7 +495,17 @@ fun AlbumDetailScreen(key: String) {
     val albums by g.library.albums.collectAsState()
     val nav = LocalNavigator.current
     val a = albums.firstOrNull { it.key == key } ?: run { EmptyState(Icons.Filled.Album, tr("Альбом не найден"), tr("Возможно, его переименовали при исцелении.")); return }
-    TrackList(a.tracks, numbered = true, header = {
+    // in the album's own order unless asked otherwise (the same row of order and filters as every list)
+    val library by g.library.tracks.collectAsState()
+    val settings by g.settings.state.collectAsState()
+    val view = settings.currentView(app.malachite.player.data.ListKind.ALBUM_SONGS)
+    val dataState = g.library.data.collectAsState()
+    val dataKey by remember(view) { androidx.compose.runtime.derivedStateOf { viewDataKey(dataState.value, view) } }
+    val shown = remember(a.tracks, view, dataKey, library) {
+        if (view == app.malachite.player.data.ListKind.ALBUM_SONGS.default) a.tracks
+        else viewSongs(a.tracks, view, dataState.value, titleRanks(library))
+    }
+    TrackList(shown, numbered = true, header = {
         Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             CoverImage(a.cover, size = 220.dp, corner = 18.dp, sizePx = 600)
             Spacer(Modifier.size(12.dp))
@@ -529,7 +542,9 @@ fun AlbumDetailScreen(key: String) {
                 }
             }
         }
-        PlayButtons(a.tracks)
+        PlayButtons(shown)
+        ListViewBar(app.malachite.player.data.ListKind.ALBUM_SONGS, view)
+        if (shown.isEmpty()) NothingMatches()
     })
 }
 
@@ -567,7 +582,7 @@ fun PlaylistsScreen() {
         sel, keys, remember(ordered) { groupPicks(ordered, { it.name }, songsOf) },
         app.malachite.player.ui.components.ByName(listOf(tr("Название") to { k: String -> listOf(k) })), batch,
     )
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val listState = app.malachite.player.ui.rememberPlaceListState("playlists")
     var menuFor by remember { mutableStateOf<String?>(null) }
     app.malachite.player.ui.components.SelectionMenu(menuFor != null, { menuFor = null }, tr("Выбрано: ${sel.size}"), batch)
     LazyColumn(
@@ -708,6 +723,19 @@ fun PlaylistDetailScreen(name: String) {
     // a song carried to another place: shown there at once, while the playlist file is written in the background
     var moved by remember(p.entries) { mutableStateOf<List<TrackInfo>?>(null) }
     val list = moved ?: stored
+    // How the page shows the playlist: in its own order, or as asked (favourites first, only the
+    // favourites, by title…). Only what is shown changes; «Сортировать плейлист» changes the playlist.
+    val settings by g.settings.state.collectAsState()
+    val view = settings.currentView(app.malachite.player.data.ListKind.PLAYLIST_SONGS)
+    val dataState = g.library.data.collectAsState()
+    val dataKey by remember(view) { androidx.compose.runtime.derivedStateOf { viewDataKey(dataState.value, view) } }
+    // the playlist as it is: its songs can be carried to another place, and moved up or down
+    val plain = view.order == app.malachite.player.data.Order.OWN && !view.favoritesFirst && view.filters.isEmpty()
+    // the places in the playlist of the songs shown, in the order they are shown
+    val shown = remember(list, view, dataKey, tracks) {
+        if (plain) list.indices.toList() else viewIndices(list, view, dataState.value, titleRanks(tracks))
+    }
+    val shownTracks = remember(shown, list) { shown.map { list[it] } }
     var rename by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf(false) }
     var coverMenu by remember { mutableStateOf(false) }
@@ -729,9 +757,11 @@ fun PlaylistDetailScreen(name: String) {
     }
     // the songs of this playlist can be chosen (one song may be in it twice: the place counts)
     val sel = app.malachite.player.ui.components.rememberSelection("playlist")
-    val keys = remember(list) { list.mapIndexed { i, t -> "$i|${t.path}" } }
+    // a row is its place in the playlist and its song; in the order the rows are shown
+    val keys = remember(shown, list) { shown.map { i -> "$i|${list[i].path}" } }
     androidx.compose.runtime.LaunchedEffect(keys) { sel.retain(keys) }
-    val chosenIdx = { keys.indices.filter { keys[it] in sel } }
+    // the places in the playlist of the chosen songs, in the order they are shown
+    val chosenIdx = { keys.filter { it in sel }.map { it.substringBefore('|').toInt() } }
     val batch = {
         val idx = chosenIdx()
         songsActions(nav, idx.map { list[it] }, done = { sel.close() }, extra = listOf(
@@ -745,18 +775,19 @@ fun PlaylistDetailScreen(name: String) {
     }
     Column(Modifier.fillMaxSize()) {
     if (sel.active) app.malachite.player.ui.components.SelectionBar(
-        sel, keys, remember(list) { songPicks(list) { i, t -> "$i|${t.path}" } },
+        sel, keys, remember(shown, shownTracks) { songPicks(shownTracks) { pos, t -> "${shown[pos]}|${t.path}" } },
         remember(list) { songsByName { k -> list.getOrNull(k.substringBefore('|').toIntOrNull() ?: -1) } }, batch,
-        groups = remember(list) { songGroups(list) { i, t -> "$i|${t.path}" } },
+        groups = remember(shown, shownTracks) { songGroups(shownTracks) { pos, t -> "${shown[pos]}|${t.path}" } },
     )
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val listState = app.malachite.player.ui.rememberPlaceListState("playlist")
     var menuFor by remember { mutableStateOf<String?>(null) }
     app.malachite.player.ui.components.SelectionMenu(menuFor != null, { menuFor = null }, tr("Выбрано: ${sel.size}"), batch)
     /** What can be done with the song at place [i] of the playlist. */
     fun rowActions(i: Int, t: TrackInfo): List<MenuAction> = trackActions(nav, t) { sel.start("$i|${t.path}") } + listOfNotNull(
         MenuAction(tr("Убрать из плейлиста"), app.malachite.player.ui.components.ActionIcons.remove) { g.library.savePlaylistOrder(p, list.map { it.path }.filterIndexed { j, _ -> j != i }) },
-        if (i > 0) MenuAction(tr("Поднять выше"), app.malachite.player.ui.components.ActionIcons.up) { g.library.savePlaylistOrder(p, list.map { it.path }.toMutableList().also { java.util.Collections.swap(it, i, i - 1) }) } else null,
-        if (i < list.size - 1) MenuAction(tr("Опустить ниже"), app.malachite.player.ui.components.ActionIcons.down) { g.library.savePlaylistOrder(p, list.map { it.path }.toMutableList().also { java.util.Collections.swap(it, i, i + 1) }) } else null,
+        // up and down in the playlist's own order: offered while the page shows that order
+        if (plain && i > 0) MenuAction(tr("Поднять выше"), app.malachite.player.ui.components.ActionIcons.up) { g.library.savePlaylistOrder(p, list.map { it.path }.toMutableList().also { java.util.Collections.swap(it, i, i - 1) }) } else null,
+        if (plain && i < list.size - 1) MenuAction(tr("Опустить ниже"), app.malachite.player.ui.components.ActionIcons.down) { g.library.savePlaylistOrder(p, list.map { it.path }.toMutableList().also { java.util.Collections.swap(it, i, i + 1) }) } else null,
     )
     // held without carrying: the song's menu
     var holdMenu by remember { mutableIntStateOf(-1) }
@@ -770,9 +801,20 @@ fun PlaylistDetailScreen(name: String) {
     // sorting the playlist: the new order is written into it; the order before can be brought back
     var sortSheet by remember { mutableStateOf(false) }
     var beforeSort by remember(p.name) { mutableStateOf<List<String>?>(null) }
+    /** The page shows the playlist in its own order again (the new one is to be seen); the filters stay. */
+    fun showOwnOrder() {
+        if (view.order != app.malachite.player.data.Order.OWN || view.favoritesFirst) {
+            g.settings.setView(app.malachite.player.data.ListKind.PLAYLIST_SONGS, view.copy(order = app.malachite.player.data.Order.OWN, favoritesFirst = false))
+        }
+    }
     fun sortBy(order: app.malachite.core.library.PlaylistOrder) {
         val data = g.library.data.value
-        val now = app.malachite.core.library.PlaylistSorting.sort(list, order) { t -> data.user(t.path).addedAt.takeIf { it > 0 } ?: t.lastModified }
+        val now = app.malachite.core.library.PlaylistSorting.sort(
+            list, order,
+            favorite = { t -> data.user(t.path).favorite },
+            addedAt = { t -> data.user(t.path).addedAt.takeIf { it > 0 } ?: t.lastModified },
+        )
+        showOwnOrder()
         if (now.map { it.path } == list.map { it.path }) { nav.toast(tr("Плейлист уже в таком порядке")); return }
         beforeSort = list.map { it.path }
         moved = now
@@ -780,7 +822,15 @@ fun PlaylistDetailScreen(name: String) {
         nav.toast(tr("Порядок сохранён в плейлисте. Вернуть прежний — там же, в сортировке"))
     }
     app.malachite.player.ui.components.ActionSheet(sortSheet, { sortSheet = false }, tr("Сортировать плейлист"), tr("Новый порядок записывается в плейлист")) {
+        val onlyFavorites = app.malachite.player.data.Narrow.FAVORITE in view.filters
         listOfNotNull(
+            MenuAction(tr("Сначала избранные"), Icons.Filled.Favorite) { sortBy(app.malachite.core.library.PlaylistOrder.FAVORITES_FIRST) },
+            // only what is shown: the playlist keeps all its songs
+            MenuAction(if (onlyFavorites) tr("Показать все песни") else tr("Только избранные"), if (onlyFavorites) Icons.Filled.FavoriteBorder else Icons.Filled.Favorite) {
+                val f = app.malachite.player.data.Narrow.FAVORITE
+                g.settings.setView(app.malachite.player.data.ListKind.PLAYLIST_SONGS, view.copy(filters = if (onlyFavorites) view.filters - f else view.filters + f))
+                nav.toast(if (onlyFavorites) tr("Показаны все песни плейлиста") else tr("Показаны только избранные. Сам плейлист не меняется"))
+            },
             MenuAction(tr("По альбомам"), Icons.Filled.Album) { sortBy(app.malachite.core.library.PlaylistOrder.ALBUMS) },
             MenuAction(tr("По исполнителям"), Icons.Filled.Person) { sortBy(app.malachite.core.library.PlaylistOrder.ARTISTS) },
             MenuAction(tr("По названию"), Icons.Filled.SortByAlpha) { sortBy(app.malachite.core.library.PlaylistOrder.TITLES) },
@@ -792,6 +842,7 @@ fun PlaylistDetailScreen(name: String) {
                 MenuAction(tr("Вернуть порядок до сортировки"), Icons.Filled.Restore) {
                     val byPathNow = list.associateBy { it.path }
                     val back = old.mapNotNull { byPathNow[it] }
+                    showOwnOrder()
                     beforeSort = null
                     moved = back
                     scope.launch(kotlinx.coroutines.Dispatchers.IO) { g.library.savePlaylistOrder(p, back.map { it.path }) }
@@ -806,7 +857,8 @@ fun PlaylistDetailScreen(name: String) {
         Modifier.fillMaxSize()
             .dragToChoose(sel, keys, { listState.keyAt(it) }, { listState.scrollBy(it) }) { menuFor = it }
             .dragToReorder(
-                reorder, listState, enabled = !sel.active,
+                // carried in the playlist's own order only (shown otherwise, places would mean nothing)
+                reorder, listState, enabled = !sel.active && plain,
                 indexOf = { k -> (k as? String)?.substringBefore('|')?.toIntOrNull()?.takeIf { it in list.indices } ?: -1 },
                 onMove = { from, to ->
                     val now = list.toMutableList().apply { add(to, removeAt(from)) }
@@ -839,7 +891,10 @@ fun PlaylistDetailScreen(name: String) {
                     app.malachite.player.ui.components.FitText(
                         p.name, MaterialTheme.typography.headlineSmall, maxLines = 3, minSize = 15.sp, fontWeight = FontWeight.Bold,
                     )
-                    Text(tr("${list.size} песен • ${formatTime(list.sumOf { it.durationMs })}"), style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        tr("${shownTracks.size} песен • ${formatTime(shownTracks.sumOf { it.durationMs })}") + if (shown.size < list.size) tr(" (из ${list.size})") else "",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     if (list.size < p.entries.size) Text(tr("Не найдено в главной папке: ${p.entries.size - list.size}"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     Text(tr("Нажмите на картинку, чтобы поставить свою обложку"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     // under the name, not beside it: the name keeps the whole width
@@ -860,17 +915,24 @@ fun PlaylistDetailScreen(name: String) {
                     }
                 }
             }
-            PlayButtons(list) {
+            // "listen" plays what is shown, in the order it is shown
+            PlayButtons(shownTracks) {
                 if (list.size > 1 && !sel.active) IconButton(onClick = { sortSheet = true }) {
                     Icon(Icons.Filled.Sort, tr("Сортировать плейлист"))
                 }
             }
             if (list.size > 1 && !sel.active) Text(
-                tr("Зажмите песню и перенесите её выше или ниже, чтобы поменять порядок"),
+                if (plain) tr("Зажмите песню и перенесите её выше или ниже, чтобы поменять порядок")
+                else tr("Переносить песни можно в порядке «Как в плейлисте» без фильтров"),
                 Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (list.isNotEmpty()) ListViewBar(app.malachite.player.data.ListKind.PLAYLIST_SONGS, view)
+            if (shown.isEmpty() && list.isNotEmpty()) NothingMatches()
         }
-        itemsIndexed(list, key = { i, t -> "$i|${t.path}" }) { i, t ->
+        // [i]: the song's place in the playlist, [pos]: where it is shown (the same in the playlist's own order)
+        itemsIndexed(shown, key = { _, i -> "$i|${list[i].path}" }) { pos, i ->
+            val t = list[i]
+            val key = "$i|${t.path}"
             val choosing = sel.active
             // the carried song is drawn above the list (below); its place stays empty, the others step aside
             val carried = reorder.from == i
@@ -882,16 +944,18 @@ fun PlaylistDetailScreen(name: String) {
                 },
             ) {
             val playing by remember(t.path) { androidx.compose.runtime.derivedStateOf { playingPath.value == t.path } }
+            val favorite by remember(t.path) { androidx.compose.runtime.derivedStateOf { dataState.value.user(t.path).favorite } }
             TrackRow(
-                track = t, playing = playing, favorite = false,
-                onClick = if (choosing) ({ sel.toggle("$i|${t.path}") }) else ({ g.player.play(list, i) }),
-                selected = if (choosing) "$i|${t.path}" in sel else null,
-                onLongPressChoosing = { if ("$i|${t.path}" !in sel) sel.toggle("$i|${t.path}") },
+                track = t, playing = playing, favorite = favorite,
+                onClick = if (choosing) ({ sel.toggle(key) }) else ({ g.player.play(shownTracks, pos) }),
+                selected = if (choosing) key in sel else null,
+                onLongPressChoosing = { if (key !in sel) sel.toggle(key) },
                 // the menu is made when it opens, not with every row
                 menuActions = if (choosing) batch else ({ rowActions(i, t) }),
                 actions = emptyList(),
-                // holding is handled by the list: carry the song, or its menu when it is not carried
-                onLongClick = {},
+                // holding is handled by the list: carry the song, or its menu when it is not carried;
+                // in another order nothing is carried, and holding opens the menu
+                onLongClick = if (plain) ({}) else null,
             )
             }
         }
@@ -911,7 +975,7 @@ fun PlaylistDetailScreen(name: String) {
                 }
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         ) {
-            TrackRow(track = t, playing = t.path == playingPath.value, favorite = false, onClick = {}, actions = emptyList(), onLongClick = {})
+            TrackRow(track = t, playing = t.path == playingPath.value, favorite = dataState.value.user(t.path).favorite, onClick = {}, actions = emptyList(), onLongClick = {})
         }
     }
     }
@@ -948,7 +1012,20 @@ fun SmartPlaylistScreen(kind: SmartKind) {
         EmptyState(Icons.Filled.Star, kind.title, if (kind == SmartKind.FAVORITES) tr("Отмечайте песни сердечком — они появятся здесь.") else tr("Пока пусто."))
         return
     }
-    TrackList(list, header = { PlayButtons(list) })
+    // in the selection's own order unless asked otherwise
+    val settings by g.settings.state.collectAsState()
+    val view = settings.currentView(app.malachite.player.data.ListKind.SMART_SONGS)
+    val dataKey = remember(data, view) { viewDataKey(data, view) }
+    val shown = remember(list, view, dataKey, tracks) {
+        if (view == app.malachite.player.data.ListKind.SMART_SONGS.default) list else viewSongs(list, view, data, titleRanks(tracks))
+    }
+    TrackList(shown, header = {
+        Column {
+            PlayButtons(shown)
+            ListViewBar(app.malachite.player.data.ListKind.SMART_SONGS, view)
+            if (shown.isEmpty()) NothingMatches()
+        }
+    })
 }
 
 /** The favourite songs, with the same row of order and filters as the other lists. */
@@ -984,15 +1061,26 @@ fun FolderScreen(relative: String) {
     val nav = LocalNavigator.current
     val root = g.library.root ?: return
     val prefix = if (relative.isEmpty()) "" else "$relative/"
-    val inHere = tracks.filter { it.path.startsWith(prefix) }
-    val subdirs = inHere.map { it.path.removePrefix(prefix) }.filter { it.contains('/') }.map { it.substringBefore('/') }.distinct().sortedBy { it.lowercase() }
-    val files = inHere.filter { !it.path.removePrefix(prefix).contains('/') }
+    // worked out once per library, not at every recomposition
+    val inHere = remember(tracks, prefix) { tracks.filter { it.path.startsWith(prefix) } }
+    val subdirs = remember(inHere) {
+        inHere.map { it.path.removePrefix(prefix) }.filter { it.contains('/') }.groupingBy { it.substringBefore('/') }.eachCount()
+            .entries.sortedBy { it.key.lowercase() }
+    }
+    val files = remember(inHere) { inHere.filter { !it.path.removePrefix(prefix).contains('/') } }
+    // the songs of the folder: by title unless asked otherwise
+    val settings by g.settings.state.collectAsState()
+    val view = settings.currentView(app.malachite.player.data.ListKind.FOLDER_SONGS)
+    val dataState = g.library.data.collectAsState()
+    val dataKey by remember(view) { androidx.compose.runtime.derivedStateOf { viewDataKey(dataState.value, view) } }
+    val shown = remember(files, view, dataKey) {
+        if (view == app.malachite.player.data.ListKind.FOLDER_SONGS.default) files else viewSongs(files, view, dataState.value)
+    }
     Column {
         Text(File(root, relative).absolutePath, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TrackList(files, header = {
+        TrackList(shown, header = {
             Column {
-                subdirs.forEach { d ->
-                    val count = inHere.count { it.path.startsWith("$prefix$d/") }
+                subdirs.forEach { (d, count) ->
                     ListItem(
                         headlineContent = { Text(d) },
                         supportingContent = { Text(tr("$count песен")) },
@@ -1001,12 +1089,42 @@ fun FolderScreen(relative: String) {
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     )
                 }
+                if (files.isNotEmpty()) ListViewBar(app.malachite.player.data.ListKind.FOLDER_SONGS, view)
+                if (shown.isEmpty() && files.isNotEmpty()) NothingMatches()
             }
         })
     }
 }
 
 /** Search that ignores case, spaces, decoration and alphabet ("kino" finds "Кино"). */
+/**
+ * The search keys of names (see TextFold), each worked out once and kept: a library's titles,
+ * artists, albums and file names are looked through at every letter typed.
+ */
+private object SearchKeys {
+    private val strict = HashMap<String, String>()
+    private val loose = HashMap<String, String>()
+    private val files = HashMap<String, String>()
+
+    @Synchronized
+    private fun keys(s: String): Pair<String, String> {
+        val k = strict.getOrPut(s) { TextFold.strictKey(s) }
+        return k to loose.getOrPut(s) { TextFold.loosen(k) }
+    }
+
+    /** The file name of a song without its extension. */
+    @Synchronized
+    fun fileTitle(t: TrackInfo): String = files.getOrPut(t.fileName) { t.fileName.substringBeforeLast('.') }
+
+    /** What tells whether a name contains [query] (in any letters, a little loosely); null when nothing is typed. */
+    fun matcher(query: String): ((String) -> Boolean)? {
+        val key = TextFold.strictKey(query)
+        if (key.isEmpty()) return null
+        val wide = TextFold.loosen(key)
+        return { name -> keys(name).let { (k, l) -> k.contains(key) || l.contains(wide) } }
+    }
+}
+
 @Composable
 fun SearchScreen() {
     val g = MalachiteApp.graph
@@ -1015,13 +1133,6 @@ fun SearchScreen() {
     val artists by g.library.artists.collectAsState()
     val nav = LocalNavigator.current
     var q by rememberSaveable { mutableStateOf("") }
-    val key = TextFold.strictKey(q)
-    val loose = TextFold.loosen(key)
-    fun match(s: String): Boolean {
-        if (key.isEmpty()) return false
-        val k = TextFold.strictKey(s)
-        return k.contains(key) || TextFold.loosen(k).contains(loose)
-    }
     val data by g.library.data.collectAsState()
     val playlists by g.library.playlists.collectAsState()
     val onlineEnabled = g.settings.state.collectAsState().value.onlineEnabled
@@ -1030,22 +1141,38 @@ fun SearchScreen() {
     val view = g.settings.state.collectAsState().value.currentView(app.malachite.player.data.ListKind.SEARCH)
     val filters = view.filters
     val showSongs = scope == SearchScope.ALL || scope == SearchScope.SONGS
-    // with a filter on and nothing typed, the filter alone picks the songs ("all favourites")
-    val songs = remember(q, tracks, view, data, showSongs) {
-        if (!showSongs || (key.isEmpty() && filters.isEmpty())) emptyList()
-        else viewSongs(
-            tracks.filter { key.isEmpty() || match(it.displayTitle) || match(it.displayArtist) || match(it.album) || match(it.fileName.substringBeforeLast('.')) },
-            view, data,
-        ).take(500)
+    // Looked for away from the main thread, with every name turned into its search key only once
+    // (SearchKeys): each letter typed turned all the names of the library into keys again on the
+    // main thread – a quarter of a second of a stuck screen on a modest phone. What was found
+    // stays on the screen until the new result is ready.
+    val songs by androidx.compose.runtime.produceState(emptyList<TrackInfo>(), q, tracks, view, data, showSongs) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val m = SearchKeys.matcher(q)
+            // with a filter on and nothing typed, the filter alone picks the songs ("all favourites")
+            if (!showSongs || (m == null && filters.isEmpty())) emptyList()
+            else viewSongs(
+                if (m == null) tracks else tracks.filter { m(it.displayTitle) || m(it.displayArtist) || m(it.album) || m(SearchKeys.fileTitle(it)) },
+                view, data,
+            ).take(500)
+        }
     }
-    val foundArtists = remember(q, artists, scope) {
-        if (scope == SearchScope.ALL || scope == SearchScope.ARTISTS) artists.filter { match(it.name) }.take(if (scope == SearchScope.ALL) 20 else 200) else emptyList()
+    val foundArtists by androidx.compose.runtime.produceState(emptyList<app.malachite.player.data.Artist>(), q, artists, scope) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val m = SearchKeys.matcher(q)
+            if (m != null && (scope == SearchScope.ALL || scope == SearchScope.ARTISTS)) artists.filter { m(it.name) }.take(if (scope == SearchScope.ALL) 20 else 200) else emptyList()
+        }
     }
-    val foundAlbums = remember(q, albums, scope) {
-        if (scope == SearchScope.ALL || scope == SearchScope.ALBUMS) albums.filter { match(it.title) || match(it.artist) }.take(if (scope == SearchScope.ALL) 20 else 200) else emptyList()
+    val foundAlbums by androidx.compose.runtime.produceState(emptyList<Album>(), q, albums, scope) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val m = SearchKeys.matcher(q)
+            if (m != null && (scope == SearchScope.ALL || scope == SearchScope.ALBUMS)) albums.filter { m(it.title) || m(it.artist) }.take(if (scope == SearchScope.ALL) 20 else 200) else emptyList()
+        }
     }
-    val foundPlaylists = remember(q, playlists, scope) {
-        if (scope == SearchScope.ALL || scope == SearchScope.PLAYLISTS) playlists.filter { match(it.name) }.take(50) else emptyList()
+    val foundPlaylists by androidx.compose.runtime.produceState(emptyList<app.malachite.core.library.Playlist>(), q, playlists, scope) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            val m = SearchKeys.matcher(q)
+            if (m != null && (scope == SearchScope.ALL || scope == SearchScope.PLAYLISTS)) playlists.filter { m(it.name) }.take(50) else emptyList()
+        }
     }
     // What was searched for is remembered: on "search" on the keyboard, after the words stayed the
     // same for a few seconds with something found, and when the screen is left.

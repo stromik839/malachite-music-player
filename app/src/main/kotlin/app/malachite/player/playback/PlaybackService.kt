@@ -48,6 +48,7 @@ import kotlin.math.pow
 class PlaybackService : MediaSessionService() {
 
     private var session: MediaSession? = null
+    private lateinit var notifications: CoverColorNotificationProvider
     lateinit var player: ExoPlayer
         private set
     private val handler = Handler(Looper.getMainLooper())
@@ -91,7 +92,8 @@ class PlaybackService : MediaSessionService() {
             .setCustomLayout(modeButtons())
             .setBitmapLoader(artworkLoader())
             .build()
-        setMediaNotificationProvider(CoverColorNotificationProvider(this) { graph.settings.value.notificationCoverColors })
+        notifications = CoverColorNotificationProvider(this, { graph.settings.value.notificationCoverColors }) { n -> placeInPlace(n, playingNow()) }
+        setMediaNotificationProvider(notifications)
         // the detailed log: what the player did, one line for each batch of its events
         player.addListener(object : Player.Listener {
             // volume steps (a fade: one every 30 ms) and the buffer filling up are counted, not
@@ -463,12 +465,48 @@ class PlaybackService : MediaSessionService() {
         handler.postAtTime(notifyLater, notifiedAt + NOTIFY_EVERY_MS)
     }
 
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun notifyNow(session: MediaSession, foreground: Boolean) {
         notifiedAt = android.os.SystemClock.uptimeMillis()
-        super.onUpdateNotification(session, foreground)
+        // already in the foreground and staying there (or out of it and staying out): only what the
+        // notification shows changes, and it is put in place of the one shown
+        val inPlace = foreground == isPlaybackOngoing &&
+            notifications.renew(session, modeButtons()) { later ->
+                // the cover came a moment later: in place as well, or by Media3 if things changed meanwhile
+                if (!placeInPlace(later, playingNow())) media3Notification(session, playingNow())
+            }?.let { placeInPlace(it, foreground) } == true
+        if (!inPlace) media3Notification(session, foreground)
+        if (app.malachite.player.data.FrameWatch.isOn) {
+            app.malachite.player.data.AppLog.i("notify", if (inPlace) "уведомление заменено на месте" else "уведомление через Media3" + if (foreground) " (передний план)" else "")
+        }
         // remembered only once it went through: a start in the foreground that Android refused is
         // tried again, at once, the next time
         notifiedForeground = foreground
+    }
+
+    /** Media3's own renewal: it also moves the service into the foreground or out of it, or takes the notification away. */
+    private fun media3Notification(session: MediaSession, foreground: Boolean) = super.onUpdateNotification(session, foreground)
+
+    /** What Media3 decides by: the service belongs in the foreground while the music plays or is about to. */
+    private fun playingNow(): Boolean =
+        player.playWhenReady && (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
+
+    /**
+     * Shows [n] in place of the notification there, when nothing else has to change: the service is
+     * in the foreground and stays there ([foreground]), or is out of it and stays out. Media3 asked
+     * Android at every renewal to start the service and put it into the foreground once more (or to
+     * take it out of the foreground when it was not in it) – two slow calls into the system on the
+     * main thread, up to a tenth of a second on some phones, several times at each switch of songs.
+     * A move into the foreground or out of it, and taking the notification away when nothing is
+     * left to play, are left to Media3. False when it was not shown here.
+     */
+    @android.annotation.SuppressLint("MissingPermission")
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun placeInPlace(n: MediaNotification, foreground: Boolean): Boolean {
+        if (session == null || foreground != isPlaybackOngoing) return false
+        if (player.currentTimeline.isEmpty || player.playbackState == Player.STATE_IDLE) return false
+        val manager = getSystemService(android.app.NotificationManager::class.java) ?: return false
+        return runCatching { manager.notify(n.notificationId, n.notification) }.isSuccess
     }
 
     // ------------------------------------------------------------------ repeat / shuffle in the notification
@@ -567,8 +605,13 @@ class PlaybackService : MediaSessionService() {
             controller: MediaSession.ControllerInfo,
             mediaItems: MutableList<MediaItem>,
         ): ListenableFuture<MutableList<MediaItem>> {
-            val resolved = mediaItems.mapNotNull { mediaItemFor(it.mediaId) }
-            return Futures.immediateFuture(resolved.toMutableList())
+            // made off the main thread: a whole library sent as the queue held the screen there
+            val ids = mediaItems.map { it.mediaId }
+            val future = com.google.common.util.concurrent.SettableFuture.create<MutableList<MediaItem>>()
+            QueueStore.io.execute {
+                future.set(runCatching { ids.mapNotNull { mediaItemFor(it) }.toMutableList() }.getOrElse { mutableListOf() })
+            }
+            return future
         }
 
         /** "Play" pressed on headphones / car / widget while the app was closed. */
@@ -576,15 +619,18 @@ class PlaybackService : MediaSessionService() {
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-            val saved = QueueStore.load(this@PlaybackService)
-            val items = saved?.paths?.mapNotNull { mediaItemFor(it) }.orEmpty()
-            if (saved == null || items.isEmpty()) {
-                val all = graph.library.tracks.value.take(200).mapNotNull { mediaItemFor(it.path) }
-                return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(all, 0, 0))
+            // read and checked off the main thread, like any queue
+            val future = com.google.common.util.concurrent.SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
+            QueueStore.io.execute {
+                future.set(runCatching {
+                    val saved = QueueStore.load(this@PlaybackService)
+                    val items = saved?.paths?.mapNotNull { mediaItemFor(it) }.orEmpty()
+                    if (saved == null || items.isEmpty()) {
+                        MediaSession.MediaItemsWithStartPosition(graph.library.tracks.value.take(200).mapNotNull { mediaItemFor(it.path) }, 0, 0)
+                    } else MediaSession.MediaItemsWithStartPosition(items, saved.index.coerceIn(0, items.size - 1), saved.positionMs)
+                }.getOrElse { MediaSession.MediaItemsWithStartPosition(emptyList(), 0, 0) })
             }
-            return Futures.immediateFuture(
-                MediaSession.MediaItemsWithStartPosition(items, saved.index.coerceIn(0, items.size - 1), saved.positionMs),
-            )
+            return future
         }
     }
 
@@ -666,11 +712,16 @@ class PlaybackService : MediaSessionService() {
             return buildItem(t, Uri.parse(item.streamUrl), item.coverUrl)
         }
         val root = graph.library.root ?: return null
-        // only a file of the main folder: "../" in an id sent by another app leads nowhere
-        val f = app.malachite.core.fs.PathGuard.child(root, path) ?: return null
+        // A song of the library: its path comes from the player's own reading of the main folder
+        // and is checked by its words alone. Any other id (another app may send anything) is
+        // followed through "../" and links to be sure it stays in the main folder – that asks the
+        // file system, several milliseconds each: for a queue of a thousand songs the screen
+        // stood still for five seconds.
+        val known = graph.library.track(path)
+        val f = if (known != null && app.malachite.core.fs.PathGuard.plainRelative(path)) java.io.File(root, path)
+        else app.malachite.core.fs.PathGuard.child(root, path) ?: return null
         if (!f.isFile) return null
-        val t = graph.library.track(path) ?: TrackInfo(path = path)
-        return buildItem(t, Uri.fromFile(f))
+        return buildItem(known ?: TrackInfo(path = path), Uri.fromFile(f))
     }
 
     /**
@@ -819,12 +870,18 @@ private class WrapAroundPlayer(base: Player) : ForwardingPlayer(base) {
 private class CoverColorNotificationProvider(
     private val context: Context,
     private val enabled: () -> Boolean,
+    /** Shows a notification in place of the one there when nothing else has to change (see PlaybackService.placeInPlace). */
+    private val inPlace: (MediaNotification) -> Boolean,
 ) : MediaNotification.Provider {
 
     private val base = DefaultMediaNotificationProvider(context).apply { setSmallIcon(R.drawable.ic_notification) }
     private var lastCover: Bitmap? = null
     private var lastColor: Int? = null
     private var kept: KeptActions? = null
+    /** The buttons Media3 gave the last time (repeat and shuffle, with their places in the notification). */
+    private var lastLayout: ImmutableList<CommandButton>? = null
+    /** How many notifications were made: a cover that comes for an older one is not shown. */
+    private var made = 0
 
     override fun createNotification(
         mediaSession: MediaSession,
@@ -835,14 +892,34 @@ private class CoverColorNotificationProvider(
         val started = android.os.SystemClock.uptimeMillis()
         // the buttons' intents are made once, not at every renewal (see KeptActions)
         val actions = kept?.takeIf { it.inner === actionFactory } ?: KeptActions(context, actionFactory).also { kept = it }
+        lastLayout = customLayout
+        val mine = ++made
         val n = base.createNotification(mediaSession, customLayout, actions) { updated ->
-            val again = android.os.SystemClock.uptimeMillis()
-            val t = tinted(updated)
-            timing("уведомление с обложкой", again, t)
-            onNotificationChangedCallback.onNotificationChanged(t)
+            // the cover loaded: shown in place when nothing else changes, otherwise Media3 shows it
+            if (mine == made) {
+                val again = android.os.SystemClock.uptimeMillis()
+                val t = tinted(updated)
+                timing("уведомление с обложкой", again, t)
+                if (!inPlace(t)) onNotificationChangedCallback.onNotificationChanged(t)
+            }
         }
         return tinted(n).also { timing("уведомление", started, it) }
     }
+
+    /**
+     * The notification made again with the buttons Media3 gave last time – null when Media3 has not
+     * made one yet, or when the buttons wanted now ([wanted]: repeat and shuffle as they are now)
+     * are not those: Media3 then makes it, with the new ones in their places.
+     */
+    fun renew(session: MediaSession, wanted: List<CommandButton>, onChanged: MediaNotification.Provider.Callback): MediaNotification? {
+        val layout = lastLayout ?: return null
+        val actions = kept ?: return null
+        if (signature(layout) != signature(wanted)) return null
+        return createNotification(session, layout, actions.inner, onChanged)
+    }
+
+    private fun signature(buttons: List<CommandButton>): List<String> =
+        buttons.map { (it.sessionCommand?.customAction ?: it.playerCommand.toString()) + "/" + it.iconResId }
 
     /** The detailed log: how long the notification took to make, and the picture in it. */
     private fun timing(what: String, started: Long, n: MediaNotification) {

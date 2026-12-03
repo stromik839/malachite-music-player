@@ -150,23 +150,28 @@ fun HealScreen() {
     }
     var choose by remember { mutableStateOf(false) }
     if (choose) HealChoiceDialog(null) { choose = false }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(
+        Modifier.fillMaxSize(), state = app.malachite.player.ui.rememberPlaceListState("heal"),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.AutoFixHigh, null); Spacer(Modifier.size(8.dp))
                         Text(tr("Исцеление библиотеки"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     }
-                    Text(tr("Каждое изменение делается на копии файла, проверяется (звук должен остаться байт-в-байт тем же) и только потом заменяет оригинал. " +
-                        "Задачи выполняются строго по очереди — два исцеления никогда не пишут в один файл одновременно.") +
-                        if (settings.keepBackups) tr(" Оригиналы сохраняются в .malachite/backup.") else "",
-                        style = MaterialTheme.typography.bodySmall)
+                    // the whole story under «Подробнее»: the tile stays small
+                    app.malachite.player.ui.components.ExpandableText(
+                        tr("Каждое изменение делается на копии файла, проверяется (звук должен остаться байт-в-байт тем же) и только потом заменяет оригинал. " +
+                            "Задачи выполняются строго по очереди — два исцеления никогда не пишут в один файл одновременно.") +
+                            (if (settings.keepBackups) tr(" Оригиналы сохраняются в .malachite/backup.") else "") + " " +
+                            tr("Сомнительные случаи (возможные опечатки, неодинаковые клоны, неточные обложки) не трогаются — их можно разобрать ниже вручную."),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
                     Button(onClick = { choose = true }, enabled = st.running == null && st.queued.isEmpty()) {
                         Text(tr("Исцелить всё или выбрать, что именно…"))
                     }
-                    Text(tr("Сомнительные случаи (возможные опечатки, неодинаковые клоны, неточные обложки) не трогаются — их можно разобрать ниже вручную."),
-                        style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -223,18 +228,26 @@ private fun KindCard(k: KindInfo, expanded: Boolean, onToggle: () -> Unit) {
     val st by g.healing.state.collectAsState()
     val busy = st.analyzing == k.kind
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.clickable(onClick = onToggle), verticalAlignment = Alignment.CenterVertically) {
-                Icon(k.icon, null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.size(10.dp))
-                Text(k.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            }
-            Text(k.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { g.healing.analyze(k.kind); if (!expanded) onToggle() }, enabled = st.analyzing == null) {
-                    Text(if (busy) tr("Анализ…") else tr("Проверить"))
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            // a small tile: the name and its button in one row, the description in two lines under them
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.weight(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).clickable(onClick = onToggle).padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(k.icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.size(8.dp))
+                    Text(k.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(Modifier.width(8.dp))
+                FilledTonalButton(
+                    onClick = { g.healing.analyze(k.kind); if (!expanded) onToggle() }, enabled = st.analyzing == null,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp),
+                ) {
+                    Text(if (busy) tr("Анализ…") else tr("Проверить"), maxLines = 1)
                 }
             }
+            app.malachite.player.ui.components.ExpandableText(k.text)
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (expanded) when (k.kind) {
                 HealKind.FORMATS -> FormatsPlan()
@@ -445,10 +458,9 @@ private fun MissingPlan() {
         OutlinedButton(onClick = { g.healing.checkOddTagsOnline() }, enabled = st.analyzing == null) {
             Text(tr("Проверить странные альбомы и исполнителей (${odd.size})"))
         }
-        Text(
+        app.malachite.player.ui.components.ExpandableText(
             tr("Например «${odd.first().first.album.ifBlank { odd.first().first.artist }}» — ${odd.first().second}. Альбом ищется по песне и исполнителю, " +
                 "исполнитель — по песне и альбому (Deezer, iTunes). Найденное не применяется само."),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
     if (plan.isEmpty()) return AllGood(tr("У всех песен в файлах есть альбом и исполнитель ✓"))
@@ -599,8 +611,7 @@ private fun UndoCard(records: List<app.malachite.player.heal.UndoRecord>, busy: 
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(tr("Отменить исцеление"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(tr("Можно отменить последнее исцеление, затем предыдущее. Исправленные версии файлов не удаляются, а уходят в корзину."),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            app.malachite.player.ui.components.ExpandableText(tr("Можно отменить последнее исцеление, затем предыдущее. Исправленные версии файлов не удаляются, а уходят в корзину."))
             records.take(5).forEachIndexed { i, r ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -749,14 +760,14 @@ private fun CoverQualityPlan() {
     val selected = plan.filter { it.selected }
     val shared = plan.count { it.shared }
     val photos = plan.count { it.photo }
-    if (photos > 0) Text(
+    if (photos > 0) app.malachite.player.ui.components.ExpandableText(
         tr("Похоже на личные фото и документы: $photos. Картинки из главной папки уходят в корзину плеера (их можно вернуть), из песен фото убирается — если в интернете нашлась настоящая обложка, она встаёт на его место. Проверьте отмеченное по миниатюрам. Прежние копии файлов с фото внутри лежат в корзине и копиях плеера, пока их не очистить: Настройки → «Перенос и резервные копии»."),
-        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error, lines = 3,
     )
     Text(tr("Мелких: ${plan.count { !it.heavy && !it.shared && !it.photo }}, тяжёлых: ${plan.count { it.heavy }}. Мелкие заменяются, только если в интернете нашлась обложка больше."))
-    if (shared > 0) Text(
+    if (shared > 0) app.malachite.player.ui.components.ExpandableText(
         tr("Одна картинка на разные альбомы: $shared. Так бывает, когда вся дискография скачана с одной картинкой или сайт вшил свой логотип в каждый файл. Для каждого альбома ищется своя обложка — так же, как при ручной замене; если уверенной не нашлось, остаётся как есть. Обложки, выбранные вами вручную, не трогаются."),
-        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurface,
     )
     plan.take(200).forEachIndexed { i, c ->
         Row(verticalAlignment = Alignment.CenterVertically) {

@@ -197,7 +197,7 @@ fun MainScaffold() {
     // what each open screen keeps (the scroll position above all) while another tab is looked at
     val kept = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     androidx.compose.runtime.DisposableEffect(nav, kept) {
-        nav.onForget = { kept.removeState(it); app.malachite.player.ui.components.Selections.forget(it) }
+        nav.onForget = { kept.removeState(it); app.malachite.player.ui.components.Selections.forget(it); Places.forget(it) }
         onDispose { nav.onForget = null }
     }
     val content: @Composable () -> Unit = {

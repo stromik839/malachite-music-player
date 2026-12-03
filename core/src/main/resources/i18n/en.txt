@@ -5442,3 +5442,87 @@ personal photo replaced by a cover {}×{}
 
 личное фото убрано из файла
 personal photo taken out of the file
+
+По номеру в альбоме
+By track number
+
+Свой порядок
+Own order
+
+Только избранные
+Only favourites
+
+Песни на странице альбома
+Songs on an album's page
+
+Песни на странице плейлиста
+Songs on a playlist's page
+
+Песни в папках
+Songs in folders
+
+Подборки
+Selections
+
+Как в плейлисте
+As in the playlist
+
+Как в подборке
+As in the selection
+
+Подробнее
+More
+
+Как показать сначала избранные или только избранные?
+How do I show favourites first, or only favourites?
+
+Над каждым списком — строка с порядком и фильтрами: «Сначала избранные» ставит избранные наверх, «Только избранные» скрывает остальные. Те же два пункта — внизу меню сортировки (кнопка с названием порядка). Так в песнях, альбомах, исполнителях, плейлистах, на страницах альбома, плейлиста, исполнителя, папки, в подборках и в поиске. В плейлисте кнопка сортировки рядом со «Слушать» умеет и записать избранные наверх самого плейлиста. Пока плейлист показан не в своём порядке, песни не переносятся пальцем — «Сбросить» возвращает обычный вид.
+Above every list there is a row with the order and the filters: "Favourites first" puts the favourites on top, "Only favourites" hides the rest. The same two items are at the bottom of the sort menu (the button with the name of the order). This works in songs, albums, artists, playlists, on the pages of an album, a playlist, an artist, a folder, in the selections and in search. In a playlist, the sort button next to "Listen" can also write the favourites to the top of the playlist itself. While a playlist is shown in another order than its own, songs cannot be carried with a finger — "Reset" brings back the usual view.
+
+Почему после закрытия плеер открывается на том же месте?
+Why does the player open at the same place after it was closed?
+
+Плеер помнит вкладку, открытые экраны, прокрутку списков, сортировку и фильтры — и после того, как Android закрыл его в фоне, и после закрытия вами. Если хочется каждый раз начинать с начала: Настройки → «Главная папка и новые песни» → «Возвращаться туда, где остановился». Там же отмечается, какие списки помнят сортировку и фильтры.
+The player remembers the tab, the screens opened, how far the lists were scrolled, the order and the filters — both after Android closed it in the background and after you closed it. To start from the beginning every time: Settings → "Main folder and new songs" → "Come back to where I left off". The same place sets which lists remember their order and filters.
+
+Избранные — наверх или только они
+Favourites on top, or only them
+
+В меню сортировки каждого списка — «Сначала избранные» и «Только избранные», так же как и в строке фильтров. Теперь они есть и на страницах альбома, плейлиста, папки и подборок. В сортировке плейлиста «Сначала избранные» записывает избранные наверх самого плейлиста, а «Только избранные» лишь скрывает остальные песни.
+The sort menu of every list has "Favourites first" and "Only favourites", just like the row of filters. They are now also on the pages of an album, a playlist, a folder and the selections. In a playlist's sorting, "Favourites first" writes the favourites to the top of the playlist itself, while "Only favourites" just hides the other songs.
+
+Плеер помнит, где вы остановились
+The player remembers where you left off
+
+После закрытия приложения открываются та же вкладка и те же экраны, списки прокручены до того же места, а сортировка и фильтры не сбрасываются. Выключается: Настройки → «Главная папка и новые песни» → «Возвращаться туда, где остановился».
+After the app is closed, the same tab and the same screens open, the lists are scrolled to the same place, and the order and filters stay. To switch it off: Settings → "Main folder and new songs" → "Come back to where I left off".
+
+Плавнее
+Smoother
+
+Размытые строки текста песни больше не размываются заново в каждом кадре, а рисуются готовыми — текст идёт плавно. Уведомление обновляется без лишних обращений к системе, поиск по библиотеке не тормозит при наборе, очередь из тысячи песен больше не замирает на несколько секунд, настройки записываются в фоне.
+Blurred lyric lines are no longer blurred anew in every frame but drawn ready-made — the lyrics move smoothly. The notification is updated without needless calls to the system, the library search no longer slows down while typing, a queue of a thousand songs no longer freezes for seconds, and settings are written in the background.
+
+Короткие описания
+Short descriptions
+
+Длинные пояснения в Исцелении, настройках и других меню свёрнуты до двух строк — «Подробнее» под ними открывает весь текст. Плитки Исцеления стали меньше.
+Long explanations in Healing, the settings and other menus are folded to two lines — "More" under them opens the whole text. The Healing tiles are smaller.
+
+Показать все песни
+Show all songs
+
+Показаны все песни плейлиста
+All the songs of the playlist are shown
+
+Показаны только избранные. Сам плейлист не меняется
+Only the favourites are shown. The playlist itself does not change
+
+Переносить песни можно в порядке «Как в плейлисте» без фильтров
+Songs can be carried in the "As in the playlist" order without filters
+
+Возвращаться туда, где остановился
+Come back to where I left off
+
+После закрытия приложения открываются та же вкладка и те же экраны, а списки прокручены до того же места
+After the app is closed, the same tab and the same screens open, and the lists are scrolled to the same place

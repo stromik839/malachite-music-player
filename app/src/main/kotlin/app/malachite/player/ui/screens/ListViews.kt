@@ -12,11 +12,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,6 +76,24 @@ fun ListViewBar(kind: ListKind, view: ListView, modifier: Modifier = Modifier, l
                         text = { Text(kind.titleOf(o), fontWeight = if (o == view.order) FontWeight.Bold else FontWeight.Normal) },
                         leadingIcon = { if (o == view.order) Icon(Icons.Filled.Check, null) else Box(Modifier.size(24.dp)) },
                         onClick = { open = false; set(view.copy(order = o)) },
+                    )
+                }
+                // the favourites, here as well as in the chips beside: on top, or only they
+                val only = Narrow.FAVORITE in kind.narrows
+                if (kind.favoritesFirst || only) HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                if (kind.favoritesFirst) DropdownMenuItem(
+                    text = { Text(tr("Сначала избранные"), fontWeight = if (view.favoritesFirst) FontWeight.Bold else FontWeight.Normal) },
+                    leadingIcon = { Icon(if (view.favoritesFirst) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, null) },
+                    trailingIcon = { if (view.favoritesFirst) Icon(Icons.Filled.Check, null) },
+                    onClick = { open = false; set(view.copy(favoritesFirst = !view.favoritesFirst)) },
+                )
+                if (only) {
+                    val on = Narrow.FAVORITE in view.filters
+                    DropdownMenuItem(
+                        text = { Text(tr("Только избранные"), fontWeight = if (on) FontWeight.Bold else FontWeight.Normal) },
+                        leadingIcon = { Icon(if (on) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, null) },
+                        trailingIcon = { if (on) Icon(Icons.Filled.Check, null) },
+                        onClick = { open = false; set(view.copy(filters = if (on) view.filters - Narrow.FAVORITE else view.filters + Narrow.FAVORITE)) },
                     )
                 }
             }
@@ -152,25 +172,37 @@ private fun passes(f: Narrow, t: TrackInfo, data: LibraryData): Boolean {
  * The songs as [view] wants them. [titleRank]: the place of each song in the library (which
  * keeps them by title) – null when [tracks] is in that order already, as the song tab is.
  */
-fun viewSongs(tracks: List<TrackInfo>, view: ListView, data: LibraryData, titleRank: Map<String, Int>? = null): List<TrackInfo> {
-    var list = if (view.filters.isEmpty()) tracks else tracks.filter { t -> view.filters.all { passes(it, t, data) } }
-    val rank = { t: TrackInfo -> titleRank?.get(t.path) ?: 0 }
+fun viewSongs(tracks: List<TrackInfo>, view: ListView, data: LibraryData, titleRank: Map<String, Int>? = null): List<TrackInfo> =
+    viewIndices(tracks, view, data, titleRank).map { tracks[it] }
+
+/**
+ * The same as [viewSongs], told as the places in [tracks] of the songs shown, in the order they
+ * are shown: a playlist may hold a song twice, and its rows are told apart by their place in it.
+ * [Order.OWN] keeps the order of [tracks]; [Order.TRACK] is an album's (disc, then number).
+ */
+fun viewIndices(tracks: List<TrackInfo>, view: ListView, data: LibraryData, titleRank: Map<String, Int>? = null): List<Int> {
+    var list: List<Int> = if (view.filters.isEmpty()) tracks.indices.toList()
+    else tracks.indices.filter { i -> view.filters.all { passes(it, tracks[i], data) } }
+    // without the library's ranks [tracks] is in title order itself
+    val rank = { i: Int -> titleRank?.get(tracks[i].path) ?: i }
     val keys = Keys()
+    fun t(i: Int) = tracks[i]
     list = when (view.order) {
         Order.TITLE -> if (titleRank == null) list else list.sortedBy(rank)
-        Order.ARTIST -> list.sortedWith(compareBy<TrackInfo>({ keys[it.displayArtist] }, { keys[it.album] }, { it.disc }, { it.track }).thenBy(rank))
-        Order.ALBUM -> list.sortedWith(compareBy<TrackInfo>({ keys[it.album] }, { it.disc }, { it.track }).thenBy(rank))
+        Order.ARTIST -> list.sortedWith(compareBy<Int>({ keys[t(it).displayArtist] }, { keys[t(it).album] }, { t(it).disc }, { t(it).track }).thenBy(rank))
+        Order.ALBUM -> list.sortedWith(compareBy<Int>({ keys[t(it).album] }, { t(it).disc }, { t(it).track }).thenBy(rank))
+        Order.TRACK -> list.sortedWith(compareBy<Int>({ t(it).disc }, { t(it).track }).thenBy(rank))
         // songs without a year go to the end either way
-        Order.NEWEST -> list.sortedWith(compareBy<TrackInfo> { yearOf(it.year) == 0 }.thenByDescending { yearOf(it.year) }.thenBy(rank))
-        Order.OLDEST -> list.sortedWith(compareBy<TrackInfo> { yearOf(it.year) == 0 }.thenBy { yearOf(it.year) }.thenBy(rank))
-        Order.ADDED -> list.sortedByDescending { added(it, data) }
-        Order.PLAYS -> list.sortedWith(compareByDescending<TrackInfo> { data.user(it.path).playCount }.thenBy(rank))
-        Order.LAST_PLAYED -> list.sortedByDescending { data.user(it.path).lastPlayed }
-        Order.DURATION -> list.sortedByDescending { it.durationMs }
+        Order.NEWEST -> list.sortedWith(compareBy<Int> { yearOf(t(it).year) == 0 }.thenByDescending { yearOf(t(it).year) }.thenBy(rank))
+        Order.OLDEST -> list.sortedWith(compareBy<Int> { yearOf(t(it).year) == 0 }.thenBy { yearOf(t(it).year) }.thenBy(rank))
+        Order.ADDED -> list.sortedByDescending { added(t(it), data) }
+        Order.PLAYS -> list.sortedWith(compareByDescending<Int> { data.user(t(it).path).playCount }.thenBy(rank))
+        Order.LAST_PLAYED -> list.sortedByDescending { data.user(t(it).path).lastPlayed }
+        Order.DURATION -> list.sortedByDescending { t(it).durationMs }
         else -> list
     }
     // a stable sort: within the favourites and within the rest the order stays
-    if (view.favoritesFirst) list = list.sortedBy { !data.user(it.path).favorite }
+    if (view.favoritesFirst) list = list.sortedBy { !data.user(t(it).path).favorite }
     return list
 }
 
@@ -250,7 +282,9 @@ fun <T> viewGroups(
         Order.DURATION -> compareByDescending<Item> { it.facts.duration }.then(byTitle)
         Order.CREATED -> compareByDescending<Item> { created(it.item) }.then(byTitle)
         Order.UPDATED -> compareByDescending<Item> { updated(it.item) }.then(byTitle)
-        Order.ALBUM -> byTitle
+        Order.ALBUM, Order.TRACK -> byTitle
+        // the list's own order (not offered for groups yet): as they came
+        Order.OWN -> compareBy<Item> { it.index }
     }
     // pinned ones on top, then the favourites when asked, each part in the chosen order
     val sorted = list.sortedWith(

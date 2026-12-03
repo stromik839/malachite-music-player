@@ -90,7 +90,8 @@ class FavoritesFolder(
                         return@collectLatest
                     }
                     try {
-                        pass()
+                        // stopped short for want of room: looked at again now and then (room may be freed)
+                        while (pass()) delay(RETRY_MS)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -127,8 +128,9 @@ class FavoritesFolder(
         }
     }
 
-    private suspend fun pass() = lock.withLock {
-        val root = library.root ?: return@withLock
+    /** One pass; true when it stopped short and is worth trying again later. */
+    private suspend fun pass(): Boolean = lock.withLock {
+        val root = library.root ?: return@withLock false
         while (true) {
             val why = busy() ?: break
             _status.update { it.copy(waiting = why) }
@@ -138,11 +140,11 @@ class FavoritesFolder(
         val tracks = library.tracks.value
         val data = library.data.value
         // nothing read yet (the library is still opening): nothing is judged by that
-        if (tracks.isEmpty() || data.tracks.isEmpty() || !root.isDirectory) return@withLock
+        if (tracks.isEmpty() || data.tracks.isEmpty() || !root.isDirectory) return@withLock false
         val folder = folderIn(root)
         if (!folder.isDirectory && !folder.mkdirs()) {
             _status.value = Status(problem = tr("Не получилось создать папку ${folder.absolutePath}"))
-            return@withLock
+            return@withLock true
         }
         val listFile = File(folder, FavoritesCopies.MANIFEST)
         var manifest = read(listFile)
@@ -171,7 +173,8 @@ class FavoritesFolder(
 
         val steps = FavoritesCopies.plan(favorites, manifest, present, { it in inLibrary }, trust)
         val copying = steps.count { it is Step.Add || it is Step.Refresh }
-        _status.value = Status(working = copying > 0, total = copying, folder = folder.absolutePath, copies = manifest.copies.size)
+        // a problem of the last pass (no room) stays in sight until a copy really starts
+        _status.value = Status(working = copying > 0, total = copying, folder = folder.absolutePath, copies = manifest.copies.size, problem = _status.value.problem)
         val context = currentCoroutineContext()
         val active = { context.isActive && settings.value.favoritesFolder }
         val touched = ArrayList<File>()
@@ -203,7 +206,7 @@ class FavoritesFolder(
                             problem = tr("Не хватает места на телефоне: скопированы не все избранные. Освободите место — папка дополнится сама")
                             break
                         }
-                        _status.update { it.copy(done = done, now = name.substringBeforeLast('.')) }
+                        _status.update { it.copy(done = done, now = name.substringBeforeLast('.'), problem = null) }
                         val written = copyInto(File(root, song.path), folder, name, old, song, active)
                         if (written != null) {
                             manifest = FavoritesCopies.apply(manifest, st, written)
@@ -230,6 +233,7 @@ class FavoritesFolder(
                 )
             }
         }
+        problem != null
     }
 
     /**
@@ -330,6 +334,7 @@ class FavoritesFolder(
         /** Room the copies always leave on the phone. */
         const val KEEP_FREE = 300L * 1024 * 1024
         const val DAY_MS = 24L * 60 * 60 * 1000
+        const val RETRY_MS = 10L * 60 * 1000
         const val PART = ".part"
         const val RENAMING = ".renaming"
     }

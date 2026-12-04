@@ -48,17 +48,28 @@ fun ExpandableText(
     var open by rememberSaveable(text) { mutableStateOf(false) }
     // whether the closed text had to be cut (known after it was laid out once)
     var cut by remember(text, lines) { mutableStateOf(false) }
+    // Only a few words would be left under the button ("Подробнее" hid a single word): then the whole
+    // text is shown at once, one line longer, and there is no button at all.
+    var whole by remember(text, lines) { mutableStateOf(false) }
     val glide = MalachiteApp.graph.settings.value.animations
     Column(if (glide) modifier.animateContentSize() else modifier) {
         Text(
             text,
             style = style,
             color = color,
-            maxLines = if (open) Int.MAX_VALUE else lines,
+            maxLines = if (open || whole) Int.MAX_VALUE else lines,
             overflow = TextOverflow.Ellipsis,
-            onTextLayout = { if (!open) cut = it.hasVisualOverflow },
+            onTextLayout = { r ->
+                if (!open && !whole) {
+                    if (!r.hasVisualOverflow) cut = false
+                    else {
+                        val shown = r.getLineEnd(minOf(lines, r.lineCount) - 1, visibleEnd = true)
+                        if (text.length - shown <= SHORT_REST) whole = true else cut = true
+                    }
+                }
+            },
         )
-        if (open || cut) Row(
+        if (open || (cut && !whole)) Row(
             Modifier
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(role = Role.Button, onClickLabel = if (open) tr("Свернуть") else tr("Подробнее")) { open = !open }
@@ -80,3 +91,6 @@ fun ExpandableText(
         }
     }
 }
+
+/** Hidden text this short (about half a line) is not worth a button: it is shown right away. */
+private const val SHORT_REST = 40

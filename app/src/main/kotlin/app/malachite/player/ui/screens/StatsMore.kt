@@ -79,9 +79,10 @@ fun StatsMoreScreen(startTab: Int) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Period.entries.forEach { p -> FilterChip(period == p, { period = p }, label = { Text(p.title) }) }
         }
-        if (period.days != null && stats.songDaysSince > 0) {
+        val periodDays = period.days
+        if (periodDays != null && stats.songDaysSince > 0) {
             val since = Instant.ofEpochMilli(stats.songDaysSince).atZone(ZoneId.systemDefault()).toLocalDate()
-            if (since.isAfter(LocalDate.now().minusDays(period.days.toLong()))) {
+            if (since.isAfter(LocalDate.now().minusDays(periodDays.toLong()))) {
                 Hint(tr("Песни по дням считаются с ${since.dayOfMonth}.%02d — до этого видно только «Всё время»").format(since.monthValue))
             }
         }

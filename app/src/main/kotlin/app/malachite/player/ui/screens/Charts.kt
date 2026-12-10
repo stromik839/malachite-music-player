@@ -11,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -412,7 +413,7 @@ fun WeekHourHeat(weekHourMs: List<Long>, picked: Int?, onPick: (Int?) -> Unit) {
         Column(Modifier.width(24.dp), verticalArrangement = Arrangement.SpaceEvenly) {
             names.forEach { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.height(14.dp)) }
         }
-        BoxCells(24, 7, aspect = 0.0f, Modifier.weight(1f).height(7 * 14.dp), onTap = { col, row ->
+        BoxCells(24, 7, aspect = 0.0f, Modifier.weight(1f).height(14.dp * 7), onTap = { col, row ->
             val i = row * 24 + col
             onPickNow(if (picked == i) null else i)
         }) { col, row ->
@@ -448,7 +449,7 @@ private fun BoxCells(
         val h = if (aspect > 0f) side * rows else maxHeight
         Canvas(
             Modifier.fillMaxWidth().height(h).pointerInput(cols, rows) {
-                androidx.compose.foundation.gestures.detectTapGestures { p ->
+                detectTapGestures { p ->
                     val c = (p.x / size.width * cols).toInt().coerceIn(0, cols - 1)
                     val r = (p.y / size.height * rows).toInt().coerceIn(0, rows - 1)
                     tap(c, r)

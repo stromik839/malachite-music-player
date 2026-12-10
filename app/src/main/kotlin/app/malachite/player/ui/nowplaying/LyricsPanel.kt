@@ -333,13 +333,16 @@ private fun LyricsLines(
                 )
             },
         ) {
-            itemsIndexed(rows) { _, row ->
+            itemsIndexed(rows) { rowIndex, row ->
                 if (row < 0) {
                     val p = pauses[-1 - row]
                     // sung past: the line after it has been reached
                     val past = pause != p && active > p.after
                     Box(Modifier.fillMaxWidth().onSizeChanged { noteSized(rows.indexOf(row), it.height) }) {
-                        PauseNote(p, pause == p, past, noteMode, { pos() - l.offsetMs }, s, textAlign)
+                        // softened by its distance from what is being sung, like the lines («Размываются»)
+                        val noteBlur = if (s.lyricsPass == app.malachite.player.data.LyricsPass.BLUR && pause != p && focus >= 0)
+                            minOf(kotlin.math.abs(rowIndex - focus), BlurBaker.STEPS) else 0
+                        PauseNote(p, pause == p, past, noteMode, { pos() - l.offsetMs }, s, textAlign, noteBlur)
                     }
                     return@itemsIndexed
                 }
@@ -353,7 +356,9 @@ private fun LyricsLines(
                 LyricRow(
                     line, next, isActive, i < active || (i == active && (inGap || pause != null)), wordPos, s, textAlign, family,
                     switchAtMs = l.switchMs(i, leadMs),
-                    distance = if (active >= 0) kotlin.math.abs(i - active) else 0,
+                    // counted from what is being sung – a line or, in a break, its note – so the lines
+                    // around a note playing are softened too
+                    distance = if (focus >= 0) kotlin.math.abs(rowIndex - focus) else 0,
                     marked = app.malachite.core.lyrics.isLineMarked(markKeys.getOrElse(i) { "" }, marks),
                     onLongClick = {
                         // a favourite line: press and hold to mark it, again to take the mark away
@@ -877,8 +882,11 @@ private fun PauseNote(
     position: () -> Long,
     s: app.malachite.player.data.AppSettings,
     align: TextAlign,
+    /** How soft the note is (0: sharp), as far as it is from what is being sung. */
+    blurStep: Int = 0,
 ) {
     val color = s.lyricsSungColor?.let { Color(it.toInt()) } ?: MaterialTheme.colorScheme.primary
+    val blur by animateFloatAsState(blurStep.toFloat(), tween(s.lyricsAnim.ms.coerceAtLeast(1), easing = FastOutSlowInEasing), label = "noteBlur")
     val ink = MaterialTheme.colorScheme.onSurface
     val size = (s.lyricsFontSize * 1.35f).coerceIn(26f, 56f).dp
     val alignment = when (align) {
@@ -915,6 +923,11 @@ private fun PauseNote(
                     scaleX = grow * b
                     scaleY = grow * b
                     this.alpha = alpha
+                    // a small picture: the graphics blur it cheaply (Android 12 and newer)
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        renderEffect = if (blur > 0.01f) LineBlur.effect((blur * BlurBaker.STEP_DP).dp.toPx()) else null
+                        clip = false
+                    }
                 },
             ) {
                 val path = notePath(this.size.width, this.size.height)

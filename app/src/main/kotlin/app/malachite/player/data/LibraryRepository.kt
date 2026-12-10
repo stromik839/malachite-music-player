@@ -327,7 +327,10 @@ class LibraryRepository(private val context: Context, private val settings: Sett
         // one moment for the screen's copy and the file's: two readings of the clock made the two
         // differ, and the file's version (all new objects) was then shown after every song
         val at = System.currentTimeMillis()
-        if (!isOnline(path)) updateData { it.update(path) { u -> u.copy(playCount = u.playCount + 1, lastPlayed = at) } }
+        if (!isOnline(path)) {
+            updateData { it.update(path) { u -> u.copy(playCount = u.playCount + 1, lastPlayed = at) } }
+            Stats.addPlay(path)
+        }
     }
 
     fun rememberSpeed(path: String, speed: Float?, pitch: Float?) {

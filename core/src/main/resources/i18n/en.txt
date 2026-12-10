@@ -5742,3 +5742,169 @@ this folder cannot be written to
 
 система дала файлу другое имя: {}
 the system gave the file another name: {}
+
+Столбцы
+Bars
+
+Линия
+Line
+
+Плитки
+Tiles
+
+Подробная статистика
+Detailed statistics
+
+Нота в проигрышах
+A note in the breaks
+
+Графики статистики
+Statistics charts
+
+Где в песне играет только музыка — во вступлении и между куплетами — вместо строки текста появляется нота. Кольцо вокруг неё заполняется и показывает, скоро ли снова начнутся слова. Выключается в «Тексты песен» → «Вид текста».
+Where a song is only music — in the intro and between verses — a note takes the place of the lyrics line. The ring around it fills up and shows how soon the words come back. Turned off in «Lyrics» → «Look of the lyrics».
+
+К песне
+To the song
+
+На вкладке «Статистика» — кнопка «Подробная статистика и все песни»: неделя к неделе, календарь прослушивания, ритм недели по дням и часам, доли исполнителей и полные списки песен, альбомов и исполнителей за 7 дней, 30 дней или всё время, с поиском. Вид графиков — столбцы, линия, волна, точки, плитки или круг — выбирается там же и в «Внешний вид».
+The «Statistics» tab has a «Detailed statistics and all songs» button: week against week, a listening calendar, the rhythm of the week by day and hour, the shares of the artists and full lists of songs, albums and artists for 7 days, 30 days or all time, with a search. The look of the charts — bars, line, wave, dots, tiles or ring — is chosen there and in «Appearance».
+
+Проигрыш
+Instrumental break
+
+Пн
+Mo
+
+Вт
+Tu
+
+Ср
+We
+
+Чт
+Th
+
+Пт
+Fr
+
+Сб
+Sa
+
+Вс
+Su
+
+меньше
+less
+
+больше
+more
+
+Другие
+Others
+
+7 дней
+7 days
+
+30 дней
+30 days
+
+Всё время
+All time
+
+Песни по дням считаются с {}.%02d — до этого видно только «Всё время»
+Songs are counted by day since {}.%02d — before that, only «All time» shows them
+
+Неделя к неделе
+Week against week
+
+неделей раньше
+a week before
+
+Сверху — эта неделя, снизу — прошлая
+Above — this week, below — the week before
+
+Ярким — эта неделя, бледным — прошлая
+Bright — this week, faint — the week before
+
+Календарь прослушивания
+Listening calendar
+
+Дней с музыкой: {}
+Days with music: {}
+
+Ритм недели
+Rhythm of the week
+
+понедельник
+Monday
+
+вторник
+Tuesday
+
+среда
+Wednesday
+
+четверг
+Thursday
+
+пятница
+Friday
+
+суббота
+Saturday
+
+воскресенье
+Sunday
+
+Чаще всего
+Most often
+
+Начнёт заполняться, пока вы слушаете музыку
+Fills up as you listen to music
+
+Доли исполнителей
+Shares of the artists
+
+Всё, что вы слушали
+Everything you listened to
+
+{} · прослушиваний: {}
+{} · plays: {}
+
+Показать ещё (осталось {})
+Show more ({} left)
+
+Вид графиков
+Look of the charts
+
+· неделей раньше музыки не было
+· no music the week before
+
+· на {} % больше, чем неделей раньше
+· {} % more than the week before
+
+· на {} % меньше, чем неделей раньше
+· {} % less than the week before
+
+· столько же, сколько неделей раньше
+· the same as the week before
+
+Подробная статистика и все песни
+Detailed statistics and all songs
+
+Сверху — последние 14 дней, снизу — 14 дней до них
+Above — the last 14 days, below — the 14 days before them
+
+Бледным — 14 дней до них, для сравнения
+Faint — the 14 days before them, to compare
+
+Показать все
+Show all
+
+Как рисуются графики на вкладке «Статистика»: время по дням, по часам и сравнение недель. Календарь и ритм недели всегда плитками
+How the charts of the «Statistics» tab are drawn: time by day, by hour and week against week. The calendar and the rhythm of the week are always tiles
+
+Где играет только музыка — во вступлении и между куплетами — вместо строки появляется нота. Кольцо вокруг неё показывает, скоро ли снова начнутся слова.
+Where there is only music — in the intro and between verses — a note takes the place of the line. The ring around it shows how soon the words come back.
+

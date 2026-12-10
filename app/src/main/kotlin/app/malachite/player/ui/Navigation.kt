@@ -41,6 +41,8 @@ sealed interface Screen {
     data object Support : Screen
     data class Online(val query: String = "") : Screen
     data object ImportScreen : Screen
+    /** Detailed statistics; [tab] is the list shown first: songs, albums, artists. */
+    data class StatsMore(val tab: Int = 0) : Screen
 }
 
 enum class SmartKind(val title: String) {

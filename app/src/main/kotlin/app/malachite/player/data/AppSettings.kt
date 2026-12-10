@@ -82,6 +82,11 @@ enum class WordFill(val title: String) {
 }
 
 /** How a line looks once it has been sung (and the lines around the one being sung). */
+/** How the charts of the statistics are drawn. */
+enum class ChartStyle(val title: String) {
+    BARS(tr("Столбцы")), LINE(tr("Линия")), WAVE(tr("Волна")), DOTS(tr("Точки")), TILES(tr("Плитки")), RING(tr("Круг")),
+}
+
 /** How the pill of the tab panel glides to a tab. */
 enum class TabSlideAnim(val title: String) {
     SPRING(tr("Пружина")), SMOOTH(tr("Плавно")), FAST(tr("Быстро")), NONE(tr("Без анимации")),
@@ -313,6 +318,8 @@ data class AppSettings(
     val lyricsAnim: LyricsAnim = LyricsAnim.NORMAL,
     /** The current line is slightly bigger than the others. */
     val lyricsScaleActive: Boolean = true,
+    /** A note in place of the line where only the music plays (intro, breaks between verses). */
+    val lyricsPauseNote: Boolean = true,
     val lyricsPass: LyricsPass = LyricsPass.BLUR,
     /**
      * Where the line being sung sits, as a share of the lyrics frame (from the album line at the
@@ -353,6 +360,8 @@ data class AppSettings(
     val tabSlideDelayMs: Int = 350,
     /** How the pill glides to a tab. */
     val tabSlideAnim: TabSlideAnim = TabSlideAnim.SPRING,
+    /** How the charts of the statistics are drawn. */
+    val statsChart: ChartStyle = ChartStyle.BARS,
     /** What healing did last time, remembered (names of [app.malachite.player.heal.HealStep]; empty: the usual set). */
     val healSteps: List<String> = emptyList(),
     val healStepsSongs: List<String> = emptyList(),

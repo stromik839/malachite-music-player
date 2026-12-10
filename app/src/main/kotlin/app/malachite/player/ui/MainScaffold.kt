@@ -370,6 +370,7 @@ private fun ScreenContent(screen: Screen) {
         Screen.About -> app.malachite.player.ui.screens.AboutScreen()
         Screen.Terms -> app.malachite.player.ui.screens.TermsScreen()
         Screen.Support -> app.malachite.player.ui.screens.SupportScreen()
+        is Screen.StatsMore -> app.malachite.player.ui.screens.StatsMoreScreen(screen.tab)
         is Screen.Online -> app.malachite.player.ui.screens.OnlineScreen(screen.query)
         Screen.ImportScreen -> ImportScreen()
     }
@@ -403,6 +404,7 @@ private fun titleOf(s: Screen): String = when (s) {
     Screen.About -> tr("О приложении")
     Screen.Terms -> tr("Соглашение")
     Screen.Support -> tr("Поддержать автора")
+    is Screen.StatsMore -> tr("Подробная статистика")
     is Screen.Online -> tr("Онлайн")
     Screen.ImportScreen -> tr("Новые песни на устройстве")
 }

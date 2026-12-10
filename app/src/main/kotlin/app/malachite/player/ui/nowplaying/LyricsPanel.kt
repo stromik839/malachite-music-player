@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -220,6 +221,22 @@ private fun LyricsLines(
     val inGap by remember(l, leadMs) {
         derivedStateOf { val p = pos(); l.activeLineAhead(p, leadMs) == l.activeLine(p) && l.isInGap(p) }
     }
+    // Breaks where only the music plays: a note takes the place of the line being sung there.
+    // Each break is its own row between the lines, so the note sits where the music is.
+    val pauses = remember(l, s.lyricsPauseNote) { if (s.lyricsPauseNote) l.pauses() else emptyList() }
+    val pause by remember(l, leadMs, pauses) { derivedStateOf { l.pauseAt(pos(), pauses, leadMs) } }
+    // rows of the list: a line (its index) or a break (-1 - its index among the breaks)
+    val rows = remember(l, pauses) {
+        buildList {
+            pauses.forEachIndexed { k, p -> if (p.after == -1) add(-1 - k) }
+            l.lines.indices.forEach { i ->
+                add(i)
+                pauses.forEachIndexed { k, p -> if (p.after == i) add(-1 - k) }
+            }
+        }
+    }
+    val lineRow = remember(rows) { IntArray(l.lines.size).also { a -> rows.forEachIndexed { r, v -> if (v >= 0) a[v] = r } } }
+    val focus = pause?.let { p -> rows.indexOf(-1 - pauses.indexOf(p)) } ?: if (active >= 0) lineRow[active] else -1
     val state = rememberLazyListState()
     val dragged by state.interactionSource.collectIsDraggedAsState()
     var lastUserScroll by remember { mutableLongStateOf(0L) }
@@ -240,13 +257,13 @@ private fun LyricsLines(
         val anchorPx = (frameTop + (frameBottom - frameTop) * (0.5f + shift)).coerceIn(0f, heightPx)
         // half of an ordinary line, so the first and the last line can reach the anchor too
         val halfLinePx = with(density) { (fontSize * 0.65f + 8f).dp.toPx() }
-        LaunchedEffect(active, anchorPx) {
-            if (active < 0) return@LaunchedEffect
+        LaunchedEffect(focus, anchorPx) {
+            if (focus < 0) return@LaunchedEffect
             // the user scrolled by hand: do not pull the text away for a few seconds
             if (dragged || System.currentTimeMillis() - lastUserScroll < 3500) return@LaunchedEffect
             // (A scroll still running from the previous line is simply continued from where it is.
             // It used to make this line skip its scroll, and the next one jumped two lines at once.)
-            fun delta(): Float? = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == active }
+            fun delta(): Float? = state.layoutInfo.visibleItemsInfo.firstOrNull { it.index == focus }
                 ?.let { it.offset - state.layoutInfo.viewportStartOffset + it.size / 2f - anchorPx }
             val d = delta()
             if (d != null) {
@@ -254,8 +271,14 @@ private fun LyricsLines(
                 else state.animateScrollBy(d, tween(durationMillis = s.lyricsAnim.ms + 100, easing = FastOutSlowInEasing))
             } else {
                 // far away (after seeking): jump there, then put the line exactly on its place
-                state.scrollToItem(active)
+                state.scrollToItem(focus)
                 delta()?.let { state.scrollBy(it) }
+            }
+            // a note grows into its row while the list moves to it: put it on its place once grown
+            if (pause != null) {
+                kotlinx.coroutines.delay(PAUSE_GROW_MS + 40L)
+                val c = delta()
+                if (c != null && kotlin.math.abs(c) > 2f && !dragged) state.animateScrollBy(c, tween(260, easing = FastOutSlowInEasing))
             }
         }
         LazyColumn(
@@ -279,14 +302,21 @@ private fun LyricsLines(
                 )
             },
         ) {
-            itemsIndexed(l.lines) { i, line ->
+            itemsIndexed(rows) { _, row ->
+                if (row < 0) {
+                    val p = pauses[-1 - row]
+                    PauseNote(p, pause == p, { pos() - l.offsetMs }, s, textAlign)
+                    return@itemsIndexed
+                }
+                val i = row
+                val line = l.lines[i]
                 val next = l.lines.getOrNull(i + 1)?.startMs
-                val isActive = i == active && !inGap
+                val isActive = i == active && !inGap && pause == null
                 // only the line being coloured (word by word, or swept letter by letter) follows the position on every frame
                 val sweeping = s.lyricsWordFill == app.malachite.player.data.WordFill.SWEEP
                 val wordPos: (() -> Long)? = if (isActive && (line.words.isNotEmpty() || sweeping)) ({ pos() - l.offsetMs }) else null
                 LyricRow(
-                    line, next, isActive, i < active || (i == active && inGap), wordPos, s, textAlign, family,
+                    line, next, isActive, i < active || (i == active && (inGap || pause != null)), wordPos, s, textAlign, family,
                     switchAtMs = l.switchMs(i, leadMs),
                     distance = if (active >= 0) kotlin.math.abs(i - active) else 0,
                     marked = app.malachite.core.lyrics.isLineMarked(markKeys.getOrElse(i) { "" }, marks),
@@ -765,5 +795,92 @@ private object LineBlur {
         val r = Math.round(px)
         if (r < 1) return null
         return made.getOrPut(r) { androidx.compose.ui.graphics.BlurEffect(r.toFloat(), r.toFloat(), androidx.compose.ui.graphics.TileMode.Decal) }
+    }
+}
+
+/** How long a note takes to grow into its row (and to go). */
+private const val PAUSE_GROW_MS = 320
+
+/**
+ * A break with no words: while it is played a note stands in place of the line, gently swaying,
+ * with a thin ring around it that closes as the next line comes nearer. Hidden, the row takes no
+ * room at all.
+ */
+@Composable
+private fun PauseNote(
+    p: app.malachite.core.lyrics.Pause,
+    shown: Boolean,
+    position: () -> Long,
+    s: app.malachite.player.data.AppSettings,
+    align: TextAlign,
+) {
+    val color = s.lyricsSungColor?.let { Color(it.toInt()) } ?: MaterialTheme.colorScheme.primary
+    val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+    val still = s.lyricsAnim.ms == 0 || !s.animations
+    androidx.compose.animation.AnimatedVisibility(
+        visible = shown,
+        enter = if (still) androidx.compose.animation.EnterTransition.None
+            else androidx.compose.animation.expandVertically(tween(PAUSE_GROW_MS, easing = FastOutSlowInEasing)) +
+                androidx.compose.animation.fadeIn(tween(PAUSE_GROW_MS)) +
+                androidx.compose.animation.scaleIn(tween(PAUSE_GROW_MS, easing = FastOutSlowInEasing), initialScale = 0.6f),
+        exit = if (still) androidx.compose.animation.ExitTransition.None
+            else androidx.compose.animation.shrinkVertically(tween(PAUSE_GROW_MS, easing = FastOutSlowInEasing)) +
+                androidx.compose.animation.fadeOut(tween(PAUSE_GROW_MS / 2)) +
+                androidx.compose.animation.scaleOut(tween(PAUSE_GROW_MS), targetScale = 0.6f),
+    ) {
+        val size = (s.lyricsFontSize * 1.7f).coerceIn(30f, 64f).dp
+        // how much of the break has gone, read on every frame only while the note is there
+        var done by remember { mutableFloatStateOf(0f) }
+        LaunchedEffect(p) {
+            while (true) {
+                androidx.compose.runtime.withFrameMillis { }
+                done = ((position() - p.fromMs).toFloat() / (p.toMs - p.fromMs).coerceAtLeast(1)).coerceIn(0f, 1f)
+            }
+        }
+        val sway = if (still) null else androidx.compose.animation.core.rememberInfiniteTransition(label = "note")
+        val lift = sway?.animateFloat(
+            -1f, 1f,
+            androidx.compose.animation.core.infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse),
+            label = "noteLift",
+        )
+        val beat = sway?.animateFloat(
+            1f, 1.08f,
+            androidx.compose.animation.core.infiniteRepeatable(tween(450, easing = FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse),
+            label = "noteBeat",
+        )
+        Box(
+            Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 6.dp),
+            contentAlignment = when (align) {
+                TextAlign.Start -> Alignment.CenterStart
+                TextAlign.End -> Alignment.CenterEnd
+                else -> Alignment.Center
+            },
+        ) {
+            Box(
+                Modifier.size(size).drawBehind {
+                    val stroke = 2.5.dp.toPx()
+                    val inset = stroke / 2
+                    val arc = androidx.compose.ui.geometry.Size(this.size.width - stroke, this.size.height - stroke)
+                    val at = androidx.compose.ui.geometry.Offset(inset, inset)
+                    val style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    drawArc(track, 0f, 360f, false, at, arc, style = style)
+                    drawArc(color, -90f, 360f * done, false, at, arc, style = style)
+                },
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.material3.Icon(
+                    androidx.compose.material.icons.Icons.Filled.MusicNote, contentDescription = tr("Проигрыш"),
+                    tint = color,
+                    modifier = Modifier.size(size * 0.55f).graphicsLayer {
+                        val k = lift?.value ?: 0f
+                        translationY = k * 3.dp.toPx()
+                        rotationZ = k * 8f
+                        val b = beat?.value ?: 1f
+                        scaleX = b
+                        scaleY = b
+                    },
+                )
+            }
+        }
     }
 }

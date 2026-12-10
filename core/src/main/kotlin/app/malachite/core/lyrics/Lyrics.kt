@@ -78,6 +78,43 @@ data class Lyrics(
         return positionMs - offsetMs > end
     }
 
+    /**
+     * The breaks with no words in them: a long intro before the first line and the places between
+     * lines where only the music plays. Times are the lyrics' own (without the offset). Where a
+     * line's end is known (a blank LRC line, a release in the sync editor, the end of its last
+     * word) a shorter break is enough; where only its start is known, its end is guessed from its
+     * length and the break has to be longer, so a slowly sung line is not taken for a break.
+     */
+    fun pauses(): List<Pause> {
+        if (!synced || lines.isEmpty()) return emptyList()
+        val out = ArrayList<Pause>()
+        val first = lines.first().let { it.words.firstOrNull()?.startMs ?: it.startMs }
+        if (first >= PAUSE_INTRO_MS) out += Pause(-1, 0, first)
+        for (i in 0 until lines.size - 1) {
+            val line = lines[i]
+            val next = lines[i + 1].let { it.words.firstOrNull()?.startMs ?: it.startMs }
+            val known = line.endMs ?: line.words.lastOrNull()?.endMs
+            val end = known ?: guessEnd(line)
+            val need = if (known != null) PAUSE_KNOWN_MS else PAUSE_GUESSED_MS
+            if (next - end >= need) out += Pause(i, end, next)
+        }
+        return out
+    }
+
+    /** The break being played at [positionMs] (with the offset), shown [PAUSE_APPEAR_MS] after it starts, or null. */
+    fun pauseAt(positionMs: Long, pauses: List<Pause>, leadMs: Long): Pause? {
+        if (pauses.isEmpty()) return null
+        val p = positionMs - offsetMs
+        val ahead = activeLineAhead(positionMs, leadMs)
+        return pauses.firstOrNull { it.after == ahead && p >= it.fromMs + PAUSE_APPEAR_MS && p < it.toMs }
+    }
+
+    private fun guessEnd(line: LyricLine): Long {
+        line.words.lastOrNull()?.let { return it.startMs + LAST_WORD_MS }
+        // about 13 letters a second is how fast a line is usually sung
+        return line.startMs + (line.text.length * 75L).coerceIn(1500L, 7000L)
+    }
+
     fun withOffset(ms: Long) = copy(offsetMs = ms)
 
     /**
@@ -139,6 +176,15 @@ data class Lyrics(
         /** The least time the last word of a line is shown being coloured before the next line takes over. */
         const val LAST_WORD_MS = 350L
 
+        /** A song that starts with this much music before the first word gets the note at its start. */
+        const val PAUSE_INTRO_MS = 6000L
+        /** The least break after a line whose end is known. */
+        const val PAUSE_KNOWN_MS = 5000L
+        /** The least break after a line whose end is only guessed from its length. */
+        const val PAUSE_GUESSED_MS = 7000L
+        /** The note appears this long after the words stop (a short breath is not a break). */
+        const val PAUSE_APPEAR_MS = 1200L
+
         fun plain(text: String, source: String = "") = Lyrics(
             lines = text.lines().map { LyricLine(0, null, it.trimEnd()) },
             synced = false,
@@ -146,6 +192,10 @@ data class Lyrics(
         )
     }
 }
+
+/** An instrumental break: no words from [fromMs] to [toMs], after line [after] (-1: before the first). */
+@Serializable
+data class Pause(val after: Int, val fromMs: Long, val toMs: Long)
 
 /** Parser / writer for LRC, including enhanced (word-level) LRC and our end-of-line markers. */
 object Lrc {

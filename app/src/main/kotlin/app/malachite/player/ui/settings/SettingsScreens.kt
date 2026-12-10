@@ -157,6 +157,11 @@ fun SettingsAppearanceScreen() {
             }
             Hint(tr("Авто: русский, если язык телефона русский, иначе английский. После смены языка плеер перезапустится (музыка остановится)."))
         }
+        Group(tr("Графики статистики")) {
+            app.malachite.player.ui.screens.ChartStyleChips(s.statsChart) { v -> up { it.copy(statsChart = v) } }
+            app.malachite.player.ui.screens.ChartPreview(s.statsChart)
+            Hint(tr("Как рисуются графики на вкладке «Статистика»: время по дням, по часам и сравнение недель. Календарь и ритм недели всегда плитками"))
+        }
         Group(tr("Эффекты")) {
             SwitchRow(
                 tr("Анимации интерфейса"), s.animations,
@@ -288,6 +293,10 @@ fun SyncedLyricsLook(s: app.malachite.player.data.AppSettings, up: ((app.malachi
             Hint(tr("Размытие есть на Android 12 и новее; здесь строки просто тускнеют."))
         }
         SwitchRow(tr("Увеличивать текущую строку"), s.lyricsScaleActive) { v -> up { it.copy(lyricsScaleActive = v) } }
+        SwitchRow(
+            tr("Нота в проигрышах"), s.lyricsPauseNote,
+            tr("Где играет только музыка — во вступлении и между куплетами — вместо строки появляется нота. Кольцо вокруг неё показывает, скоро ли снова начнутся слова."),
+        ) { v -> up { it.copy(lyricsPauseNote = v) } }
         SliderRow(tr("Яркость остальных строк"), s.lyricsInactiveAlpha, 0.15f..0.9f, { "%.0f%%".format(it * 100) }) { v -> up { it.copy(lyricsInactiveAlpha = v) } }
         ColorSetting(tr("Цвет спетых слов (по умолчанию — акцент)"), s.lyricsSungColor) { c -> up { it.copy(lyricsSungColor = c) } }
         ColorSetting(tr("Цвет текущей строки (по умолчанию — цвет текста)"), s.lyricsActiveColor) { c -> up { it.copy(lyricsActiveColor = c) } }

@@ -302,6 +302,8 @@ class HealingEngine(
                     _state.update { st -> st.copy(soundIds = st.soundIds?.map { m -> moves[m.path]?.let { to -> m.copy(path = to) } ?: m }) }
                     for ((from, to) in moves) albumHints.remove(from)?.let { albumHints[to] = it.copy(path = to) }
                     app.malachite.player.playback.QueueStore.remap(context, moves)
+                    // the days the songs were played follow them too
+                    for ((from, to) in moves) app.malachite.player.data.Stats.moved(from, to)
                     kotlinx.coroutines.withContext(Dispatchers.Main) { app.malachite.player.MalachiteApp.graph.player.remapQueue(moves) }
                     library.notifySystem(moves.keys.map { File(library.root, it) } + moves.values.map { File(library.root, it) })
                 }

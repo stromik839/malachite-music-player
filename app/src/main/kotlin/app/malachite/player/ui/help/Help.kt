@@ -335,6 +335,8 @@ fun settingEntries(): List<SettingEntry> {
         SettingEntry(tr("Колонок в сетке"), menu, screen(Screen.SettingsMenu), "альбомы albums grid"),
         SettingEntry(tr("Шрифт текстов песен"), lyrics, screen(Screen.SettingsLyrics), "font lyrics шрифт размер жирный"),
         SettingEntry(tr("Вид текста песни"), lyrics, screen(Screen.SettingsLyrics), "выравнивание выделение слов анимация цвет lyrics look"),
+        SettingEntry(tr("Нота в проигрышах"), lyrics, screen(Screen.SettingsLyrics), "нота проигрыш вступление пауза музыка без слов note instrumental break intro"), // i18n:off
+        SettingEntry(tr("Графики статистики"), look, screen(Screen.SettingsAppearance), "графики диаграммы статистика вид стиль волна линия столбцы точки плитки круг chart graph"), // i18n:off
         SettingEntry(tr("Любимые строки"), lyrics, screen(Screen.SettingsLyrics), "подчёркивание маркер underline highlight"),
         SettingEntry(tr("Положение текста на экране песни"), lyrics, screen(Screen.SettingsLyrics), "середина центр выше ниже сетка position centre middle grid"),
         SettingEntry(tr("Поиск текстов"), lyrics, screen(Screen.SettingsLyrics), "lyrics search lrclib"),

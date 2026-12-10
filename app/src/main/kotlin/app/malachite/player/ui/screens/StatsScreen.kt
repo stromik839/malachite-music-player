@@ -67,7 +67,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** "1 ч 5 мин", "42 мин". */
-private fun duration(ms: Long): String {
+internal fun duration(ms: Long): String {
     val min = ms / 60_000
     return if (min >= 60) tr("${min / 60} ч ${min % 60} мин") else tr("$min мин")
 }
@@ -87,9 +87,13 @@ fun StatsScreen() {
     val data by g.library.data.collectAsState()
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Stats.ensureLoaded() } }
 
+    val settings by g.settings.state.collectAsState()
+    val style = settings.statsChart
     val today = LocalDate.now()
     val days = remember(stats, today) { (13 downTo 0).map { today.minusDays(it.toLong()) } }
     val dayValues = days.map { stats.dayMs[it.toString()] ?: 0L }
+    // the 14 days before, faint behind (or, in «Волна», mirrored below)
+    val before = days.map { stats.dayMs[it.minusDays(14).toString()] ?: 0L }
     val week = dayValues.takeLast(7).sum()
     val plays = remember(data) { data.tracks.values.sumOf { it.playCount } }
 
@@ -104,6 +108,11 @@ fun StatsScreen() {
             Tile(tr("Прослушиваний"), plays.toString(), Modifier.weight(1f))
         }
 
+        // ---- everything, with more charts
+        androidx.compose.material3.OutlinedButton(onClick = { nav.push(Screen.StatsMore()) }, modifier = Modifier.fillMaxWidth()) {
+            Text(tr("Подробная статистика и все песни"))
+        }
+
         // ---- listening per day
         Group(tr("Время прослушивания, 14 дней")) {
             var picked by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -113,8 +122,15 @@ fun StatsScreen() {
                 else tr("В среднем ${duration(dayValues.sum() / 14)} в день"),
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Bars(dayValues, picked, { picked = it }, 120.dp)
-            AxisLabels(listOf(0 to "${days.first().dayOfMonth}.%02d".format(days.first().monthValue), 13 to tr("сегодня")), 14)
+            Chart(dayValues, picked, { picked = it }, if (style == app.malachite.player.data.ChartStyle.RING) 220.dp else 120.dp, style,
+                compare = before.takeIf { b -> b.any { it > 0 } })
+            if (style != app.malachite.player.data.ChartStyle.RING) {
+                AxisLabels(listOf(0 to "${days.first().dayOfMonth}.%02d".format(days.first().monthValue), 13 to tr("сегодня")), 14)
+            }
+            if (before.any { it > 0 } && style != app.malachite.player.data.ChartStyle.TILES) Hint(
+                if (style == app.malachite.player.data.ChartStyle.WAVE) tr("Сверху — последние 14 дней, снизу — 14 дней до них")
+                else tr("Бледным — 14 дней до них, для сравнения"),
+            )
         }
 
         // ---- hours of the day
@@ -128,8 +144,9 @@ fun StatsScreen() {
                     ?.let { tr("Чаще всего — около %02d:00").format(it.index) } ?: tr("Пока нечего показать"),
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Bars(hours, picked, { picked = it }, 80.dp)
-            AxisLabels(listOf(0 to "0", 6 to "6", 12 to "12", 18 to "18", 23 to "23"), 24)
+            Chart(hours, picked, { picked = it }, if (style == app.malachite.player.data.ChartStyle.RING) 220.dp else 80.dp, style,
+                ringLabels = listOf(0 to "0", 6 to "6", 12 to "12", 18 to "18"))
+            if (style != app.malachite.player.data.ChartStyle.RING) AxisLabels(listOf(0 to "0", 6 to "6", 12 to "12", 18 to "18", 23 to "23"), 24)
         }
 
         // ---- most played
@@ -149,14 +166,17 @@ fun StatsScreen() {
             topSongs.forEachIndexed { i, (t, n) ->
                 Ranked(t, t.displayTitle, t.displayArtist, n, max) { g.player.play(topSongs.map { it.first }, i) }
             }
+            if (topSongs.isNotEmpty()) AllButton { nav.push(Screen.StatsMore(0)) }
         }
         if (topAlbums.isNotEmpty()) Group(tr("Чаще всего: альбомы")) {
             val max = topAlbums.maxOf { it.second }
             topAlbums.forEach { (a, n) -> Ranked(a.cover, a.title, a.artist, n, max) { nav.push(Screen.AlbumDetail(a.key)) } }
+            AllButton { nav.push(Screen.StatsMore(1)) }
         }
         if (topArtists.isNotEmpty()) Group(tr("Чаще всего: исполнители")) {
             val max = topArtists.maxOf { it.second }
             topArtists.forEach { (a, n) -> Ranked(a.albums.firstOrNull()?.cover, a.name, tr("${a.tracks.size} песен"), n, max) { nav.push(Screen.ArtistDetail(a.key)) } }
+            AllButton { nav.push(Screen.StatsMore(2)) }
         }
 
         // ---- healing
@@ -194,9 +214,15 @@ fun StatsScreen() {
     }
 }
 
+/** «Все» under a top list: the whole list on the page of detailed statistics. */
+@Composable
+private fun AllButton(onClick: () -> Unit) {
+    androidx.compose.material3.TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text(tr("Показать все")) }
+}
+
 /** A headline number. */
 @Composable
-private fun Tile(label: String, value: String, modifier: Modifier) {
+internal fun Tile(label: String, value: String, modifier: Modifier) {
     Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -207,119 +233,12 @@ private fun Tile(label: String, value: String, modifier: Modifier) {
 }
 
 /**
- * One series of columns on a baseline: thin, rounded only at the top, with a small gap between
- * them. A tap on a column (the whole height is the target) shows its value above the chart. Held
- * for a moment (as long as the tab panel wants), the finger slides over the columns: the one under
- * it is picked, the light glides from column to column and each step is felt.
- */
-@Composable
-private fun Bars(values: List<Long>, selected: Int?, onSelect: (Int?) -> Unit, height: Dp) {
-    val settings by MalachiteApp.graph.settings.state.collectAsState()
-    val max = values.maxOrNull()?.takeIf { it > 0 } ?: 1L
-    val primary = MaterialTheme.colorScheme.primary
-    val dimmed = primary.copy(alpha = 0.4f)
-    val band = primary.copy(alpha = 0.14f)
-    val haptics = LocalHapticFeedback.current
-    val n = values.size
-    // where the light is: it glides to the picked column like the pill of the tab panel
-    val at = remember { Animatable(selected?.toFloat() ?: Float.NaN) }
-    val shown by animateFloatAsState(if (selected != null) 1f else 0f, tween(220), label = "barLight")
-    val anim = if (settings.animations) settings.tabSlideAnim else app.malachite.player.data.TabSlideAnim.NONE
-    val spec: AnimationSpec<Float> = when (anim) {
-        app.malachite.player.data.TabSlideAnim.SPRING -> spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow)
-        app.malachite.player.data.TabSlideAnim.SMOOTH -> tween(320, easing = FastOutSlowInEasing)
-        app.malachite.player.data.TabSlideAnim.FAST -> tween(120, easing = FastOutSlowInEasing)
-        app.malachite.player.data.TabSlideAnim.NONE -> tween(0)
-    }
-    LaunchedEffect(selected) {
-        val to = selected?.toFloat() ?: return@LaunchedEffect
-        if (at.value.isNaN()) at.snapTo(to) else at.animateTo(to, spec)
-    }
-    val pick by rememberUpdatedState(onSelect)
-    val picked by rememberUpdatedState(selected)
-    val hold = settings.tabSlideDelayMs.toLong().coerceIn(150L, 1000L)
-    Column {
-        androidx.compose.foundation.Canvas(
-            Modifier.fillMaxWidth().height(height).pointerInput(n, hold) {
-                fun indexAt(x: Float) = (x / size.width * n).toInt().coerceIn(0, n - 1)
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    // released early: a tap; moved early: the page is being scrolled
-                    val early: Boolean? = withTimeoutOrNull(hold) {
-                        var result: Boolean? = null
-                        while (result == null) {
-                            val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
-                            result = when {
-                                c == null -> false
-                                !c.pressed -> true
-                                (c.position - down.position).getDistance() > viewConfiguration.touchSlop -> false
-                                else -> null
-                            }
-                        }
-                        result
-                    }
-                    when (early) {
-                        true -> {
-                            val i = indexAt(down.position.x)
-                            pick(if (picked == i) null else i)
-                            return@awaitEachGesture
-                        }
-                        false -> return@awaitEachGesture
-                        null -> Unit
-                    }
-                    // held: from now on the finger belongs to the chart (the page does not scroll)
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    var current = indexAt(down.position.x)
-                    pick(current)
-                    while (true) {
-                        val ev = awaitPointerEvent()
-                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                        c.consume()
-                        if (!c.pressed) break
-                        val i = indexAt(c.position.x)
-                        if (i != current) {
-                            current = i
-                            pick(i)
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                    }
-                }
-            },
-        ) {
-            if (n == 0) return@Canvas
-            val slot = size.width / n
-            val gap = 1.dp.toPx()
-            val corner = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())
-            val light = at.value
-            // the soft band behind the picked column moves with the light
-            if (!light.isNaN() && shown > 0.01f) {
-                drawRoundRect(band.copy(alpha = band.alpha * shown), androidx.compose.ui.geometry.Offset(light * slot, 0f),
-                    androidx.compose.ui.geometry.Size(slot, size.height), corner)
-            }
-            values.forEachIndexed { i, v ->
-                if (v <= 0) return@forEachIndexed
-                val h = size.height * (v.toFloat() / max).coerceIn(0.03f, 1f)
-                // lit by closeness to the light: a column it passes brightens and dims smoothly
-                val near = if (light.isNaN()) 0f else (1f - kotlin.math.abs(i - light)).coerceIn(0f, 1f)
-                val color = androidx.compose.ui.graphics.lerp(primary, androidx.compose.ui.graphics.lerp(dimmed, primary, near), shown)
-                val rect = androidx.compose.ui.geometry.Rect(i * slot + gap, size.height - h, (i + 1) * slot - gap, size.height)
-                val path = androidx.compose.ui.graphics.Path().apply {
-                    addRoundRect(androidx.compose.ui.geometry.RoundRect(rect, topLeft = corner, topRight = corner))
-                }
-                drawPath(path, color)
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
-    }
-}
-
-/**
  * A few labels under the columns, each under its own column; the rest stay unlabelled. A label
  * may be wider than its column («13.11», «сегодня» were cut to «13.1», «сег»): the first one
  * starts at its column, the last one ends at it, the others are centred.
  */
 @Composable
-private fun AxisLabels(labels: List<Pair<Int, String>>, count: Int) {
+internal fun AxisLabels(labels: List<Pair<Int, String>>, count: Int) {
     Row(Modifier.fillMaxWidth()) {
         for (i in 0 until count) {
             val align = when (i) {
@@ -342,7 +261,7 @@ private fun AxisLabels(labels: List<Pair<Int, String>>, count: Int) {
 
 /** A row of a top list: cover, names, the count, and a bar against the first place. */
 @Composable
-private fun Ranked(cover: TrackInfo?, title: String, subtitle: String, count: Int, max: Int, onClick: () -> Unit) {
+internal fun Ranked(cover: TrackInfo?, title: String, subtitle: String, count: Int, max: Int, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         CoverImage(cover, size = 44.dp, corner = 8.dp)
         Column(Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {

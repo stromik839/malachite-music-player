@@ -100,6 +100,25 @@ data class Lyrics(
         )
     }
 
+    /**
+     * Every time divided by [rate]: the lyrics of a song fitted to a version of it that plays
+     * [rate] times as fast all through (a "sped up" or "nightcore" upload; below 1: "slowed").
+     * Unlike [retimed], nothing stays in place: the start of the song is faster too.
+     */
+    fun scaled(rate: Double): Lyrics {
+        if (rate == 1.0 || rate <= 0.0 || !synced || lines.isEmpty()) return this
+        fun s(t: Long): Long = kotlin.math.round(t / rate).toLong().coerceAtLeast(0)
+        return copy(
+            lines = lines.map { l ->
+                l.copy(
+                    startMs = s(l.startMs),
+                    endMs = l.endMs?.let(::s),
+                    words = l.words.map { w -> w.copy(startMs = s(w.startMs), endMs = w.endMs?.let(::s)) },
+                )
+            },
+        )
+    }
+
     /** Bakes the offset into every timestamp (used before saving to a file). */
     fun applyOffset(): Lyrics {
         if (offsetMs == 0L) return this

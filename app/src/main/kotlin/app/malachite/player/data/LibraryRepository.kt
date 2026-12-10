@@ -368,6 +368,8 @@ class LibraryRepository(private val context: Context, private val settings: Sett
             file(t)?.let { safe?.writeTags(it, TagEdit(lyrics = text), root) }
             refreshTrack(t.path)
         }
+        // the widget showed the song without them (or with the old ones) until the next song
+        app.malachite.player.widget.WidgetUpdater.lyricsChanged(context, t.path)
     }
 
     fun setLyricsOffset(t: TrackInfo, ms: Long) {

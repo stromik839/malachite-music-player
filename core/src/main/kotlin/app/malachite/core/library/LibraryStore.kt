@@ -1,6 +1,7 @@
 package app.malachite.core.library
 
 import app.malachite.core.lyrics.Lrc
+import app.malachite.core.lyrics.LyricsScript
 import app.malachite.core.lyrics.Lyrics
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
@@ -98,7 +99,9 @@ class LibraryStore(val root: File) {
         val id = u.lyricsId ?: return null
         val stored = readJson(File(lyricsDir, "$id.json"), StoredLyrics.serializer())
         val l = stored?.lyrics ?: File(lyricsDir, "$id.lrc").takeIf { it.isFile }?.let { Lrc.parse(it.readText(), u.lyricsSource ?: "") }
-        return l?.retimed(u.lyricsTempo)?.withOffset(u.lyricsOffsetMs)
+        // a text found earlier, with a translation under every line, shows only the words as sung
+        val shown = if (l != null && LyricsScript.fromService(u.lyricsSource)) LyricsScript.withoutTranslations(l, stored?.title.orEmpty(), stored?.artist.orEmpty()) else l
+        return shown?.retimed(u.lyricsTempo)?.withOffset(u.lyricsOffsetMs)
     }
 
     fun deleteLyrics(track: TrackInfo) {

@@ -154,6 +154,9 @@ This is not a music file
 Выключено
 Off
 
+Включено
+On
+
 Папка доступна
 The folder is available
 
@@ -2257,6 +2260,9 @@ synced by hand
 Синхронизация сохранена
 Sync saved
 
+Песня закончилась — проверьте, что получилось
+The song has ended: check what came out
+
 Файл не читается как шрифт
 The file cannot be read as a font
 
@@ -4215,6 +4221,9 @@ Hold a song and carry it up or down to change the order
 
  • другим алфавитом
  • in another alphabet
+
+ • время подогнано под темп ×{}
+ • timing fitted to the tempo ×{}
 
 Не музыка
 Not music

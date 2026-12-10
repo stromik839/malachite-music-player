@@ -660,7 +660,165 @@ step("Lyrics on the song screen", "Текст", desc=True, optional=True)
 time.sleep(3)
 screen("lyrics panel")
 adb("shell", "input", "keyevent", "127")  # pause: a still screen is easier to read
+
+
+# --- syncing lyrics by hand (the song's menu): the song plays slower while the big button is held
+# for every line; «Skip» passes a line over. «Skip» must leave the player alone: a person pressed it
+# and the sound was gone, the system showing 00:00 / 00:00. The song must also stay where it is in
+# the queue (the queue used to be replaced by that one song).
+def media_speed():
+    out = adb("shell", "dumpsys", "media_session", timeout=20)
+    at = out.find("package=" + PKG)
+    m = re.search(r"PlaybackState \{[^}]*?speed=(-?[\d.]+)", out[at:] if at >= 0 else out)
+    return float(m.group(1)) if m else None
+
+
+def in_s(ms):
+    return "?" if ms is None else f"{ms / 1000:.1f} s"
+
+
+app_uid = None
+
+
+def sounding():
+    """Whether Android counts a player of the app as started (its sound goes out); None: not told."""
+    global app_uid
+    if app_uid is None:
+        m = re.search(r"userId=(\d+)", adb("shell", "dumpsys", "package", PKG, timeout=30))
+        app_uid = m.group(1) if m else ""
+    if not app_uid:
+        return None
+    mine = [l for l in adb("shell", "dumpsys", "audio", timeout=20).splitlines() if f"u/pid:{app_uid}/" in l]
+    return any("state:started" in l for l in mine) if mine else None
+
+
+def keyboard_away():
+    """The on-screen keyboard is closed with "back" (only when it is there: "back" would leave the screen)."""
+    out = adb("shell", "dumpsys", "input_method", timeout=20)
+    if re.search(r"(mInputShown|isInputViewShown)=true", out):
+        adb("shell", "input", "keyevent", "4")
+        time.sleep(1.5)
+
+
+def sync_counter(nodes):
+    """The «marked / all» of the sync screen's header ("0:03 • 0.75x • 1/6")."""
+    for n in nodes:
+        m = re.search(r"(\d+)/(\d+)$", n["text"])
+        if m and "x" in n["text"]:
+            return int(m.group(1)), int(m.group(2))
+    return None
+
+
+def sync_lyrics():
+    if not step("Song screen menu (to sync lyrics)", "Ещё", desc=True, optional=True):
+        return
+    time.sleep(2)
+    if not step("Lyrics sync", "Синхронизация текста", optional=True, wait=6, scroll=1):
+        missing.append("song menu: lyrics sync")
+        back()
+        return
+    time.sleep(3)
+    nodes = screen("lyrics sync")
+    field = next((n for n in nodes if n["cls"].endswith("EditText")), None)
+    if field is None:
+        print(f"MISS the text field of the lyrics sync — on the screen: {words(nodes)}")
+        missing.append("lyrics sync: text field")
+        back()
+        return
+    tap(field)
+    time.sleep(1)
+    for i in range(6):
+        adb("shell", "input", "text", f"Line%snumber%s{i + 1}")
+        adb("shell", "input", "keyevent", "66")
+    keyboard_away()
+    _, songs_before = media_info()
+    if not step("Start syncing", "Начать ({} строк)", scroll=4, wait=8, optional=True):
+        missing.append("lyrics sync: start")
+        back()
+        return
+    st, pos = wait_state("PLAYING", 8)
+    speed = media_speed()
+    print(f"  syncing started: {st} at {in_s(pos)}, speed {speed}")
+    if st != "PLAYING":
+        print(f"::warning::Android API {API}: the song did not play when syncing started ({st})")
+        missing.append("lyrics sync: plays from the start")
+        adb("shell", "input", "keyevent", "126")
+        wait_state("PLAYING", 5)
+    adb("shell", "input", "keyevent", "127")  # paused for a moment: a moving screen cannot be read
+    time.sleep(1.5)
+    nodes = screen("syncing")
+    skip = find(nodes, "Пропустить")
+    hold = find(nodes, regex=r"^(Hold|Держите)")
+    counter = sync_counter(nodes)
+    if not skip or not hold or not counter:
+        print(f"MISS «Skip», the big button or the counter of the sync — on the screen: {words(nodes)}")
+        missing.append("lyrics sync: buttons")
+        back()
+        return
+    print(f"  lines to mark: {counter[1]}")
+    adb("shell", "input", "keyevent", "126")
+    wait_state("PLAYING", 5)
+    x1, y1, x2, y2 = hold["box"]
+    cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
+    adb("shell", "input", "swipe", str(cx), str(cy), str(cx), str(cy), "1200")  # held while a line is sung
+    time.sleep(0.5)
+    silent = []
+    for k in range(2):
+        tap(skip)
+        line, seen, _ = follow(2)
+        snd = sounding()
+        print(f"  «Skip» {k + 1}: {line}; sound {'goes out' if snd else 'NOT going out' if snd is False else 'not told'}")
+        if not seen or seen[-1][0] != "PLAYING" or snd is False:
+            silent.append(f"{line}, sound {snd}")
+    adb("shell", "input", "keyevent", "127")
+    time.sleep(1.5)
+    nodes = screen("after «Skip»")
+    counter = sync_counter(nodes) or counter
+    print(f"  marked or passed over: {counter[0]} of {counter[1]}")
+    if counter[0] != 3:
+        print(f"::warning::Android API {API}: after one held line and two «Skip» the sync counts {counter[0]}, not 3")
+        missing.append("lyrics sync: counting")
+    adb("shell", "input", "keyevent", "126")
+    wait_state("PLAYING", 5)
+    for _ in range(max(0, counter[1] - counter[0])):
+        tap(skip)
+        time.sleep(0.5)
+    line, seen, after = follow(2)
+    speed = media_speed()
+    snd = sounding()
+    print(f"  every line passed: {line}; at {in_s(after)}, speed {speed}, sound {'goes out' if snd else 'NOT going out' if snd is False else 'not told'}")
+    if not seen or seen[-1][0] != "PLAYING" or snd is False:
+        silent.append(f"after the last line: {line}, sound {snd}")
+    if speed is not None and abs(speed - 1.0) > 0.01:
+        print(f"::warning::Android API {API}: after the sync the speed is still {speed}")
+        missing.append("lyrics sync: speed back to normal")
+    if silent:
+        print(f"::warning::Android API {API}: «Skip» in the lyrics sync stopped the song: " + "; ".join(silent))
+        missing.append("lyrics sync: «Skip» keeps playing")
+    adb("shell", "input", "keyevent", "127")
+    time.sleep(1.5)
+    nodes = screen("sync check")
+    if not find(nodes, "Проверка: включите песню и посмотрите, совпадает ли текст"):
+        print(f"MISS the check of the sync after the last line — on the screen: {words(nodes)}")
+        missing.append("lyrics sync: check")
+    st, pos = media_state()
+    _, now = media_info()
+    print(f"  the system shows: {st} at {in_s(pos)}, «{now}» (before: «{songs_before}»)")
+    if st not in ("PAUSED", "PLAYING") or not pos:
+        print(f"::warning::Android API {API}: after the sync the system shows {st} at {in_s(pos)} (00:00?)")
+        missing.append("lyrics sync: the song is still there")
+    if not alive():
+        print(f"::error::Android API {API}: the app is gone after the lyrics sync")
+    give_up_if_dead("after the lyrics sync")
+    back()  # the sync is left without saving
+    time.sleep(1)
+
+
+sync_lyrics()
 back()
+# a menu left open over the song screen would hide the tabs
+if not find(dump(), "Песни", lowest=True):
+    back()
 
 # --- every tab
 for tab in ["Альбомы", "Исполнители", "Избранное", "Плейлисты", "Исцеление", "Статистика", "Процессы", "Песни"]:

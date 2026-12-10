@@ -33,6 +33,11 @@ class LyricsFinder(private val http: Http = Http()) {
         val source: String,
         /** Written in another alphabet than the song (a transliteration or a translation): never chosen by itself. */
         val foreignLetters: Boolean = false,
+        /**
+         * The song is a sped-up (above 1) or slowed (below 1) version of the one the text was
+         * timed for: its times are already divided by this, so the lines come when they are sung.
+         */
+        val rate: Double = 1.0,
     ) {
         val synced get() = lyrics.synced
     }
@@ -56,14 +61,23 @@ class LyricsFinder(private val http: Http = Http()) {
         val queries = QueryVariants.build(artist, title, allowSwap = true, isTitle = true)
         if (queries.isEmpty()) return emptyList()
         val dur = durationMs / 1000.0
+        // "… (speed up)", "… slowed + reverb": the same words, sung faster or slower all through
+        val tempo = QueryVariants.tempoChange(title)
 
         fun add(lyrics: Lyrics, t: String, a: String, al: String, d: Double, source: String, penalty: Double = 0.0) {
-            val foreign = LyricsScript.foreignLetters(title, artist, lyrics)
+            // The lyrics of the song itself are timed for its own length: for a sped-up version
+            // their times are divided by how much faster it plays, and the length counts as
+            // matching (a little less sure than a length that agrees by itself). It used to cost
+            // the text 0.4 for "another version", and a text picked by hand ran ever later.
+            val rate = tempoRate(tempo, dur, d)
+            val fitted = lyrics.scaled(rate)
+            val foreign = LyricsScript.foreignLetters(title, artist, fitted)
+            val base = if (rate != 1.0) score(title, artist, d, t, a, d, fitted.synced) - RATE_UNSURE else score(title, artist, dur, t, a, d, fitted.synced)
             // "I dve tysyachi let voyna" for «Звезда по имени Солнце»: shown, but never good enough by itself
-            val score = (score(title, artist, dur, t, a, d, lyrics.synced) - penalty - (if (foreign) FOREIGN_LETTERS_PENALTY else 0.0)).coerceIn(0.0, 1.0)
+            val score = (base - penalty - (if (foreign) FOREIGN_LETTERS_PENALTY else 0.0)).coerceIn(0.0, 1.0)
             val key = "$source|${t.lowercase()}|${a.lowercase()}|${lyrics.synced}|${d.toInt()}|$foreign"
             val prev = found[key]
-            if (prev == null || prev.score < score) found[key] = Candidate(lyrics, t, a, al, d, score, source, foreign)
+            if (prev == null || prev.score < score) found[key] = Candidate(fitted, t, a, al, d, score, source, foreign, rate)
         }
 
         fun synced(text: String, source: String): Lyrics = Lrc.parse(text, source).let { l ->
@@ -71,7 +85,7 @@ class LyricsFinder(private val http: Http = Http()) {
                 if (CREDIT.containsMatchIn(line.text)) null
                 else LyricsCleaner.cleanLine(line.text, cleanOptions)?.let { line.copy(text = it) }
             })
-        }
+        }.let { LyricsScript.withoutTranslations(it, title, artist) }
 
         fun plain(text: String, source: String): Lyrics = Lyrics.plain(LyricsCleaner.clean(text, cleanOptions), source)
 
@@ -171,7 +185,7 @@ class LyricsFinder(private val http: Http = Http()) {
         app.malachite.core.CoreLog.i(
             "lyrics",
             "«$artist» — «$title» (ищу как «${queries.first().artist}» — «${queries.first().second}»): ${sorted.size} вариантов" +
-                (sorted.firstOrNull()?.let { ", лучший ${it.source} ${if (it.synced) "синхр." else "обычный"} ${(it.score * 100).toInt()}%" } ?: "") +
+                (sorted.firstOrNull()?.let { ", лучший ${it.source} ${if (it.synced) "синхр." else "обычный"} ${(it.score * 100).toInt()}%" + (if (it.rate != 1.0) ", под темп ×${"%.2f".format(it.rate)}" else "") } ?: "") +
                 (sorted.count { it.foreignLetters }.takeIf { it > 0 }?.let { ", другим алфавитом (не берутся сами): $it" } ?: ""),
         )
         return sorted
@@ -237,6 +251,24 @@ class LyricsFinder(private val http: Http = Http()) {
 
         /** Takes a perfect match below [MIN_SCORE]: the text is offered in the list, not applied. */
         const val FOREIGN_LETTERS_PENALTY = 0.4
+
+        /** A length that matches only through the tempo is less sure than one that matches by itself. */
+        private const val RATE_UNSURE = 0.07
+
+        /**
+         * How many times as fast the song plays as the version the found text was timed for: the
+         * title says "sped up" (or "slowed") and the two lengths agree with that. 1 otherwise.
+         * [tempo] is what [QueryVariants.tempoChange] says of the title.
+         */
+        fun tempoRate(tempo: Int, songSec: Double, foundSec: Double): Double {
+            if (tempo == 0 || songSec <= 0 || foundSec <= 0) return 1.0
+            val r = foundSec / songSec
+            return when {
+                tempo > 0 && r in 1.06..1.7 -> r
+                tempo < 0 && r in 0.55..0.94 -> r
+                else -> 1.0
+            }
+        }
 
         /** Credits that NetEase puts into the lyrics themselves ("作词 : …"). */
         private val CREDIT = Regex("^\\s*(作词|作曲|编曲|制作人|制作|混音|母带|监制|出品|和声|吉他|贝斯|鼓|词|曲)\\s*[:：]")

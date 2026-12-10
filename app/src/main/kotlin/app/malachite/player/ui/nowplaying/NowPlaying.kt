@@ -91,6 +91,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -283,9 +284,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
     }
     val transport: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { g.player.setShuffle(!st.shuffle) }) {
-                Icon(Icons.Filled.Shuffle, tr("Перемешать"), tint = if (st.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            ModeButton(st.shuffle, Icons.Filled.Shuffle, tr("Перемешать"), settings.animations) { g.player.setShuffle(!st.shuffle) }
             IconButton(onClick = { g.player.previous() }) { Icon(Icons.Filled.SkipPrevious, tr("Назад"), Modifier.size(36.dp)) }
             FilledIconButton(
                 onClick = { g.player.toggle() },
@@ -296,12 +295,16 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                 Icon(if (st.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (st.isPlaying) tr("Пауза") else tr("Играть"), Modifier.size(40.dp))
             }
             IconButton(onClick = { g.player.next() }) { Icon(Icons.Filled.SkipNext, tr("Дальше"), Modifier.size(36.dp)) }
-            IconButton(onClick = { g.player.cycleRepeat() }) {
-                Icon(
-                    if (st.repeatMode == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat, tr("Повтор"),
-                    tint = if (st.repeatMode != Player.REPEAT_MODE_OFF) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            ModeButton(
+                st.repeatMode != Player.REPEAT_MODE_OFF,
+                if (st.repeatMode == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                when (st.repeatMode) {
+                    Player.REPEAT_MODE_ONE -> tr("Повтор одной песни")
+                    Player.REPEAT_MODE_ALL -> tr("Повтор очереди")
+                    else -> tr("Повтор")
+                },
+                settings.animations,
+            ) { g.player.cycleRepeat() }
         }
     }
     val bottom: @Composable () -> Unit = {
@@ -310,12 +313,8 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                 Icon(Icons.Filled.Speed, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp))
                 Text("%.2fx".format(st.speed) + if (kotlin.math.abs(st.pitchSemitones) > 0.01f) " • %+.1f".format(st.pitchSemitones) else "")
             }
-            IconButton(onClick = { showLyrics = !showLyrics }) {
-                Icon(Icons.Filled.Lyrics, tr("Текст"), tint = if (showLyrics) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            IconButton(onClick = { sleepDialog = true }) {
-                Icon(Icons.Filled.Bedtime, tr("Таймер сна"), tint = if (st.sleepAtMs > 0 || st.sleepAfterTrack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            ModeButton(showLyrics, Icons.Filled.Lyrics, tr("Текст"), settings.animations) { showLyrics = !showLyrics }
+            ModeButton(st.sleepAtMs > 0 || st.sleepAfterTrack, Icons.Filled.Bedtime, tr("Таймер сна"), settings.animations) { sleepDialog = true }
             IconButton(onClick = { queueSheet = true }) { Icon(Icons.Filled.QueueMusic, tr("Очередь")) }
         }
     }
@@ -969,6 +968,52 @@ private fun LyricsPositionPanel(modifier: Modifier) {
                 TextButton(onClick = { g.settings.update { it.copy(lyricsAnchorShift = 0f) } }) { Text(tr("Посередине")) }
                 androidx.compose.material3.Button(onClick = { LyricsGuide.adjusting = false }) { Text(tr("Готово")) }
             }
+        }
+    }
+}
+
+/**
+ * A button that turns a mode on and off: shuffle, repeat, the lyrics, the sleep timer. Its colour
+ * alone told "on" from "off", and with a white or grey accent (the colours of a black-and-white
+ * cover) the two looked the same. "On" now also has a soft round backdrop and a dot under the
+ * icon, "off" is dimmed: the shape tells it whatever the colours are.
+ */
+@Composable
+private fun ModeButton(
+    on: Boolean,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    animate: Boolean,
+    onClick: () -> Unit,
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val dim = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+    val k by androidx.compose.animation.core.animateFloatAsState(
+        if (on) 1f else 0f,
+        if (animate) androidx.compose.animation.core.tween(180) else androidx.compose.animation.core.snap(),
+        label = "mode",
+    )
+    val state = if (on) tr("Включено") else tr("Выключено")
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.semantics { androidx.compose.ui.semantics.stateDescription = state },
+    ) {
+        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.matchParentSize()
+                    .graphicsLayer { alpha = k }
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = 0.2f)),
+            )
+            Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(dim, accent, k))
+            Box(
+                Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = 3.dp)
+                    .size(4.dp)
+                    .graphicsLayer { alpha = k; scaleX = k; scaleY = k }
+                    .clip(CircleShape)
+                    .background(accent),
+            )
         }
     }
 }

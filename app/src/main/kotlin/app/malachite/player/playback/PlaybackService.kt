@@ -75,6 +75,7 @@ class PlaybackService : MediaSessionService() {
         player = buildPlayer()
         crossfader = Crossfader(this, player, handler, { graph.settings.value.crossfadeSec * 1000 }, ::upcomingIndex) { levelVolume }
         val s = graph.settings.value
+        player.pauseAtEndOfMediaItems = holdOn != null
         player.skipSilenceEnabled = s.skipSilence
         player.playbackParameters = params(s.speed, s.pitchSemitones)
 
@@ -655,9 +656,17 @@ class PlaybackService : MediaSessionService() {
     /** "Плавный переход" between songs (null until the player is made). */
     private var crossfader: Crossfader? = null
 
+    /** [holdOn] was set or cleared (main thread). */
+    private fun holdChanged() {
+        if (::player.isInitialized) player.pauseAtEndOfMediaItems = holdOn != null
+        crossfader?.wake()
+    }
+
     /** Where the player goes after this song: none after "stop after this song"; in shuffle, past the songs the user does not like. */
     private fun upcomingIndex(): Int {
         if (graph.player.state.value.sleepAfterTrack) return C.INDEX_UNSET
+        // lyrics are being synced: the song ends where it ends, nothing fades in over it
+        if (holdOn != null) return C.INDEX_UNSET
         val next = player.nextMediaItemIndex
         if (next == C.INDEX_UNSET || !player.shuffleModeEnabled) return next
         return if (graph.library.isDisliked(player.getMediaItemAt(next).mediaId)) nextLiked().takeIf { it >= 0 } ?: next else next
@@ -757,6 +766,17 @@ class PlaybackService : MediaSessionService() {
         @Volatile
         var instance: PlaybackService? = null
             private set
+
+        /**
+         * The song lyrics are being synced for (main thread). It stops at its end instead of going
+         * on to the next song or fading into it: the marks made then would land in another song,
+         * and a queue of that one song went silent, the system showing 00:00 / 00:00. Null: as usual.
+         */
+        var holdOn: String? = null
+            set(value) {
+                field = value
+                instance?.holdChanged()
+            }
 
         private const val ACTION_REPEAT = "app.malachite.player.REPEAT"
         private const val ACTION_SHUFFLE = "app.malachite.player.SHUFFLE"

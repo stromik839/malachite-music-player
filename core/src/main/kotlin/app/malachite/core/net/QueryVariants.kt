@@ -73,6 +73,23 @@ object QueryVariants {
         RegexOption.IGNORE_CASE,
     )
 
+    private val FASTER = Regex("\\b((sped|speed|speeded)[ _-]?up|nightcore)\\b", RegexOption.IGNORE_CASE)
+    private val SLOWER = Regex("\\b(slowed|daycore)\\b", RegexOption.IGNORE_CASE)
+
+    /**
+     * Whether the title marks a version played faster (1: "sped up", "speed up", "nightcore") or
+     * slower (-1: "slowed", "daycore") than the song itself; 0 when it marks neither (or both).
+     */
+    fun tempoChange(title: String): Int {
+        val faster = FASTER.containsMatchIn(title)
+        val slower = SLOWER.containsMatchIn(title)
+        return when {
+            faster && !slower -> 1
+            slower && !faster -> -1
+            else -> 0
+        }
+    }
+
     fun stripVersionTags(s: String): String {
         val noBrackets = TextFold.collapseSpaces(VERSION.replace(s, " ")).ifEmpty { s }
         val noTail = SOUND_TAIL.replace(noBrackets, "").trim()

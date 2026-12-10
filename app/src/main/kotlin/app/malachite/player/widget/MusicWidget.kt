@@ -246,30 +246,102 @@ object WidgetUpdater {
         )
     }
 
-    /** The lyrics of the song changed (their shift or pace): the widget reads them again. Main thread. */
-    fun lyricsChanged(context: Context) {
+    /**
+     * The lyrics of a song changed (new ones were found or written, their shift or pace): the
+     * widget reads them again when it shows that song ([path]; null: whichever it shows). Any thread.
+     */
+    fun lyricsChanged(context: Context, path: String? = null) {
+        // a song the widget does not show gets its lyrics read when it comes
+        if (path != null && path != lyricsPath) return
         lyricsPath = null
         requestUpdate(context)
     }
 
-    /** Full update of all widgets (track changed, play/pause, settings changed). Call on the main thread. */
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /**
+     * What the worker thread draws next: only the newest request of each kind waits for it. Every
+     * request used to wait in one line behind the others, and when the launcher took the lyric
+     * updates slower than they came (several a second while a line fills in, on a weak phone or
+     * in a busy moment) the line grew without end: the widget showed the song before, long after
+     * the next one had started.
+     */
+    private class Full(val snap: Snapshot, val seq: Long, val askedAt: Long)
+    private class Part(val snap: Snapshot, val l: Lyrics?, val line: Int, val lineChanged: Boolean, val progress: Boolean, val wordChanged: Boolean, val seq: Long)
+
+    private val wantedFull = java.util.concurrent.atomic.AtomicReference<Full?>(null)
+    private val wantedPart = java.util.concurrent.atomic.AtomicReference<Part?>(null)
+    private val drainWaiting = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    // main thread only: requests are numbered, so a line update older than a full one is not drawn over it
+    private var seq = 0L
+    /** Main thread only: the song of the last full update asked for. */
+    private var askedPath: String? = null
+
+    /**
+     * A new song is drawn once more a moment later. Should a launcher miss the first update
+     * (some apply them while they animate, and drop one now and then), the widget would show
+     * the song before until the next one.
+     */
+    private const val CONFIRM_MS = 1500L
+    private val confirm = Runnable { requestUpdate(MalachiteApp.instance) }
+
+    /** An update that waited longer than this is noted in the log. */
+    private const val SLOW_MS = 1500L
+
+    /** Full update of all widgets (track changed, play/pause, settings changed). From any thread; the work is done on the main thread. */
     fun requestUpdate(context: Context) {
         val app = context.applicationContext
+        // the player may only be asked on its own thread (lyrics are saved on a background thread)
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            main.post { requestUpdate(app) }
+            return
+        }
         if (!hasWidgets(app)) return
         val snap = snapshot()
         // the full update shows the current line already: the next tick must not flip it again
         lastLine = lyrics.takeIf { lyricsPath == snap.path && it?.synced == true }?.let { lineAt(it, snap.position, snap.speed, snap.playing) } ?: -1
         lastWord = -1
-        io.execute {
-            // asked again here, on the worker thread: the kept list corrects itself at every full update
-            val all = freshIds(app)
-            if (all.isEmpty()) return@execute
-            prepareAssets(app, snap.path)
-            val manager = AppWidgetManager.getInstance(app)
-            for (id in all) {
-                runCatching { manager.updateAppWidget(id, build(app, manager, id, snap)) }
-                    .onFailure { AppLog.e("widget", "Виджет $id не обновился", it) }
-            }
+        if (snap.path != askedPath) {
+            askedPath = snap.path
+            main.removeCallbacks(confirm)
+            if (snap.path != null) main.postDelayed(confirm, CONFIRM_MS)
+        }
+        wantedFull.set(Full(snap, ++seq, SystemClock.elapsedRealtime()))
+        drainSoon(app)
+    }
+
+    private fun drainSoon(app: Context) {
+        if (drainWaiting.compareAndSet(false, true)) io.execute { drain(app) }
+    }
+
+    /** Worker thread: the newest full update, then the newest line update when it was asked for after it. */
+    private fun drain(app: Context) {
+        // cleared first: a request made while this one works gets a drain of its own
+        drainWaiting.set(false)
+        val full = wantedFull.getAndSet(null)
+        val part = wantedPart.getAndSet(null)
+        if (full != null) drawAll(app, full)
+        if (part != null && (full == null || part.seq > full.seq)) {
+            partial(app, part.snap, part.l, part.line, part.lineChanged, part.progress, part.wordChanged)
+        }
+    }
+
+    private fun drawAll(app: Context, f: Full) {
+        val snap = f.snap
+        // asked again here, on the worker thread: the kept list corrects itself at every full update
+        val all = freshIds(app)
+        if (all.isEmpty()) return
+        val started = SystemClock.elapsedRealtime()
+        prepareAssets(app, snap.path)
+        val manager = AppWidgetManager.getInstance(app)
+        for (id in all) {
+            runCatching { manager.updateAppWidget(id, build(app, manager, id, snap)) }
+                .onFailure { AppLog.e("widget", "Виджет $id не обновился", it) }
+        }
+        val done = SystemClock.elapsedRealtime()
+        if (done - f.askedAt > SLOW_MS) {
+            AppLog.i("widget", "виджет обновлён через ${done - f.askedAt} мс после просьбы (рисовался ${done - started} мс)")
         }
     }
 
@@ -281,6 +353,8 @@ object WidgetUpdater {
     fun tick(context: Context): Long {
         val app = context.applicationContext
         val snap = snapshot()
+        // another song than the one last drawn, and no update asked for it (one was missed): drawn now
+        if (snap.path != askedPath) requestUpdate(app)
         val l = lyrics.takeIf { lyricsPath == snap.path && it?.synced == true }
         val speed = snap.speed
         val line = if (l != null) lineAt(l, snap.position, speed, snap.playing) else -1
@@ -329,7 +403,12 @@ object WidgetUpdater {
             lastLine = line
             lastWord = fillKey
             if (progressDue) lastProgress = now
-            io.execute { partial(app, snap, l, line, lineChanged, progressDue, wordChanged) }
+            val n = ++seq
+            // an update still waiting is replaced by this newer one, keeping what it was to change
+            wantedPart.getAndUpdate { old ->
+                Part(snap, l, line, lineChanged || old?.lineChanged == true, progressDue || old?.progress == true, wordChanged || old?.wordChanged == true, n)
+            }
+            drainSoon(app)
         }
         var wait = 1000L
         val nextSwitch = if (l != null) switchTime(l, line, speed) else null

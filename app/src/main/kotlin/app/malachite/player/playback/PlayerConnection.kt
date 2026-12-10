@@ -179,6 +179,27 @@ class PlayerConnection(
         }
     }
 
+    /**
+     * Plays [t] from [fromMs] and keeps the queue: the song is jumped to where it is in the queue,
+     * or put right after the one playing. (Syncing lyrics used to replace a queue of a thousand
+     * songs with that one song.)
+     */
+    fun playHere(t: TrackInfo, fromMs: Long = 0) = withController { c ->
+        val start = fromMs.coerceAtLeast(0)
+        val at = (0 until c.mediaItemCount).firstOrNull { c.getMediaItemAt(it).mediaId == t.path }
+        when {
+            at != null -> c.seekTo(at, start)
+            c.mediaItemCount == 0 -> c.setMediaItem(PlaybackService.buildItem(t, null), start)
+            else -> {
+                val next = c.currentMediaItemIndex + 1
+                c.addMediaItem(next, PlaybackService.buildItem(t, null))
+                c.seekTo(next, start)
+            }
+        }
+        if (c.playbackState == Player.STATE_IDLE) c.prepare()
+        c.play()
+    }
+
     fun playPaths(paths: List<String>, start: Int = 0, shuffle: Boolean = false) =
         play(paths.mapNotNull { library.track(it) }, start, shuffle)
 

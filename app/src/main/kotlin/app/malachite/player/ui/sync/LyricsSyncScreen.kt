@@ -171,6 +171,15 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
     /** An unfinished recording of this song saved earlier (see [SyncDrafts]). */
     var draft by remember { mutableStateOf<SyncDraft?>(null) }
 
+    /**
+     * What the player does at a button of the sync, in the log: a person pressed «Пропустить» and
+     * the sound was gone, the system showing 00:00 / 00:00, and nothing told what happened.
+     */
+    fun note(what: String, r: SyncRecorder?) {
+        val s = g.player.state.value
+        app.malachite.player.data.AppLog.i("sync", "$what (${r?.cursor ?: 0} из ${r?.total ?: 0}); плеер ${if (s.isPlaying) "играет" else "стоит"} на ${g.player.positionMs() / 1000} с из ${s.durationMs / 1000} с, скорость ${s.speed}, ${if (s.currentPath == t.path) "эта песня" else "другая песня: ${s.currentPath}"}")
+    }
+
     /** Saves what was recorded so far, so that it can be continued – nothing is lost by leaving. */
     fun saveDraft(r: SyncRecorder) {
         if (r.cursor == 0) return
@@ -199,10 +208,12 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
         speed = d.speed
         reaction = d.reactionMs.toFloat()
         recorder = r
-        if (g.player.state.value.currentPath != t.path) g.player.play(listOf(t))
+        // the song stays (no next song, no fade into it) and plays from a little before the last mark
+        app.malachite.player.playback.PlaybackService.holdOn = t.path
+        g.player.playHere(t, (r.lastMarkMs - 2500).coerceAtLeast(0))
         g.player.setTemporarySpeed(d.speed)
-        g.player.seekTo((r.lastMarkMs - 2500).coerceAtLeast(0))
         stage = 1
+        note("синхронизация продолжена", r) // i18n:off (a log line)
     }
 
     LaunchedEffect(path) {
@@ -212,7 +223,13 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
         else if (existing != null && text.isEmpty()) text = saved?.text ?: existing.lines.joinToString("\n") { it.text }
         else if (saved != null && text.isEmpty()) text = saved.text
     }
-    DisposableEffect(Unit) { onDispose { g.player.restoreSpeed() } }
+    DisposableEffect(Unit) {
+        onDispose {
+            g.player.restoreSpeed()
+            // the song goes on to the next one again
+            app.malachite.player.playback.PlaybackService.holdOn = null
+        }
+    }
 
     when (stage) {
         0 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -260,12 +277,17 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
             val lines = LyricsCleaner.singableLines(text, LyricsCleaner.Options(removeParens))
             Button(enabled = lines.isNotEmpty(), onClick = {
                 g.settings.update { it.copy(syncReactionMs = reaction.toInt()) }
-                recorder = SyncRecorder(lines, if (wordMode) SyncRecorder.Mode.WORDS else SyncRecorder.Mode.LINES, reaction.toLong())
+                val r = SyncRecorder(lines, if (wordMode) SyncRecorder.Mode.WORDS else SyncRecorder.Mode.LINES, reaction.toLong())
+                recorder = r
                 SyncDrafts.delete(t.path)
                 draft = null
-                if (g.player.state.value.currentPath != t.path) g.player.play(listOf(t)) else g.player.seekTo(0)
+                // From the start, playing (a paused song used to stay paused), and the queue stays:
+                // the song is played where it is in it (a queue of one song went silent at its end).
+                app.malachite.player.playback.PlaybackService.holdOn = t.path
+                g.player.playHere(t, 0)
                 g.player.setTemporarySpeed(speed)
                 stage = 1
+                note("синхронизация начата", r) // i18n:off (a log line)
             }) { Text(tr("Начать (${lines.size} строк)")) }
         }
         1 -> {
@@ -274,7 +296,28 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
             val st by g.player.state.collectAsState()
             // re-checked after every press / release
             LaunchedEffect(tick) {
-                if (r.isComplete) { saveDraft(r); result = r.result(); g.player.restoreSpeed(); stage = 2 }
+                if (r.isComplete) { note("все строки пройдены", r); saveDraft(r); result = r.result(); g.player.restoreSpeed(); stage = 2 } // i18n:off (a log line)
+            }
+            // The song came to its end (it stops there while syncing): nothing more can be marked,
+            // what was marked is shown for checking. It used to stay on this screen in silence.
+            LaunchedEffect(r) {
+                // only after it was heard playing: the moment after «Начать» the player may still
+                // stand at the end of the song it had finished
+                var heard = false
+                while (true) {
+                    delay(400)
+                    val s = g.player.state.value
+                    if (s.isPlaying) { heard = true; continue }
+                    if (!heard || s.currentPath != t.path || s.durationMs <= 0 || g.player.positionMs() < s.durationMs - 700) continue
+                    if (r.holding) r.release(g.player.positionMs(), speed)
+                    note("песня закончилась", r) // i18n:off (a log line)
+                    saveDraft(r)
+                    result = r.result()
+                    g.player.restoreSpeed()
+                    stage = 2
+                    nav.toast(tr("Песня закончилась — проверьте, что получилось"))
+                    break
+                }
             }
             // Saved every few seconds, when the screen is left and when the player goes to the
             // background: a closed app or an empty battery costs a few seconds at most.
@@ -381,10 +424,11 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    OutlinedButton(onClick = { g.player.seekTo(r.undo()); tick++ }) { Text(tr("Отменить"), maxLines = 1) }
-                    OutlinedButton(onClick = { r.skip(); tick++ }) { Text(tr("Пропустить"), maxLines = 1) }
-                    OutlinedButton(onClick = { g.player.toggle() }) { Text(if (st.isPlaying) tr("Пауза") else tr("Играть"), maxLines = 1) }
-                    TextButton(onClick = { result = r.result(); g.player.restoreSpeed(); stage = 2 }) { Text(tr("Готово"), maxLines = 1) }
+                    OutlinedButton(onClick = { g.player.seekTo(r.undo()); tick++; note("«Отменить»", r) }) { Text(tr("Отменить"), maxLines = 1) } // i18n:off (a log line)
+                    // only the line is passed over: the song plays on as it was
+                    OutlinedButton(onClick = { r.skip(); tick++; note("«Пропустить»", r) }) { Text(tr("Пропустить"), maxLines = 1) } // i18n:off (a log line)
+                    OutlinedButton(onClick = { g.player.toggle(); note(if (st.isPlaying) "«Пауза»" else "«Играть»", r) }) { Text(if (st.isPlaying) tr("Пауза") else tr("Играть"), maxLines = 1) } // i18n:off (a log line)
+                    TextButton(onClick = { note("«Готово»", r); result = r.result(); g.player.restoreSpeed(); stage = 2 }) { Text(tr("Готово"), maxLines = 1) } // i18n:off (a log line)
                 }
             }
         }
@@ -407,7 +451,7 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
                         )
                     }
                     TextButton(onClick = { offset += 100 }) { Text(tr("+0.1 с")) }
-                    TextButton(onClick = { g.player.seekTo(0); g.player.toggle() }) { Text(tr("С начала")) }
+                    TextButton(onClick = { g.player.playHere(t, 0) }) { Text(tr("С начала")) }
                 }
                 if (typing) app.malachite.player.ui.nowplaying.OffsetDialog(offset, onSet = { offset = it }, onDismiss = { typing = false })
                 Card(Modifier.weight(1f).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {

@@ -65,6 +65,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** How a tempo is written beside a text fitted to it: ×1.25. */
+private const val PACE = "%.2f"
+
 @Composable
 fun DialogHost() {
     val nav = LocalNavigator.current
@@ -421,7 +424,9 @@ private fun LyricsSearchDialog(t: TrackInfo, close: () -> Unit) {
                                 (if (c.synced) tr("синхронизированный") else tr("без времени")) + " • " + c.source +
                                     (if (c.durationSec > 0) " • " + formatTime((c.durationSec * 1000).toLong()) else "") +
                                     tr(" • совпадение ${(c.score * 100).toInt()}%") +
-                                    (if (c.foreignLetters) tr(" • другим алфавитом") else ""),
+                                    (if (c.foreignLetters) tr(" • другим алфавитом") else "") +
+                                    // a sped-up song: the times of the text were fitted to it
+                                    (if (c.rate != 1.0) tr(" • время подогнано под темп ×${String.format(java.util.Locale.ROOT, PACE, c.rate)}") else ""),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (c.synced) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             )

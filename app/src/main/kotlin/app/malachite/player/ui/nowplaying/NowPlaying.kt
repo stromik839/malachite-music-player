@@ -6,6 +6,7 @@ import androidx.compose.foundation.progressSemantics
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import app.malachite.core.i18n.tr
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -996,7 +997,7 @@ private fun ModeButton(
     val state = if (on) tr("Включено") else tr("Выключено")
     IconButton(
         onClick = onClick,
-        modifier = Modifier.semantics { androidx.compose.ui.semantics.stateDescription = state },
+        modifier = Modifier.semantics { stateDescription = state },
     ) {
         Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
             Box(

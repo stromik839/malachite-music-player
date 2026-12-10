@@ -678,17 +678,27 @@ def in_s(ms):
 
 
 app_uid = None
+sound_told = False
 
 
 def sounding():
     """Whether Android counts a player of the app as started (its sound goes out); None: not told."""
-    global app_uid
+    global app_uid, sound_told
     if app_uid is None:
-        m = re.search(r"userId=(\d+)", adb("shell", "dumpsys", "package", PKG, timeout=30))
+        # "userId=10154" on older versions, "appId=10154" on newer ones
+        m = re.search(r"\b(?:userId|appId)=(\d+)", adb("shell", "dumpsys", "package", PKG, timeout=30))
         app_uid = m.group(1) if m else ""
+        if not app_uid:
+            print("  (the app's user id is not in «dumpsys package»: the sound cannot be told)")
     if not app_uid:
         return None
-    mine = [l for l in adb("shell", "dumpsys", "audio", timeout=20).splitlines() if f"u/pid:{app_uid}/" in l]
+    lines = adb("shell", "dumpsys", "audio", timeout=20).splitlines()
+    mine = [l for l in lines if re.search(rf"\bu/pid:{app_uid}/", l)]
+    if not mine and not sound_told:
+        # once: what Android lists about players here, so that the check can be taught it
+        sound_told = True
+        sample = [l.strip()[:200] for l in lines if "u/pid:" in l or "AudioPlaybackConfiguration" in l][:4]
+        print(f"  (no player of uid {app_uid} in «dumpsys audio»; it lists: {sample or 'no players'})")
     return any("state:started" in l for l in mine) if mine else None
 
 
@@ -814,11 +824,31 @@ def sync_lyrics():
     time.sleep(1)
 
 
+def on_main(nodes):
+    """The main screen in front: its tabs, and no song screen, page with «Back» or menu over them."""
+    over = any(re.search(r"^(Close sheet|Drag handle)$", n["desc"] or n["text"]) for n in nodes)
+    return bool(find(nodes, "Песни", lowest=True)) and not over and not any(
+        find(nodes, key, desc=True) for key in ("Назад", "Свернуть"))
+
+
+def to_main():
+    """Back to the main screen: "back" only while something is over it (there "back" leaves the app,
+    and the walk went on over the home screen)."""
+    for _ in range(4):
+        if not in_app():
+            back_to_app()
+            continue
+        if on_main(dump()):
+            return
+        back()
+    nodes = dump()
+    if not on_main(nodes):
+        print(f"MISS the main screen after the song screen — on the screen: {words(nodes)}")
+        missing.append("back to the main screen")
+
+
 sync_lyrics()
-back()
-# a menu left open over the song screen would hide the tabs
-if not find(dump(), "Песни", lowest=True):
-    back()
+to_main()
 
 # --- every tab
 for tab in ["Альбомы", "Исполнители", "Избранное", "Плейлисты", "Исцеление", "Статистика", "Процессы", "Песни"]:

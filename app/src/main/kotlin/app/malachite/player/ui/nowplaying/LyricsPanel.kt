@@ -885,7 +885,14 @@ private fun PauseNote(
     /** How soft the note is (0: sharp), as far as it is from what is being sung. */
     blurStep: Int = 0,
 ) {
-    val color = s.lyricsSungColor?.let { Color(it.toInt()) } ?: MaterialTheme.colorScheme.primary
+    // the same colour the sung words get (the theme's accent was used raw: a red note under white words)
+    val own = s.lyricsSungColor?.let { Color(it.toInt()) }
+    val themeSung = MaterialTheme.colorScheme.primary
+    val base = MaterialTheme.colorScheme.onSurface
+    val background = MaterialTheme.colorScheme.background
+    val color = remember(own, themeSung, base, background) {
+        if (own != null) own else app.malachite.player.ui.theme.lyricFill(themeSung, base, background).sung
+    }
     val blur by animateFloatAsState(blurStep.toFloat(), tween(s.lyricsAnim.ms.coerceAtLeast(1), easing = FastOutSlowInEasing), label = "noteBlur")
     val ink = MaterialTheme.colorScheme.onSurface
     val size = (s.lyricsFontSize * 1.35f).coerceIn(26f, 56f).dp

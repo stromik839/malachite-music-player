@@ -5869,9 +5869,6 @@ Everything you listened to
 {} · прослушиваний: {}
 {} · plays: {}
 
-Показать ещё (осталось {})
-Show more ({} left)
-
 Вид графиков
 Look of the charts
 

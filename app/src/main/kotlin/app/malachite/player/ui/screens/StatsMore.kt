@@ -6,6 +6,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -68,7 +72,6 @@ fun StatsMoreScreen(startTab: Int) {
     var period by rememberSaveable { mutableStateOf(Period.ALL) }
     var tab by rememberSaveable { mutableIntStateOf(startTab.coerceIn(0, 2)) }
     var query by rememberSaveable { mutableStateOf("") }
-    var limit by rememberSaveable(tab, period, query) { mutableIntStateOf(50) }
 
     // plays of each song for the period: the play counts for all the time, the days for the rest
     val plays: Map<String, Int> = remember(period, stats, data, tracks) {
@@ -77,7 +80,36 @@ fun StatsMoreScreen(startTab: Int) {
         else Stats.playsInLast(stats, d)
     }
 
-    SettingsPage {
+    val entries: List<Entry> = remember(tab, plays, tracks, albums, artists) {
+        when (tab) {
+            0 -> {
+                val ordered = tracks.filter { (plays[it.path] ?: 0) > 0 }.sortedByDescending { plays[it.path] ?: 0 }
+                ordered.mapIndexed { i, t ->
+                    Entry(t, t.displayTitle, t.displayArtist, plays[t.path] ?: 0) { g.player.play(ordered, i) }
+                }
+            }
+            1 -> albums.filter { !it.hasNoAlbum() }.map { a -> a to a.tracks.sumOf { plays[it.path] ?: 0 } }
+                .filter { it.second > 0 }.sortedByDescending { it.second }
+                .map { (a, n) -> Entry(a.cover, a.title, a.artist, n) { nav.push(Screen.AlbumDetail(a.key)) } }
+            else -> artists.map { a -> a to a.tracks.sumOf { plays[it.path] ?: 0 } }
+                .filter { it.second > 0 }.sortedByDescending { it.second }
+                .map { (a, n) -> Entry(a.albums.firstOrNull()?.cover, a.name, tr("${a.tracks.size} песен"), n) { nav.push(Screen.ArtistDetail(a.key)) } }
+        }
+    }
+    val q = query.trim()
+    val shown = remember(entries, q) { if (q.isEmpty()) entries else entries.filter { it.title.contains(q, true) || it.subtitle.contains(q, true) } }
+    val max = shown.maxOfOrNull { it.plays } ?: 1
+
+    // A list, not one long column: only the rows on the screen are made (a thousand songs laid
+    // out at once froze the screen for a second)
+    androidx.compose.foundation.lazy.LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+    ) {
+        item("head") {
+            Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Period.entries.forEach { p -> FilterChip(period == p, { period = p }, label = { Text(p.title, maxLines = 1, softWrap = false) }) }
         }
@@ -153,53 +185,32 @@ fun StatsMoreScreen(startTab: Int) {
             ShareBar(byArtist.take(5), byArtist.drop(5).sumOf { it.second })
         }
 
-        // ---- the full lists
-        Group(tr("Всё, что вы слушали")) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(tr("Песни"), tr("Альбомы"), tr("Исполнители")).forEachIndexed { i, t -> FilterChip(tab == i, { tab = i }, label = { Text(t, maxLines = 1, softWrap = false) }) }
-            }
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text(tr("Поиск")) })
-            val entries: List<Entry> = remember(tab, plays, tracks, albums, artists) {
-                when (tab) {
-                    0 -> {
-                        val ordered = tracks.filter { (plays[it.path] ?: 0) > 0 }.sortedByDescending { plays[it.path] ?: 0 }
-                        ordered.mapIndexed { i, t ->
-                            Entry(t, t.displayTitle, t.displayArtist, plays[t.path] ?: 0) { g.player.play(ordered, i) }
-                        }
+                Group(tr("Вид графиков")) {
+                    ChartStyleChips(style) { v -> g.settings.update { it.copy(statsChart = v) } }
+                }
+                // ---- the full lists
+                Group(tr("Всё, что вы слушали")) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(tr("Песни"), tr("Альбомы"), tr("Исполнители")).forEachIndexed { i, t -> FilterChip(tab == i, { tab = i }, label = { Text(t, maxLines = 1, softWrap = false) }) }
                     }
-                    1 -> albums.filter { !it.hasNoAlbum() }.map { a -> a to a.tracks.sumOf { plays[it.path] ?: 0 } }
-                        .filter { it.second > 0 }.sortedByDescending { it.second }
-                        .map { (a, n) -> Entry(a.cover, a.title, a.artist, n) { nav.push(Screen.AlbumDetail(a.key)) } }
-                    else -> artists.map { a -> a to a.tracks.sumOf { plays[it.path] ?: 0 } }
-                        .filter { it.second > 0 }.sortedByDescending { it.second }
-                        .map { (a, n) -> Entry(a.albums.firstOrNull()?.cover, a.name, tr("${a.tracks.size} песен"), n) { nav.push(Screen.ArtistDetail(a.key)) } }
-                }
-            }
-            val q = query.trim()
-            val shown = if (q.isEmpty()) entries else entries.filter { it.title.contains(q, true) || it.subtitle.contains(q, true) }
-            val total = shown.sumOf { it.plays }
-            Text(
-                if (shown.isEmpty()) tr("Ничего не найдено") else tr("${shown.size} · прослушиваний: $total"),
-                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            val max = shown.maxOfOrNull { it.plays } ?: 1
-            shown.take(limit).forEachIndexed { i, e ->
-                Row(Modifier.fillMaxWidth()) {
+                    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text(tr("Поиск")) })
                     Text(
-                        "${i + 1}", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(28.dp).align(androidx.compose.ui.Alignment.CenterVertically),
+                        if (shown.isEmpty()) tr("Ничего не найдено") else tr("${shown.size} · прослушиваний: ${shown.sumOf { it.plays }}"),
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { Ranked(e.cover, e.title, e.subtitle, e.plays, max, e.open) }
                 }
-            }
-            if (shown.size > limit) TextButton(onClick = { limit += 100 }, modifier = Modifier.fillMaxWidth()) {
-                Text(tr("Показать ещё (осталось ${shown.size - limit})"))
             }
         }
-
-        Group(tr("Вид графиков")) {
-            ChartStyleChips(style) { v -> g.settings.update { it.copy(statsChart = v) } }
+        items(shown.size, key = { "${tab}_$it" }) { i ->
+            val e = shown[i]
+            Row(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 4.dp)) {
+                Text(
+                    "${i + 1}", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.width(32.dp).align(androidx.compose.ui.Alignment.CenterVertically),
+                )
+                androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { Ranked(e.cover, e.title, e.subtitle, e.plays, max, e.open) }
+            }
         }
     }
 }

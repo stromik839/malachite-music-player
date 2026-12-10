@@ -285,17 +285,31 @@ private fun LyricsLines(
         // apart smoothly with it, and the line being sung stays in the middle – every change of
         // the row's height is made up for by scrolling (half of it for the row in the middle,
         // all of it for a row above it).
+        // (The list may not be scrolled while it is being measured – that crashed the app – so the
+        // shifts are gathered and made on the next frame.)
         val focusNow by rememberUpdatedState(focus)
         val noteHeights = remember(l) { HashMap<Int, Int>() }
+        val noteScope = rememberCoroutineScope()
+        val pendingShift = remember { floatArrayOf(0f, 0f) } // [shift, scheduled]
         fun noteSized(row: Int, h: Int) {
             val old = noteHeights.put(row, h) ?: return
             val d = h - old
             if (d == 0 || noteMode != app.malachite.player.data.PauseNoteMode.APPEAR) return
             if (row < state.firstVisibleItemIndex) return // above the screen: nothing on it moves
             val f = focusNow
-            when {
-                row == f -> state.dispatchRawDelta(d / 2f)
-                row < f -> state.dispatchRawDelta(d.toFloat())
+            pendingShift[0] += when {
+                row == f -> d / 2f
+                row < f -> d.toFloat()
+                else -> return
+            }
+            if (pendingShift[1] != 0f) return
+            pendingShift[1] = 1f
+            noteScope.launch {
+                androidx.compose.runtime.withFrameNanos { }
+                val shift = pendingShift[0]
+                pendingShift[0] = 0f
+                pendingShift[1] = 0f
+                if (shift != 0f) state.dispatchRawDelta(shift)
             }
         }
         LazyColumn(
@@ -881,12 +895,15 @@ private fun PauseNote(
             done = ((position() - p.fromMs).toFloat() / (p.toMs - p.fromMs).coerceAtLeast(1)).coerceIn(0f, 1f)
         }
     }
-    val breathe = androidx.compose.animation.core.rememberInfiniteTransition(label = "note")
-    val beat by breathe.animateFloat(
-        1f, 1.07f,
-        androidx.compose.animation.core.infiniteRepeatable(tween(700, easing = FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse),
-        label = "noteBeat",
-    )
+    // the breathing runs only for the note of the break being played (one running in every note of
+    // the song re-drew the whole lyrics on every frame), and it is read only where it is drawn
+    val beat: androidx.compose.runtime.State<Float>? = if (shown) {
+        androidx.compose.animation.core.rememberInfiniteTransition(label = "note").animateFloat(
+            1f, 1.07f,
+            androidx.compose.animation.core.infiniteRepeatable(tween(700, easing = FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse),
+            label = "noteBeat",
+        )
+    } else null
     if (mode == app.malachite.player.data.PauseNoteMode.FILL) {
         val dim = s.lyricsInactiveAlpha.coerceIn(0.15f, 0.9f)
         val alpha by animateFloatAsState(if (shown) 1f else if (past) dim * 0.8f else dim, tween(350), label = "noteAlpha")
@@ -894,7 +911,7 @@ private fun PauseNote(
         Box(Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 6.dp), contentAlignment = alignment) {
             androidx.compose.foundation.Canvas(
                 Modifier.size(size).graphicsLayer {
-                    val b = if (shown) beat else 1f
+                    val b = beat?.value ?: 1f
                     scaleX = grow * b
                     scaleY = grow * b
                     this.alpha = alpha
@@ -918,7 +935,7 @@ private fun PauseNote(
             androidx.compose.animation.scaleOut(tween(PAUSE_GROW_MS), targetScale = 0.5f),
     ) {
         val ring = size * 1.35f
-        val sway = breathe.animateFloat(
+        val sway = androidx.compose.animation.core.rememberInfiniteTransition(label = "noteSway").animateFloat(
             -1f, 1f,
             androidx.compose.animation.core.infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse),
             label = "noteSway",
@@ -943,8 +960,9 @@ private fun PauseNote(
                         val k = sway.value
                         translationY = k * 3.dp.toPx()
                         rotationZ = k * 8f
-                        scaleX = beat
-                        scaleY = beat
+                        val b = beat?.value ?: 1f
+                        scaleX = b
+                        scaleY = b
                     },
                 )
             }

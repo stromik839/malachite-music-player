@@ -926,11 +926,13 @@ private fun PauseNote(
     }
     // how much of the break has gone, read on every frame only while it is being played
     var done by remember { mutableFloatStateOf(if (past) 1f else 0f) }
+    var wavePhase by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(p, shown, past) {
         if (!shown) { done = if (past) 1f else 0f; return@LaunchedEffect }
         while (true) {
             androidx.compose.runtime.withFrameMillis { }
             done = ((position() - p.fromMs).toFloat() / (p.toMs - p.fromMs).coerceAtLeast(1)).coerceIn(0f, 1f)
+            wavePhase = (android.os.SystemClock.uptimeMillis() % 100_000L) / 1000f * 5f
         }
     }
     // the breathing runs only for the note of the break being played (one running in every note of
@@ -963,8 +965,29 @@ private fun PauseNote(
                 }
                 val path = notePath(this.size.width, this.size.height)
                 drawPath(path, waiting)
-                val f = done
-                if (f > 0f) clipRect(top = this.size.height * (1f - f)) { drawPath(path, color) }
+                val f = if (past) 1f else done
+                if (f > 0f) {
+                    // water: it rises through the note itself (not the empty room around it), its
+                    // surface two waves, the far one lighter; the waves calm down as it fills up
+                    val b = path.getBounds()
+                    val level = b.bottom - b.height * f
+                    val amp = b.height * 0.06f * (if (f > 0.9f) (1f - f) / 0.1f else 1f) * (if (shown) 1f else 0f)
+                    val ph = wavePhase
+                    fun wave(shift: Float, ofs: Float) = androidx.compose.ui.graphics.Path().apply {
+                        val w = this@Canvas.size.width
+                        moveTo(0f, level + ofs + amp * kotlin.math.sin(ph + shift))
+                        var x = 0f
+                        while (x <= w) {
+                            lineTo(x, level + ofs + amp * kotlin.math.sin(ph + shift + x / w * 6.6f))
+                            x += w / 20f
+                        }
+                        lineTo(w, this@Canvas.size.height); lineTo(0f, this@Canvas.size.height); close()
+                    }
+                    androidx.compose.ui.graphics.drawscope.clipPath(path) {
+                        drawPath(wave(1.9f, -amp * 0.4f), color.copy(alpha = color.alpha * 0.45f))
+                        drawPath(wave(0f, amp * 0.3f), color)
+                    }
+                }
             }
         }
         return

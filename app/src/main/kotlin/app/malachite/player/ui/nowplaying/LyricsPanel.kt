@@ -900,7 +900,7 @@ private fun PauseNote(
     // note anew on every frame made the lyrics lag, like the lines did before BlurBaker).
     val density = LocalDensity.current
     val sizePx = with(density) { ((s.lyricsFontSize * 1.35f).coerceIn(26f, 56f)).dp.roundToPx() }
-    val waiting = ink.copy(alpha = 0.32f)
+    val waiting = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f)
     val softened = remember(sizePx, blurStep, past, color, waiting) {
         if (blurStep <= 0 || sizePx <= 0) null
         else runCatching {

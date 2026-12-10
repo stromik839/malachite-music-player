@@ -67,6 +67,7 @@ import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -225,8 +226,11 @@ private fun LyricsLines(
     }
     // Breaks where only the music plays: a note takes the place of the line being sung there.
     // Each break is its own row between the lines, so the note sits where the music is.
-    val pauses = remember(l, s.lyricsPauseNote) { if (s.lyricsPauseNote) l.pauses() else emptyList() }
-    val pause by remember(l, leadMs, pauses) { derivedStateOf { l.pauseAt(pos(), pauses, leadMs) } }
+    val noteMode = s.lyricsPauseMode
+    val pauses = remember(l, noteMode) { if (noteMode != app.malachite.player.data.PauseNoteMode.OFF) l.pauses() else emptyList() }
+    // a note that is always there takes over as soon as the words stop; one that appears waits a breath
+    val appearMs = if (noteMode == app.malachite.player.data.PauseNoteMode.FILL) 250L else app.malachite.core.lyrics.Lyrics.PAUSE_APPEAR_MS
+    val pause by remember(l, leadMs, pauses, appearMs) { derivedStateOf { l.pauseAt(pos(), pauses, leadMs, appearMs) } }
     // rows of the list: a line (its index) or a break (-1 - its index among the breaks)
     val rows = remember(l, pauses) {
         buildList {
@@ -276,11 +280,22 @@ private fun LyricsLines(
                 state.scrollToItem(focus)
                 delta()?.let { state.scrollBy(it) }
             }
-            // a note grows into its row while the list moves to it: put it on its place once grown
-            if (pause != null) {
-                kotlinx.coroutines.delay(PAUSE_GROW_MS + 40L)
-                val c = delta()
-                if (c != null && kotlin.math.abs(c) > 2f && !dragged) state.animateScrollBy(c, tween(260, easing = FastOutSlowInEasing))
+        }
+        // A note that appears grows its row (and shrinks it when it goes): the lines around move
+        // apart smoothly with it, and the line being sung stays in the middle – every change of
+        // the row's height is made up for by scrolling (half of it for the row in the middle,
+        // all of it for a row above it).
+        val focusNow by rememberUpdatedState(focus)
+        val noteHeights = remember(l) { HashMap<Int, Int>() }
+        fun noteSized(row: Int, h: Int) {
+            val old = noteHeights.put(row, h) ?: return
+            val d = h - old
+            if (d == 0 || noteMode != app.malachite.player.data.PauseNoteMode.APPEAR) return
+            if (row < state.firstVisibleItemIndex) return // above the screen: nothing on it moves
+            val f = focusNow
+            when {
+                row == f -> state.dispatchRawDelta(d / 2f)
+                row < f -> state.dispatchRawDelta(d.toFloat())
             }
         }
         LazyColumn(
@@ -307,7 +322,11 @@ private fun LyricsLines(
             itemsIndexed(rows) { _, row ->
                 if (row < 0) {
                     val p = pauses[-1 - row]
-                    PauseNote(p, pause == p, { pos() - l.offsetMs }, s, textAlign)
+                    // sung past: the line after it has been reached
+                    val past = pause != p && active > p.after
+                    Box(Modifier.fillMaxWidth().onSizeChanged { noteSized(rows.indexOf(row), it.height) }) {
+                        PauseNote(p, pause == p, past, noteMode, { pos() - l.offsetMs }, s, textAlign)
+                    }
                     return@itemsIndexed
                 }
                 val i = row
@@ -801,71 +820,118 @@ private object LineBlur {
 }
 
 /** How long a note takes to grow into its row (and to go). */
-private const val PAUSE_GROW_MS = 320
+private const val PAUSE_GROW_MS = 380
+
+/** The shape of the note: one head and a flag (drawn, so it can be filled from the bottom). */
+private fun notePath(w: Float, h: Float): androidx.compose.ui.graphics.Path = androidx.compose.ui.graphics.Path().apply {
+    // a 24-unit drawing scaled to the box
+    val sx = w / 24f
+    val sy = h / 24f
+    fun x(v: Float) = v * sx
+    fun y(v: Float) = v * sy
+    moveTo(x(11f), y(4.4f))
+    cubicTo(x(11f), y(3.35f), x(11.9f), y(2.65f), x(12.9f), y(2.95f))
+    cubicTo(x(15.9f), y(3.85f), x(18.6f), y(5.65f), x(19.35f), y(8.55f))
+    cubicTo(x(19.6f), y(9.5f), x(18.95f), y(10.45f), x(17.95f), y(10.5f))
+    cubicTo(x(17.25f), y(10.55f), x(16.65f), y(10.1f), x(16.4f), y(9.45f))
+    cubicTo(x(15.85f), y(8.05f), x(14.75f), y(7.25f), x(13.5f), y(6.85f))
+    lineTo(x(13.5f), y(16.8f))
+    cubicTo(x(13.5f), y(19.25f), x(11.45f), y(21f), x(8.85f), y(21f))
+    cubicTo(x(6.35f), y(21f), x(4.5f), y(19.4f), x(4.5f), y(17.25f))
+    cubicTo(x(4.5f), y(15.1f), x(6.35f), y(13.5f), x(8.85f), y(13.5f))
+    cubicTo(x(9.65f), y(13.5f), x(10.4f), y(13.68f), x(11f), y(14f))
+    close()
+}
 
 /**
- * A break with no words: while it is played a note stands in place of the line, gently swaying,
- * with a thin ring around it that closes as the next line comes nearer. Hidden, the row takes no
- * room at all.
+ * A break with no words.
+ *
+ * [PauseNoteMode.FILL]: the note always stands between the lines, faint like a line still to come;
+ * while its break is played it fills with colour from the bottom and gently breathes, and once the
+ * words are back it stays full and dims like a sung line.
+ *
+ * [PauseNoteMode.APPEAR]: hidden (taking no room) until the break has begun; then it grows into its
+ * row – the lines move apart smoothly – sways, and a thin ring around it closes as the next line
+ * comes nearer.
  */
 @Composable
 private fun PauseNote(
     p: app.malachite.core.lyrics.Pause,
     shown: Boolean,
+    past: Boolean,
+    mode: app.malachite.player.data.PauseNoteMode,
     position: () -> Long,
     s: app.malachite.player.data.AppSettings,
     align: TextAlign,
 ) {
     val color = s.lyricsSungColor?.let { Color(it.toInt()) } ?: MaterialTheme.colorScheme.primary
-    val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
-    val still = s.lyricsAnim.ms == 0 || !s.animations
-    androidx.compose.animation.AnimatedVisibility(
-        visible = shown,
-        enter = if (still) androidx.compose.animation.EnterTransition.None
-            else androidx.compose.animation.expandVertically(tween(PAUSE_GROW_MS, easing = FastOutSlowInEasing)) +
-                androidx.compose.animation.fadeIn(tween(PAUSE_GROW_MS)) +
-                androidx.compose.animation.scaleIn(tween(PAUSE_GROW_MS, easing = FastOutSlowInEasing), initialScale = 0.6f),
-        exit = if (still) androidx.compose.animation.ExitTransition.None
-            else androidx.compose.animation.shrinkVertically(tween(PAUSE_GROW_MS, easing = FastOutSlowInEasing)) +
-                androidx.compose.animation.fadeOut(tween(PAUSE_GROW_MS / 2)) +
-                androidx.compose.animation.scaleOut(tween(PAUSE_GROW_MS), targetScale = 0.6f),
-    ) {
-        val size = (s.lyricsFontSize * 1.7f).coerceIn(30f, 64f).dp
-        // how much of the break has gone, read on every frame only while the note is there
-        var done by remember { mutableFloatStateOf(0f) }
-        LaunchedEffect(p) {
-            while (true) {
-                androidx.compose.runtime.withFrameMillis { }
-                done = ((position() - p.fromMs).toFloat() / (p.toMs - p.fromMs).coerceAtLeast(1)).coerceIn(0f, 1f)
+    val ink = MaterialTheme.colorScheme.onSurface
+    val size = (s.lyricsFontSize * 1.35f).coerceIn(26f, 56f).dp
+    val alignment = when (align) {
+        TextAlign.Start -> Alignment.CenterStart
+        TextAlign.End -> Alignment.CenterEnd
+        else -> Alignment.Center
+    }
+    // how much of the break has gone, read on every frame only while it is being played
+    var done by remember { mutableFloatStateOf(if (past) 1f else 0f) }
+    LaunchedEffect(p, shown, past) {
+        if (!shown) { done = if (past) 1f else 0f; return@LaunchedEffect }
+        while (true) {
+            androidx.compose.runtime.withFrameMillis { }
+            done = ((position() - p.fromMs).toFloat() / (p.toMs - p.fromMs).coerceAtLeast(1)).coerceIn(0f, 1f)
+        }
+    }
+    val breathe = androidx.compose.animation.core.rememberInfiniteTransition(label = "note")
+    val beat by breathe.animateFloat(
+        1f, 1.07f,
+        androidx.compose.animation.core.infiniteRepeatable(tween(700, easing = FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "noteBeat",
+    )
+    if (mode == app.malachite.player.data.PauseNoteMode.FILL) {
+        val dim = s.lyricsInactiveAlpha.coerceIn(0.15f, 0.9f)
+        val alpha by animateFloatAsState(if (shown) 1f else if (past) dim * 0.8f else dim, tween(350), label = "noteAlpha")
+        val grow by animateFloatAsState(if (shown) 1.15f else 1f, tween(350, easing = FastOutSlowInEasing), label = "noteGrow")
+        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 6.dp), contentAlignment = alignment) {
+            androidx.compose.foundation.Canvas(
+                Modifier.size(size).graphicsLayer {
+                    val b = if (shown) beat else 1f
+                    scaleX = grow * b
+                    scaleY = grow * b
+                    this.alpha = alpha
+                },
+            ) {
+                val path = notePath(this.size.width, this.size.height)
+                drawPath(path, ink.copy(alpha = 0.32f))
+                val f = done
+                if (f > 0f) clipRect(top = this.size.height * (1f - f)) { drawPath(path, color) }
             }
         }
-        val sway = if (still) null else androidx.compose.animation.core.rememberInfiniteTransition(label = "note")
-        val lift = sway?.animateFloat(
+        return
+    }
+    androidx.compose.animation.AnimatedVisibility(
+        visible = shown,
+        enter = androidx.compose.animation.expandVertically(tween(PAUSE_GROW_MS, easing = FastOutSlowInEasing), expandFrom = Alignment.CenterVertically) +
+            androidx.compose.animation.fadeIn(tween(PAUSE_GROW_MS)) +
+            androidx.compose.animation.scaleIn(tween(PAUSE_GROW_MS, easing = FastOutSlowInEasing), initialScale = 0.5f),
+        exit = androidx.compose.animation.shrinkVertically(tween(PAUSE_GROW_MS, easing = FastOutSlowInEasing), shrinkTowards = Alignment.CenterVertically) +
+            androidx.compose.animation.fadeOut(tween(PAUSE_GROW_MS * 2 / 3)) +
+            androidx.compose.animation.scaleOut(tween(PAUSE_GROW_MS), targetScale = 0.5f),
+    ) {
+        val ring = size * 1.35f
+        val sway = breathe.animateFloat(
             -1f, 1f,
             androidx.compose.animation.core.infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse),
-            label = "noteLift",
+            label = "noteSway",
         )
-        val beat = sway?.animateFloat(
-            1f, 1.08f,
-            androidx.compose.animation.core.infiniteRepeatable(tween(450, easing = FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse),
-            label = "noteBeat",
-        )
-        Box(
-            Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 6.dp),
-            contentAlignment = when (align) {
-                TextAlign.Start -> Alignment.CenterStart
-                TextAlign.End -> Alignment.CenterEnd
-                else -> Alignment.Center
-            },
-        ) {
+        Box(Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 6.dp), contentAlignment = alignment) {
             Box(
-                Modifier.size(size).drawBehind {
+                Modifier.size(ring).drawBehind {
                     val stroke = 2.5.dp.toPx()
                     val inset = stroke / 2
                     val arc = androidx.compose.ui.geometry.Size(this.size.width - stroke, this.size.height - stroke)
                     val at = androidx.compose.ui.geometry.Offset(inset, inset)
                     val style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
-                    drawArc(track, 0f, 360f, false, at, arc, style = style)
+                    drawArc(ink.copy(alpha = 0.14f), 0f, 360f, false, at, arc, style = style)
                     drawArc(color, -90f, 360f * done, false, at, arc, style = style)
                 },
                 contentAlignment = Alignment.Center,
@@ -873,13 +939,12 @@ private fun PauseNote(
                 androidx.compose.material3.Icon(
                     androidx.compose.material.icons.Icons.Filled.MusicNote, contentDescription = tr("Проигрыш"),
                     tint = color,
-                    modifier = Modifier.size(size * 0.55f).graphicsLayer {
-                        val k = lift?.value ?: 0f
+                    modifier = Modifier.size(size * 0.7f).graphicsLayer {
+                        val k = sway.value
                         translationY = k * 3.dp.toPx()
                         rotationZ = k * 8f
-                        val b = beat?.value ?: 1f
-                        scaleX = b
-                        scaleY = b
+                        scaleX = beat
+                        scaleY = beat
                     },
                 )
             }

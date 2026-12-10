@@ -1,6 +1,8 @@
 package app.malachite.player.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -76,8 +78,8 @@ fun StatsMoreScreen(startTab: Int) {
     }
 
     SettingsPage {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Period.entries.forEach { p -> FilterChip(period == p, { period = p }, label = { Text(p.title) }) }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Period.entries.forEach { p -> FilterChip(period == p, { period = p }, label = { Text(p.title, maxLines = 1, softWrap = false) }) }
         }
         val periodDays = period.days
         if (periodDays != null && stats.songDaysSince > 0) {
@@ -104,10 +106,11 @@ fun StatsMoreScreen(startTab: Int) {
                 style = MaterialTheme.typography.bodyMedium,
             )
             Chart(now, picked, { picked = it }, if (style == ChartStyle.RING) 220.dp else 140.dp,
-                if (style == ChartStyle.TILES) ChartStyle.WAVE else style, compare = before)
+                style, compare = before)
             if (style != ChartStyle.RING) AxisLabels(days.mapIndexed { i, d -> i to dayName(d) }, 7)
             Hint(
-                if (style == ChartStyle.WAVE || style == ChartStyle.TILES) tr("Сверху — эта неделя, снизу — прошлая")
+                if (style == ChartStyle.WAVE) tr("Сверху — эта неделя, снизу — прошлая")
+                else if (style == ChartStyle.TILES) tr("Верхний ряд — эта неделя, нижний — прошлая")
                 else if (style == ChartStyle.BARS) tr("Столбцы — эта неделя, чёрточки — прошлая")
                 else tr("Ярким — эта неделя, бледным — прошлая"),
             )
@@ -152,8 +155,8 @@ fun StatsMoreScreen(startTab: Int) {
 
         // ---- the full lists
         Group(tr("Всё, что вы слушали")) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(tr("Песни"), tr("Альбомы"), tr("Исполнители")).forEachIndexed { i, t -> FilterChip(tab == i, { tab = i }, label = { Text(t) }) }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(tr("Песни"), tr("Альбомы"), tr("Исполнители")).forEachIndexed { i, t -> FilterChip(tab == i, { tab = i }, label = { Text(t, maxLines = 1, softWrap = false) }) }
             }
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text(tr("Поиск")) })
             val entries: List<Entry> = remember(tab, plays, tracks, albums, artists) {

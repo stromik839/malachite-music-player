@@ -101,12 +101,15 @@ data class Lyrics(
         return out
     }
 
-    /** The break being played at [positionMs] (with the offset), shown [PAUSE_APPEAR_MS] after it starts, or null. */
-    fun pauseAt(positionMs: Long, pauses: List<Pause>, leadMs: Long): Pause? {
+    /**
+     * The break being played at [positionMs] (with the offset), from [appearMs] after it starts
+     * until the next line takes over (with [leadMs] of lead), or null.
+     */
+    fun pauseAt(positionMs: Long, pauses: List<Pause>, leadMs: Long, appearMs: Long = PAUSE_APPEAR_MS): Pause? {
         if (pauses.isEmpty()) return null
         val p = positionMs - offsetMs
         val ahead = activeLineAhead(positionMs, leadMs)
-        return pauses.firstOrNull { it.after == ahead && p >= it.fromMs + PAUSE_APPEAR_MS && p < it.toMs }
+        return pauses.firstOrNull { it.after == ahead && p >= it.fromMs + appearMs && p < it.toMs }
     }
 
     private fun guessEnd(line: LyricLine): Long {

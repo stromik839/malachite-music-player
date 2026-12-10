@@ -54,6 +54,12 @@ class PauseTest {
     }
 
     @Test
+    fun aNoteThatIsAlwaysThereFillsFromTheFirstMoment() {
+        val ly = l(LyricLine(1_000, 4_000, "Строка"), LyricLine(10_000, null, "Дальше"))
+        assertEquals(0, ly.pauseAt(4_100, ly.pauses(), 400, appearMs = 0)?.after)
+    }
+
+    @Test
     fun theOffsetMovesTheNoteWithTheText() {
         val ly = l(LyricLine(1_000, 4_000, "Строка"), LyricLine(10_000, null, "Дальше")).withOffset(2_000)
         assertNull(ly.pauseAt(6_000, ly.pauses(), 400))

@@ -293,10 +293,17 @@ fun SyncedLyricsLook(s: app.malachite.player.data.AppSettings, up: ((app.malachi
             Hint(tr("Размытие есть на Android 12 и новее; здесь строки просто тускнеют."))
         }
         SwitchRow(tr("Увеличивать текущую строку"), s.lyricsScaleActive) { v -> up { it.copy(lyricsScaleActive = v) } }
-        SwitchRow(
-            tr("Нота в проигрышах"), s.lyricsPauseNote,
-            tr("Где играет только музыка — во вступлении и между куплетами — вместо строки появляется нота. Кольцо вокруг неё показывает, скоро ли снова начнутся слова."),
-        ) { v -> up { it.copy(lyricsPauseNote = v) } }
+        Hint(tr("Нота в проигрышах — где играет только музыка, во вступлении и между куплетами"))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            app.malachite.player.data.PauseNoteMode.entries.forEach { m -> FilterChip(s.lyricsPauseMode == m, { up { it.copy(lyricsPauseMode = m) } }, label = { Text(m.title) }) }
+        }
+        Hint(
+            when (s.lyricsPauseMode) {
+                app.malachite.player.data.PauseNoteMode.FILL -> tr("Нота всегда стоит между строками, где слов нет. Пока идёт проигрыш, она заливается снизу вверх — когда зальётся целиком, начнутся слова.")
+                app.malachite.player.data.PauseNoteMode.APPEAR -> tr("Нота появляется на месте строки, когда начался проигрыш; кольцо вокруг неё показывает, скоро ли снова начнутся слова.")
+                app.malachite.player.data.PauseNoteMode.OFF -> tr("Проигрыши никак не отмечены.")
+            },
+        )
         SliderRow(tr("Яркость остальных строк"), s.lyricsInactiveAlpha, 0.15f..0.9f, { "%.0f%%".format(it * 100) }) { v -> up { it.copy(lyricsInactiveAlpha = v) } }
         ColorSetting(tr("Цвет спетых слов (по умолчанию — акцент)"), s.lyricsSungColor) { c -> up { it.copy(lyricsSungColor = c) } }
         ColorSetting(tr("Цвет текущей строки (по умолчанию — цвет текста)"), s.lyricsActiveColor) { c -> up { it.copy(lyricsActiveColor = c) } }

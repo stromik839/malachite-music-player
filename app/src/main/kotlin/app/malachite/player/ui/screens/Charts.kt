@@ -11,12 +11,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -95,6 +95,66 @@ fun ChartPreview(style: ChartStyle) {
 }
 
 /**
+ * The finger on a chart: a tap picks a value (the same again: unpicks it); held for a moment (as
+ * long as the tab panel wants) the finger slides over the values, the one under it is picked and
+ * each step is felt, and the page does not scroll meanwhile. [indexAt] tells which value is under
+ * a point (null: none).
+ */
+@Composable
+fun Modifier.pickByFinger(key: Any?, picked: Int?, onPick: (Int?) -> Unit, indexAt: (Offset, androidx.compose.ui.unit.IntSize) -> Int?): Modifier {
+    val settings by MalachiteApp.graph.settings.state.collectAsState()
+    val hold = settings.tabSlideDelayMs.toLong().coerceIn(150L, 1000L)
+    val haptics = LocalHapticFeedback.current
+    val pick by rememberUpdatedState(onPick)
+    val current by rememberUpdatedState(picked)
+    val where by rememberUpdatedState(indexAt)
+    return pointerInput(key, hold) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            // released early: a tap; moved early: the page is being scrolled
+            val early: Boolean? = withTimeoutOrNull(hold) {
+                var result: Boolean? = null
+                while (result == null) {
+                    val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                    result = when {
+                        c == null -> false
+                        !c.pressed -> true
+                        (c.position - down.position).getDistance() > viewConfiguration.touchSlop -> false
+                        else -> null
+                    }
+                }
+                result
+            }
+            when (early) {
+                true -> {
+                    val i = where(down.position, size)
+                    pick(if (i == null || current == i) null else i)
+                    return@awaitEachGesture
+                }
+                false -> return@awaitEachGesture
+                null -> Unit
+            }
+            // held: from now on the finger belongs to the chart
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            var now = where(down.position, size)
+            if (now != null) pick(now)
+            while (true) {
+                val ev = awaitPointerEvent()
+                val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                c.consume()
+                if (!c.pressed) break
+                val i = where(c.position, size)
+                if (i != null && i != now) {
+                    now = i
+                    pick(i)
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+            }
+        }
+    }
+}
+
+/**
  * One series of values in the chosen [style]: a tap on a value picks it (its number is shown
  * above the chart by the caller), held for a moment the finger slides over the values and each
  * step is felt. [compare] is the period before, drawn faint (as a mirror below in «Волна»).
@@ -137,62 +197,20 @@ fun Chart(
         val to = selected?.toFloat() ?: return@LaunchedEffect
         if (at.value.isNaN()) at.snapTo(to) else at.animateTo(to, spec)
     }
-    val pick by rememberUpdatedState(onSelect)
-    val picked by rememberUpdatedState(selected)
-    val hold = settings.tabSlideDelayMs.toLong().coerceIn(150L, 1000L)
     val ring = style == ChartStyle.RING
     Column {
         Canvas(
-            Modifier.fillMaxWidth().height(height).pointerInput(n, hold, style) {
-                fun indexAt(p: Offset): Int {
-                    if (n == 0) return 0
-                    if (!ring) return (p.x / size.width * n).toInt().coerceIn(0, n - 1)
+            Modifier.fillMaxWidth().then(
+                // tiles: as tall as they are wide (one row, or two with the period before)
+                if (style == ChartStyle.TILES) Modifier.aspectRatio(n.coerceAtLeast(1) / (if (compare != null) 2.15f else 1f))
+                else Modifier.height(height),
+            ).pickByFinger(Triple(n, style, compare != null), selected, onSelect) { p, sz ->
+                if (n == 0) null
+                else if (!ring) (p.x / sz.width * n).toInt().coerceIn(0, n - 1)
+                else {
                     // a ring: by the angle from its top, clockwise
-                    val a = atan2(p.y - size.height / 2f, p.x - size.width / 2f) * 180f / PI.toFloat() + 90f
-                    val deg = (a + 360f) % 360f
-                    return (deg / 360f * n).toInt().coerceIn(0, n - 1)
-                }
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    // released early: a tap; moved early: the page is being scrolled
-                    val early: Boolean? = withTimeoutOrNull(hold) {
-                        var result: Boolean? = null
-                        while (result == null) {
-                            val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
-                            result = when {
-                                c == null -> false
-                                !c.pressed -> true
-                                (c.position - down.position).getDistance() > viewConfiguration.touchSlop -> false
-                                else -> null
-                            }
-                        }
-                        result
-                    }
-                    when (early) {
-                        true -> {
-                            val i = indexAt(down.position)
-                            pick(if (picked == i) null else i)
-                            return@awaitEachGesture
-                        }
-                        false -> return@awaitEachGesture
-                        null -> Unit
-                    }
-                    // held: from now on the finger belongs to the chart (the page does not scroll)
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    var current = indexAt(down.position)
-                    pick(current)
-                    while (true) {
-                        val ev = awaitPointerEvent()
-                        val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                        c.consume()
-                        if (!c.pressed) break
-                        val i = indexAt(c.position)
-                        if (i != current) {
-                            current = i
-                            pick(i)
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                    }
+                    val a = atan2(p.y - sz.height / 2f, p.x - sz.width / 2f) * 180f / PI.toFloat() + 90f
+                    (((a + 360f) % 360f) / 360f * n).toInt().coerceIn(0, n - 1)
                 }
             },
         ) {
@@ -209,14 +227,14 @@ fun Chart(
                 ChartStyle.LINE -> drawCurve(values, compare, ::frac, accent, faint, light, lit, wave = false)
                 ChartStyle.WAVE -> drawCurve(values, compare, ::frac, accent, faint, light, lit, wave = true)
                 ChartStyle.DOTS -> drawDots(values, compare, ::frac, ::tone, faint)
-                ChartStyle.TILES -> drawTiles(values, max, k, accent, faint, light, lit, ink)
+                ChartStyle.TILES -> drawTiles(values, compare, max, k, accent, faint, light, lit, ink)
                 ChartStyle.RING -> {
                     drawRing(values, compare, ::frac, ::tone, faint)
                     val r = min(size.width, size.height) / 2f
                     ringLabels.forEach { (i, text) ->
                         val ang = (i.toFloat() / n * 360f - 90f) * PI.toFloat() / 180f
                         val lay = measurer.measure(text, labelStyle)
-                        val rr = r * 0.30f
+                        val rr = r - 7.dp.toPx()
                         drawText(lay, topLeft = Offset(
                             size.width / 2f + cos(ang) * rr - lay.size.width / 2f,
                             size.height / 2f + sin(ang) * rr - lay.size.height / 2f,
@@ -332,42 +350,67 @@ private fun DrawScope.drawDots(values: List<Long>, compare: List<Long>?, frac: (
     }
 }
 
-/** One row of cells, each as bright as its value is big (zero: a faint cell). */
-private fun DrawScope.drawTiles(values: List<Long>, max: Long, k: Float, accent: Color, faint: Color, light: Float, lit: Float, ink: Color) {
+/**
+ * One row of cells, each as bright as its value is big (zero: a faint cell); with [compare], a
+ * second row under it for the period before, in the text colour.
+ */
+private fun DrawScope.drawTiles(values: List<Long>, compare: List<Long>?, max: Long, k: Float, accent: Color, faint: Color, light: Float, lit: Float, ink: Color) {
     val n = values.size
     val s = slot(n)
     val gap = (s * 0.1f).coerceIn(1.dp.toPx(), 3.dp.toPx())
-    val side = min(s - gap * 2, size.height)
-    val top = (size.height - side) / 2f
+    val rows = if (compare != null) 2 else 1
+    val rowGap = if (rows == 2) s * 0.15f else 0f
+    val side = min(s - gap * 2, (size.height - rowGap) / rows)
     val corner = CornerRadius(min(5.dp.toPx(), side / 4f))
-    values.forEachIndexed { i, v ->
+    fun row(list: List<Long>, top: Float, color: Color) = list.take(n).forEachIndexed { i, v ->
         val f = sqrt((v.toFloat() / max).coerceIn(0f, 1f)) * k
-        val c = if (v <= 0) faint.copy(alpha = faint.alpha * 0.6f) else accent.copy(alpha = 0.18f + 0.82f * f)
+        val c = if (v <= 0) faint.copy(alpha = faint.alpha * 0.6f) else color.copy(alpha = (0.18f + 0.82f * f) * color.alpha)
         drawRoundRect(c, Offset(i * s + gap, top), Size(s - gap * 2, side), corner)
     }
+    row(values, 0f, accent)
+    if (compare != null) {
+        val cmax = compare.maxOrNull()?.takeIf { it > 0 } ?: 1L
+        compare.take(n).forEachIndexed { i, v ->
+            val f = sqrt((v.toFloat() / maxOf(max, cmax)).coerceIn(0f, 1f)) * k
+            val c = if (v <= 0) faint.copy(alpha = faint.alpha * 0.6f) else ink.copy(alpha = 0.1f + 0.45f * f)
+            drawRoundRect(c, Offset(i * s + gap, side + rowGap), Size(s - gap * 2, side), corner)
+        }
+    }
     if (!light.isNaN() && lit > 0.01f) {
-        drawRoundRect(ink.copy(alpha = 0.8f * lit), Offset(light * s + gap / 2f, top - gap / 2f), Size(s - gap, side + gap),
-            corner, style = Stroke(1.5.dp.toPx()))
+        drawRoundRect(ink.copy(alpha = 0.8f * lit), Offset(light * s + gap / 2f, -gap / 2f + 0f).let { Offset(it.x, 0f) },
+            Size(s - gap, side * rows + rowGap), corner, style = Stroke(1.5.dp.toPx()))
     }
 }
 
-/** Values as rays around a ring, the first at the top, clockwise – a clock for the hours of the day. */
+/**
+ * A rose: each value a slice of the circle, as long from the middle as the value is big, the
+ * first at the top, clockwise – a clock for the hours of the day. The period before is a faint
+ * outline of the same slices.
+ */
 private fun DrawScope.drawRing(values: List<Long>, compare: List<Long>?, frac: (Long) -> Float, tone: (Int) -> Color, faint: Color) {
     val n = values.size
     val c = Offset(size.width / 2f, size.height / 2f)
-    val outer = min(size.width, size.height) / 2f - 4.dp.toPx()
-    val inner = outer * 0.46f
+    val outer = min(size.width, size.height) / 2f - 16.dp.toPx()
+    val hole = outer * 0.16f
     val step = 360f / n
-    val width = (2f * PI.toFloat() * (inner + outer) / 2f / n * 0.55f).coerceIn(2.dp.toPx(), 10.dp.toPx())
-    drawCircle(faint.copy(alpha = faint.alpha * 0.7f), inner - width, c, style = Stroke(1.dp.toPx()))
-    fun ray(i: Int, f: Float, color: Color, w: Float) {
-        val a = (i * step + step / 2f - 90f) * PI.toFloat() / 180f
-        val from = Offset(c.x + cos(a) * inner, c.y + sin(a) * inner)
-        val r = inner + (outer - inner) * f.coerceAtLeast(0.04f)
-        drawLine(color, from, Offset(c.x + cos(a) * r, c.y + sin(a) * r), w, cap = StrokeCap.Round)
+    val gap = (step * 0.08f).coerceAtMost(3f)
+    // the whole circle, faint, so the empty slices still read as a clock
+    drawCircle(faint.copy(alpha = faint.alpha * 0.45f), outer, c)
+    drawCircle(faint.copy(alpha = faint.alpha * 1.2f), hole, c, style = Stroke(1.dp.toPx()))
+    fun slice(i: Int, f: Float, color: Color, outline: Boolean) {
+        val r = hole + (outer - hole) * f
+        if (r <= hole + 0.5f) return
+        val start = i * step - 90f + gap / 2f
+        val sweep = step - gap
+        val path = Path().apply {
+            arcTo(Rect(c, r), start, sweep, forceMoveTo = true)
+            arcTo(Rect(c, hole), start + sweep, -sweep, forceMoveTo = false)
+            close()
+        }
+        if (outline) drawPath(path, color, style = Stroke(1.5.dp.toPx())) else drawPath(path, color)
     }
-    compare?.forEachIndexed { i, v -> if (i < n && v > 0) ray(i, frac(v), faint, width * 1.4f) }
-    values.forEachIndexed { i, v -> if (v > 0) ray(i, frac(v), tone(i), width) else ray(i, 0f, faint, width * 0.6f) }
+    values.forEachIndexed { i, v -> if (v > 0) slice(i, frac(v), tone(i), false) }
+    compare?.forEachIndexed { i, v -> if (i < n && v > 0) slice(i, frac(v), faint.copy(alpha = (faint.alpha * 3f).coerceAtMost(0.7f)), true) }
 }
 
 /**
@@ -384,11 +427,9 @@ fun CalendarHeat(dayMs: Map<String, Long>, weeks: Int, picked: LocalDate?, onPic
     val accent = MaterialTheme.colorScheme.primary
     val ink = MaterialTheme.colorScheme.onSurface
     val faint = ink.copy(alpha = 0.08f)
-    val onPickNow by rememberUpdatedState(onPick)
-    BoxCells(weeks, 7, aspect = 1f, Modifier.fillMaxWidth(), onTap = { col, row ->
-        val d = first.plusWeeks(col.toLong()).plusDays(row.toLong())
-        onPickNow(if (d.isAfter(today) || d == picked) null else d)
-    }) { col, row ->
+    fun dateOf(i: Int): LocalDate = first.plusWeeks((i / 7).toLong()).plusDays((i % 7).toLong())
+    val pickedIndex = picked?.let { (java.time.temporal.ChronoUnit.DAYS.between(first, it)).toInt() }
+    BoxCells(weeks, 7, aspect = 1f, Modifier.fillMaxWidth(), pickedIndex, { i -> onPick(i?.let(::dateOf)) }, valid = { !dateOf(it).isAfter(today) }) { col, row ->
         val d = first.plusWeeks(col.toLong()).plusDays(row.toLong())
         if (d.isAfter(today)) null
         else {
@@ -409,15 +450,15 @@ fun WeekHourHeat(weekHourMs: List<Long>, picked: Int?, onPick: (Int?) -> Unit) {
     val ink = MaterialTheme.colorScheme.onSurface
     val faint = ink.copy(alpha = 0.08f)
     val names = listOf(tr("Пн"), tr("Вт"), tr("Ср"), tr("Чт"), tr("Пт"), tr("Сб"), tr("Вс"))
-    val onPickNow by rememberUpdatedState(onPick)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.width(24.dp), verticalArrangement = Arrangement.SpaceEvenly) {
             names.forEach { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.height(14.dp)) }
         }
-        BoxCells(24, 7, aspect = 0.0f, Modifier.weight(1f).height(14.dp * 7), onTap = { col, row ->
-            val i = row * 24 + col
-            onPickNow(if (picked == i) null else i)
-        }) { col, row ->
+        // the grid counts column by column (hour, then weekday); the values go weekday by weekday
+        BoxCells(
+            24, 7, aspect = 0.0f, Modifier.weight(1f).height(14.dp * 7),
+            picked?.let { (it % 24) * 7 + it / 24 }, { i -> onPick(i?.let { (it % 7) * 24 + it / 7 }) },
+        ) { col, row ->
             val i = row * 24 + col
             val v = values[i]
             CellPaint(if (v <= 0) faint else accent.copy(alpha = 0.2f + 0.8f * sqrt(v.toFloat() / max)), outline = picked == i, outlineColor = ink)
@@ -441,20 +482,23 @@ class CellPaint(val color: Color, val outline: Boolean = false, val outlineColor
 @Composable
 private fun BoxCells(
     cols: Int, rows: Int, aspect: Float, modifier: Modifier,
-    onTap: (Int, Int) -> Unit,
+    /** The picked cell, counted column by column: column * [rows] + row. */
+    picked: Int?,
+    onPick: (Int?) -> Unit,
+    /** Cells that can be picked (days still to come cannot). */
+    valid: (Int) -> Boolean = { true },
     cell: (Int, Int) -> CellPaint?,
 ) {
-    val tap by rememberUpdatedState(onTap)
+    val ok by rememberUpdatedState(valid)
     androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
         val side = maxWidth / cols
         val h = if (aspect > 0f) side * rows else maxHeight
         Canvas(
-            Modifier.fillMaxWidth().height(h).pointerInput(cols, rows) {
-                detectTapGestures { p ->
-                    val c = (p.x / size.width * cols).toInt().coerceIn(0, cols - 1)
-                    val r = (p.y / size.height * rows).toInt().coerceIn(0, rows - 1)
-                    tap(c, r)
-                }
+            // a tap picks a cell; held, the finger slides over the cells – no need to aim at each
+            Modifier.fillMaxWidth().height(h).pickByFinger(Pair(cols, rows), picked, onPick) { p, sz ->
+                val c = (p.x / sz.width * cols).toInt().coerceIn(0, cols - 1)
+                val r = (p.y / sz.height * rows).toInt().coerceIn(0, rows - 1)
+                (c * rows + r).takeIf { ok(it) }
             },
         ) {
             val w = size.width / cols
@@ -497,27 +541,38 @@ fun ShareBar(parts: List<Pair<String, Int>>, rest: Int) {
     val restColor = ink.copy(alpha = 0.1f)
     val grow = remember { Animatable(0f) }
     LaunchedEffect(Unit) { grow.animateTo(1f, tween(600, easing = FastOutSlowInEasing)) }
-    Canvas(Modifier.fillMaxWidth().height(14.dp)) {
+    val all = parts.map { it.second } + rest
+    val cols = colors + restColor
+    // a part can be picked on the bar too (tap, or hold and slide): it stands out, the others dim
+    var picked by remember(parts, rest) { mutableStateOf<Int?>(null) }
+    val p = picked
+    Canvas(
+        Modifier.fillMaxWidth().height(14.dp).pickByFinger(all, picked, { picked = it }) { o, sz ->
+            var x = 0f
+            all.indexOfFirst { v -> x += sz.width * v / total.toFloat(); o.x < x }.takeIf { it >= 0 } ?: all.lastIndex
+        },
+    ) {
         val gap = 2.dp.toPx()
         var x = 0f
-        val all = parts.map { it.second } + rest
-        val cols = colors + restColor
         val corner = CornerRadius(size.height / 2f)
         drawRoundRect(restColor, Offset.Zero, size, corner)
         all.forEachIndexed { i, v ->
             if (v <= 0) return@forEachIndexed
             val w = size.width * v / total * grow.value
-            drawRoundRect(cols[i], Offset(x, 0f), Size((w - gap).coerceAtLeast(1f), size.height), CornerRadius(4.dp.toPx()))
+            val c = if (p == null || p == i) cols[i] else cols[i].copy(alpha = cols[i].alpha * 0.35f)
+            drawRoundRect(c, Offset(x, 0f), Size((w - gap).coerceAtLeast(1f), size.height), CornerRadius(4.dp.toPx()))
             x += w
         }
     }
     Column(Modifier.fillMaxWidth().padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        (parts.mapIndexed { i, p -> Triple(p.first, p.second, colors[i]) } + listOfNotNull(if (rest > 0) Triple(tr("Другие"), rest, restColor) else null))
-            .forEach { (name, v, c) ->
+        (parts.mapIndexed { i, pt -> Triple(pt.first, pt.second, colors[i]) } + listOfNotNull(if (rest > 0) Triple(tr("Другие"), rest, restColor) else null))
+            .forEachIndexed { i, (name, v, c) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).background(c, CircleShape))
                     Text(name, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        fontWeight = if (p == i) androidx.compose.ui.text.font.FontWeight.SemiBold else null,
+                        color = if (p == null || p == i) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("%.0f%%".format(v * 100f / total), style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

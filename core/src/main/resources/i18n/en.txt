@@ -5761,9 +5761,6 @@ A note in the breaks
 Графики статистики
 Statistics charts
 
-Где в песне играет только музыка — во вступлении и между куплетами — вместо строки текста появляется нота. Кольцо вокруг неё заполняется и показывает, скоро ли снова начнутся слова. Выключается в «Тексты песен» → «Вид текста».
-Where a song is only music — in the intro and between verses — a note takes the place of the lyrics line. The ring around it fills up and shows how soon the words come back. Turned off in «Lyrics» → «Look of the lyrics».
-
 К песне
 To the song
 
@@ -5902,12 +5899,39 @@ Show all
 Как рисуются графики на вкладке «Статистика»: время по дням, по часам и сравнение недель. Календарь и ритм недели всегда плитками
 How the charts of the «Statistics» tab are drawn: time by day, by hour and week against week. The calendar and the rhythm of the week are always tiles
 
-Где играет только музыка — во вступлении и между куплетами — вместо строки появляется нота. Кольцо вокруг неё показывает, скоро ли снова начнутся слова.
-Where there is only music — in the intro and between verses — a note takes the place of the line. The ring around it shows how soon the words come back.
-
 Чёрточки — 14 дней до них, для сравнения
 Dashes — the 14 days before them, to compare
 
 Столбцы — эта неделя, чёрточки — прошлая
 Bars — this week, dashes — the week before
+
+Верхний ряд — эта неделя, нижний — прошлая
+Top row — this week, bottom row — the week before
+
+Верхний ряд — последние 14 дней, нижний — 14 дней до них
+Top row — the last 14 days, bottom row — the 14 days before them
+
+Между строками, заполняется
+Between the lines, filling up
+
+Появляется в проигрыше
+Appears in the break
+
+Без ноты
+No note
+
+Нота в проигрышах — где играет только музыка, во вступлении и между куплетами
+A note in the breaks — where there is only music, in the intro and between verses
+
+Нота всегда стоит между строками, где слов нет. Пока идёт проигрыш, она заливается снизу вверх — когда зальётся целиком, начнутся слова.
+The note always stands between the lines where there are no words. During the break it fills from the bottom up — when it is full, the words begin.
+
+Нота появляется на месте строки, когда начался проигрыш; кольцо вокруг неё показывает, скоро ли снова начнутся слова.
+The note appears in place of the line once the break has begun; the ring around it shows how soon the words come back.
+
+Проигрыши никак не отмечены.
+Breaks are not marked.
+
+Где в песне играет только музыка — во вступлении и между куплетами — между строками стоит нота. Пока идёт проигрыш, она заливается снизу вверх: зальётся целиком — начнутся слова. В «Тексты песен» можно выбрать ноту, которая появляется только в проигрыше, или выключить её.
+Where a song is only music — in the intro and between verses — a note stands between the lines. During the break it fills from the bottom up: when it is full, the words begin. In «Lyrics» you can choose a note that appears only in the break, or turn it off.
 

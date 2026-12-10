@@ -63,8 +63,10 @@ object Privileged {
         return runCatching {
             val out = StringBuilder()
             val err = StringBuilder()
-            val tOut = Thread { out.append(p.inputStream.bufferedReader().readText()) }.apply { start() }
-            val tErr = Thread { err.append(p.errorStream.bufferedReader().readText()) }.apply { start() }
+            // a command that runs too long is closed while these still read: that must end the
+            // reading quietly (it took the whole app down: «read interrupted by close()»)
+            val tOut = Thread { runCatching { out.append(p.inputStream.bufferedReader().readText()) } }.apply { start() }
+            val tErr = Thread { runCatching { err.append(p.errorStream.bufferedReader().readText()) } }.apply { start() }
             val finished = p.waitFor(timeoutSec, TimeUnit.SECONDS)
             if (!finished) p.destroy()
             tOut.join(2000); tErr.join(2000)

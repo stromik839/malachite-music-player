@@ -127,8 +127,9 @@ fun StatsScreen() {
             if (style != app.malachite.player.data.ChartStyle.RING) {
                 AxisLabels(listOf(0 to "${days.first().dayOfMonth}.%02d".format(days.first().monthValue), 13 to tr("сегодня")), 14)
             }
-            if (before.any { it > 0 } && style != app.malachite.player.data.ChartStyle.TILES) Hint(
+            if (before.any { it > 0 }) Hint(
                 if (style == app.malachite.player.data.ChartStyle.WAVE) tr("Сверху — последние 14 дней, снизу — 14 дней до них")
+                else if (style == app.malachite.player.data.ChartStyle.TILES) tr("Верхний ряд — последние 14 дней, нижний — 14 дней до них")
                 else if (style == app.malachite.player.data.ChartStyle.BARS) tr("Чёрточки — 14 дней до них, для сравнения")
                 else tr("Бледным — 14 дней до них, для сравнения"),
             )

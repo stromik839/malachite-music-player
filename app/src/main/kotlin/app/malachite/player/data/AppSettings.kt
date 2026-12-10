@@ -82,6 +82,15 @@ enum class WordFill(val title: String) {
 }
 
 /** How a line looks once it has been sung (and the lines around the one being sung). */
+/** The note in the breaks of the lyrics where only the music plays. */
+enum class PauseNoteMode(val title: String) {
+    /** Always between the lines, faint; in its break it fills from the bottom until the words come back. */
+    FILL(tr("Между строками, заполняется")),
+    /** Appears in place of the line once the break has begun, with a ring around it. */
+    APPEAR(tr("Появляется в проигрыше")),
+    OFF(tr("Без ноты")),
+}
+
 /** How the charts of the statistics are drawn. */
 enum class ChartStyle(val title: String) {
     BARS(tr("Столбцы")), LINE(tr("Линия")), WAVE(tr("Волна")), DOTS(tr("Точки")), TILES(tr("Плитки")), RING(tr("Круг")),
@@ -318,8 +327,8 @@ data class AppSettings(
     val lyricsAnim: LyricsAnim = LyricsAnim.NORMAL,
     /** The current line is slightly bigger than the others. */
     val lyricsScaleActive: Boolean = true,
-    /** A note in place of the line where only the music plays (intro, breaks between verses). */
-    val lyricsPauseNote: Boolean = true,
+    /** A note where only the music plays (intro, breaks between verses). */
+    val lyricsPauseMode: PauseNoteMode = PauseNoteMode.FILL,
     val lyricsPass: LyricsPass = LyricsPass.BLUR,
     /**
      * Where the line being sung sits, as a share of the lyrics frame (from the album line at the

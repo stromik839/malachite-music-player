@@ -59,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -983,7 +984,7 @@ private fun PauseNote(
                         }
                         lineTo(w, this@Canvas.size.height); lineTo(0f, this@Canvas.size.height); close()
                     }
-                    androidx.compose.ui.graphics.drawscope.clipPath(path) {
+                    clipPath(path) {
                         drawPath(wave(1.9f, -amp * 0.4f), color.copy(alpha = color.alpha * 0.45f))
                         drawPath(wave(0f, amp * 0.3f), color)
                     }

@@ -110,7 +110,7 @@ fun StatsScreen() {
 
         // ---- everything, with more charts
         androidx.compose.material3.OutlinedButton(onClick = { nav.push(Screen.StatsMore()) }, modifier = Modifier.fillMaxWidth()) {
-            Text(tr("Подробная статистика и все песни"))
+            Text(tr("Подробная статистика"), maxLines = 1)
         }
 
         // ---- listening per day
@@ -129,6 +129,7 @@ fun StatsScreen() {
             }
             if (before.any { it > 0 } && style != app.malachite.player.data.ChartStyle.TILES) Hint(
                 if (style == app.malachite.player.data.ChartStyle.WAVE) tr("Сверху — последние 14 дней, снизу — 14 дней до них")
+                else if (style == app.malachite.player.data.ChartStyle.BARS) tr("Чёрточки — 14 дней до них, для сравнения")
                 else tr("Бледным — 14 дней до них, для сравнения"),
             )
         }

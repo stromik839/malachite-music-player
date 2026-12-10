@@ -5767,8 +5767,8 @@ Where a song is only music — in the intro and between verses — a note takes 
 К песне
 To the song
 
-На вкладке «Статистика» — кнопка «Подробная статистика и все песни»: неделя к неделе, календарь прослушивания, ритм недели по дням и часам, доли исполнителей и полные списки песен, альбомов и исполнителей за 7 дней, 30 дней или всё время, с поиском. Вид графиков — столбцы, линия, волна, точки, плитки или круг — выбирается там же и в «Внешний вид».
-The «Statistics» tab has a «Detailed statistics and all songs» button: week against week, a listening calendar, the rhythm of the week by day and hour, the shares of the artists and full lists of songs, albums and artists for 7 days, 30 days or all time, with a search. The look of the charts — bars, line, wave, dots, tiles or ring — is chosen there and in «Appearance».
+На вкладке «Статистика» — кнопка «Подробная статистика»: неделя к неделе, календарь прослушивания, ритм недели по дням и часам, доли исполнителей и полные списки песен, альбомов и исполнителей за 7 дней, 30 дней или всё время, с поиском. Вид графиков — столбцы, линия, волна, точки, плитки или круг — выбирается там же и в «Внешний вид».
+The «Statistics» tab has a «Detailed statistics» button: week against week, a listening calendar, the rhythm of the week by day and hour, the shares of the artists and full lists of songs, albums and artists for 7 days, 30 days or all time, with a search. The look of the charts — bars, line, wave, dots, tiles or ring — is chosen there and in «Appearance».
 
 Проигрыш
 Instrumental break
@@ -5890,9 +5890,6 @@ Look of the charts
 · столько же, сколько неделей раньше
 · the same as the week before
 
-Подробная статистика и все песни
-Detailed statistics and all songs
-
 Сверху — последние 14 дней, снизу — 14 дней до них
 Above — the last 14 days, below — the 14 days before them
 
@@ -5907,4 +5904,10 @@ How the charts of the «Statistics» tab are drawn: time by day, by hour and wee
 
 Где играет только музыка — во вступлении и между куплетами — вместо строки появляется нота. Кольцо вокруг неё показывает, скоро ли снова начнутся слова.
 Where there is only music — in the intro and between verses — a note takes the place of the line. The ring around it shows how soon the words come back.
+
+Чёрточки — 14 дней до них, для сравнения
+Dashes — the 14 days before them, to compare
+
+Столбцы — эта неделя, чёрточки — прошлая
+Bars — this week, dashes — the week before
 

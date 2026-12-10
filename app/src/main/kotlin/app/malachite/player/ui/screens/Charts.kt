@@ -242,18 +242,19 @@ private fun DrawScope.drawBars(
     if (!light.isNaN() && lit > 0.01f) {
         drawRoundRect(accent.copy(alpha = 0.14f * lit), Offset(light * s, 0f), Size(s, size.height), CornerRadius(4.dp.toPx()))
     }
-    // the period before: a faint column behind each, a little wider
-    compare?.forEachIndexed { i, v ->
-        if (i >= n || v <= 0) return@forEachIndexed
-        val h = size.height * frac(v).coerceAtLeast(0.03f)
-        val r = Rect(i * s + gap / 2f, size.height - h, (i + 1) * s - gap / 2f, size.height)
-        drawPath(Path().apply { addRoundRect(RoundRect(r, topLeft = corner, topRight = corner)) }, faint)
-    }
     values.forEachIndexed { i, v ->
         if (v <= 0) return@forEachIndexed
         val h = size.height * frac(v).coerceAtLeast(0.03f)
         val r = Rect(i * s + gap, size.height - h, (i + 1) * s - gap, size.height)
         drawPath(Path().apply { addRoundRect(RoundRect(r, topLeft = corner, topRight = corner)) }, tone(i))
+    }
+    // the period before: a short dash at its height over each column (a whole faint column behind
+    // made the chart muddy)
+    val dash = 2.dp.toPx()
+    compare?.forEachIndexed { i, v ->
+        if (i >= n || v <= 0) return@forEachIndexed
+        val y = size.height - size.height * frac(v).coerceAtLeast(0.03f)
+        drawLine(faint.copy(alpha = (faint.alpha * 3.2f).coerceAtMost(0.75f)), Offset(i * s + gap, y), Offset((i + 1) * s - gap, y), dash, cap = StrokeCap.Round)
     }
 }
 

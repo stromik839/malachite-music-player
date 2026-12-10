@@ -108,6 +108,7 @@ fun StatsMoreScreen(startTab: Int) {
             if (style != ChartStyle.RING) AxisLabels(days.mapIndexed { i, d -> i to dayName(d) }, 7)
             Hint(
                 if (style == ChartStyle.WAVE || style == ChartStyle.TILES) tr("Сверху — эта неделя, снизу — прошлая")
+                else if (style == ChartStyle.BARS) tr("Столбцы — эта неделя, чёрточки — прошлая")
                 else tr("Ярким — эта неделя, бледным — прошлая"),
             )
         }

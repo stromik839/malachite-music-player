@@ -62,6 +62,9 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.text.drawText
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.ui.layout.boundsInRoot
@@ -893,7 +896,27 @@ private fun PauseNote(
     val color = remember(own, themeSung, base, background) {
         if (own != null) own else app.malachite.player.ui.theme.lyricFill(themeSung, base, background).sung
     }
-    val blur by animateFloatAsState(blurStep.toFloat(), tween(s.lyricsAnim.ms.coerceAtLeast(1), easing = FastOutSlowInEasing), label = "noteBlur")
+    // A softened note is a small picture made once for its step (the graphics blurring every
+    // note anew on every frame made the lyrics lag, like the lines did before BlurBaker).
+    val density = LocalDensity.current
+    val sizePx = with(density) { ((s.lyricsFontSize * 1.35f).coerceIn(26f, 56f)).dp.roundToPx() }
+    val waiting = ink.copy(alpha = 0.32f)
+    val softened = remember(sizePx, blurStep, past, color, waiting) {
+        if (blurStep <= 0 || sizePx <= 0) null
+        else runCatching {
+            val r = blurStep * BlurBaker.STEP_DP * density.density
+            val pad = kotlin.math.ceil(r * 2f).toInt() + 2
+            val bmp = android.graphics.Bitmap.createBitmap(sizePx + pad * 2, sizePx + pad * 2, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(bmp)
+            c.translate(pad.toFloat(), pad.toFloat())
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = (if (past) color else waiting).toArgb()
+                maskFilter = android.graphics.BlurMaskFilter(r.coerceAtLeast(0.5f), android.graphics.BlurMaskFilter.Blur.NORMAL)
+            }
+            c.drawPath(notePath(sizePx.toFloat(), sizePx.toFloat()).asAndroidPath(), paint)
+            bmp.asImageBitmap() to pad
+        }.getOrNull()
+    }
     val ink = MaterialTheme.colorScheme.onSurface
     val size = (s.lyricsFontSize * 1.35f).coerceIn(26f, 56f).dp
     val alignment = when (align) {
@@ -930,15 +953,16 @@ private fun PauseNote(
                     scaleX = grow * b
                     scaleY = grow * b
                     this.alpha = alpha
-                    // a small picture: the graphics blur it cheaply (Android 12 and newer)
-                    if (Build.VERSION.SDK_INT >= 31) {
-                        renderEffect = if (blur > 0.01f) LineBlur.effect((blur * BlurBaker.STEP_DP).dp.toPx()) else null
-                        clip = false
-                    }
+                    clip = false
                 },
             ) {
+                val soft = softened
+                if (soft != null && !shown) {
+                    drawImage(soft.first, topLeft = androidx.compose.ui.geometry.Offset(-soft.second.toFloat(), -soft.second.toFloat()))
+                    return@Canvas
+                }
                 val path = notePath(this.size.width, this.size.height)
-                drawPath(path, ink.copy(alpha = 0.32f))
+                drawPath(path, waiting)
                 val f = done
                 if (f > 0f) clipRect(top = this.size.height * (1f - f)) { drawPath(path, color) }
             }

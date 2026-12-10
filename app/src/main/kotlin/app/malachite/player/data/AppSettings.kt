@@ -79,6 +79,9 @@ enum class WordFill(val title: String) {
 
     /** The sung part runs through the letters with a soft edge while the word is sung. */
     SWEEP(tr("По буквам, с мягким краем")),
+
+    /** No words coloured one by one: the whole line takes the colour while it is sung. */
+    LINE(tr("Вся строка сразу")),
 }
 
 /** How a line looks once it has been sung (and the lines around the one being sung). */
@@ -274,7 +277,7 @@ fun wordFillProgress(
         WordFill.SMOOTH -> (end - w.startMs).coerceIn(120L, 1500L)
         WordFill.SWEEP -> (end - w.startMs).coerceIn(120L, 4000L)
         WordFill.FAST -> 140L
-        WordFill.INSTANT -> 1L
+        WordFill.INSTANT, WordFill.LINE -> 1L
     }
     return ((posMs - w.startMs + 1).toFloat() / span).coerceIn(0f, 1f)
 }

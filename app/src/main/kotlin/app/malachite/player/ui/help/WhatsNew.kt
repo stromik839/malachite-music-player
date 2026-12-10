@@ -27,7 +27,7 @@ import app.malachite.player.data.Tab
  */
 object WhatsNew {
     /** Raised whenever the list below changes: the window is shown once more after such an update. */
-    const val ID = 15
+    const val ID = 16
 
     class Item(val title: String, val text: String, val open: ((Navigator) -> Unit)? = null, val openLabel: String = "")
 
@@ -42,6 +42,16 @@ object WhatsNew {
     }
 
     fun items(): List<Item> = listOf(
+        Item(
+            tr("Итоги месяца и года"),
+            tr("В «Подробной статистике» — итоги: сколько музыки за месяц или год, дней с музыкой, самый музыкальный день, песня и исполнитель номер один."),
+            { it.push(Screen.StatsMore()) }, tr("Открыть"),
+        ),
+        Item(
+            tr("Подсветка всей строкой"),
+            tr("В «Тексты песен» → выделение слов — новый вариант «Вся строка сразу»: строка целиком загорается, пока поётся, без заливки по словам."),
+            { it.push(Screen.SettingsLyrics) }, tr("Открыть"),
+        ),
         Item(
             tr("Нота в проигрышах"),
             tr("Где в песне играет только музыка — во вступлении и между куплетами — между строками стоит нота. Пока идёт проигрыш, она заливается снизу вверх: зальётся целиком — начнутся слова. В «Тексты песен» можно выбрать ноту, которая появляется только в проигрыше, или выключить её."),

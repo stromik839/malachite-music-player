@@ -121,6 +121,35 @@ fun StatsMoreScreen(startTab: Int) {
             }
         }
 
+        // ---- the month or the year in a few numbers
+        Group(tr("Итоги")) {
+            var year by rememberSaveable { mutableStateOf(false) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(!year, { year = false }, label = { Text(tr("Этот месяц"), maxLines = 1, softWrap = false) })
+                FilterChip(year, { year = true }, label = { Text(tr("Этот год"), maxLines = 1, softWrap = false) })
+            }
+            val today = LocalDate.now()
+            val prefix = if (year) "${today.year}-" else "%d-%02d-".format(today.year, today.monthValue)
+            val days = stats.dayMs.filter { it.key.startsWith(prefix) && it.value > 0 }
+            val best = days.maxByOrNull { it.value }
+            val songs = HashMap<String, Int>().also { m -> stats.songDays.forEach { (d, pm) -> if (d.startsWith(prefix)) pm.forEach { (pth, n) -> m[pth] = (m[pth] ?: 0) + n } } }
+            val byPath = remember(tracks) { tracks.associateBy { it.path } }
+            val topSong = songs.maxByOrNull { it.value }?.let { byPath[it.key] }
+            val topArtist = songs.entries.groupBy { byPath[it.key]?.displayArtist }.filterKeys { !it.isNullOrBlank() }
+                .mapValues { e -> e.value.sumOf { it.value } }.maxByOrNull { it.value }?.key
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Tile(tr("Музыки"), duration(days.values.sum()), Modifier.weight(1f))
+                Tile(tr("Дней с музыкой"), days.size.toString(), Modifier.weight(1f))
+            }
+            if (best != null) Text(
+                tr("Самый музыкальный день") + ": " + LocalDate.parse(best.key).let { "${it.dayOfMonth}.%02d".format(it.monthValue) } + " — " + duration(best.value),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (topSong != null) Text(tr("Песня номер один") + ": «${topSong.displayTitle}» — ${topSong.displayArtist}", style = MaterialTheme.typography.bodyMedium)
+            if (topArtist != null) Text(tr("Исполнитель номер один") + ": $topArtist", style = MaterialTheme.typography.bodyMedium)
+            if (songs.isEmpty()) Hint(tr("Песни по дням начали считаться недавно: песня и исполнитель номер один появятся, когда вы что-нибудь послушаете."))
+        }
+
         // ---- the last 7 days against the 7 before
         Group(tr("Неделя к неделе")) {
             val today = LocalDate.now()

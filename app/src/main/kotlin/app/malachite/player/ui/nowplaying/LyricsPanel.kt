@@ -511,7 +511,8 @@ private fun LyricRow(
     // phone felt).
     // "letter by letter": the colour runs through the whole line at an even pace (words timed or not)
     val sweep = isActive && position != null && s.lyricsWordFill == app.malachite.player.data.WordFill.SWEEP
-    val fillWords = isActive && line.words.isNotEmpty() && position != null && !sweep
+    val wholeLine = isActive && s.lyricsWordFill == app.malachite.player.data.WordFill.LINE
+    val fillWords = isActive && line.words.isNotEmpty() && position != null && !sweep && !wholeLine
     val joined = remember(line) { line.words.joinToString(" ") { it.text } }
     val wordRanges = remember(line) {
         var at = 0
@@ -627,7 +628,7 @@ private fun LyricRow(
                     }
                 }
             },
-            color = if (fillWords || sweep) dim else base,
+            color = if (fillWords || sweep) dim else if (wholeLine) sung else base,
             fontSize = fontSize.sp,
             fontWeight = if (s.lyricsBold) FontWeight.Bold else FontWeight.Medium,
             textAlign = align,

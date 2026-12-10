@@ -5932,3 +5932,45 @@ Breaks are not marked.
 Где в песне играет только музыка — во вступлении и между куплетами — между строками стоит нота. Пока идёт проигрыш, она заливается снизу вверх: зальётся целиком — начнутся слова. В «Тексты песен» можно выбрать ноту, которая появляется только в проигрыше, или выключить её.
 Where a song is only music — in the intro and between verses — a note stands between the lines. During the break it fills from the bottom up: when it is full, the words begin. In «Lyrics» you can choose a note that appears only in the break, or turn it off.
 
+Вся строка сразу
+Whole line at once
+
+Итоги
+Summary
+
+Этот месяц
+This month
+
+Этот год
+This year
+
+Музыки
+Music
+
+Дней с музыкой
+Days with music
+
+Самый музыкальный день
+The most musical day
+
+Песня номер один
+Song number one
+
+Исполнитель номер один
+Artist number one
+
+Песни по дням начали считаться недавно: песня и исполнитель номер один появятся, когда вы что-нибудь послушаете.
+Songs have been counted by day only recently: the song and the artist number one appear once you listen to something.
+
+Итоги месяца и года
+Month and year summary
+
+В «Подробной статистике» — итоги: сколько музыки за месяц или год, дней с музыкой, самый музыкальный день, песня и исполнитель номер один.
+«Detailed statistics» now has a summary: how much music this month or year, days with music, the most musical day, the song and the artist number one.
+
+Подсветка всей строкой
+Whole-line highlight
+
+В «Тексты песен» → выделение слов — новый вариант «Вся строка сразу»: строка целиком загорается, пока поётся, без заливки по словам.
+In «Lyrics» → word highlight there is a new choice, «Whole line at once»: the whole line lights up while it is sung, without filling word by word.
+

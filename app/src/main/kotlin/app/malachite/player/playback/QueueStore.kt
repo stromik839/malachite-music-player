@@ -37,7 +37,23 @@ object QueueStore {
 
     fun load(c: Context): Saved? = runCatching {
         file(c).takeIf { it.isFile }?.let { json.decodeFromString(Saved.serializer(), it.readText()) }
-    }.getOrNull()
+    }.getOrNull()?.let { s ->
+        // the newer place in the song, written every few seconds while it plays (the app can be
+        // stopped at any moment – by an update, by the system – with no chance to save the queue)
+        val p = runCatching { json.decodeFromString(Place.serializer(), placeFile(c).readText()) }.getOrNull()
+        if (p != null && s.paths.getOrNull(p.index) == p.path) s.copy(index = p.index, positionMs = p.positionMs) else s
+    }
+
+    /** Where in the queue and in the song playback is: a few bytes, written often. */
+    @Serializable
+    data class Place(val path: String, val index: Int, val positionMs: Long)
+
+    private fun placeFile(c: Context) = File(c.filesDir, "queue-place.json")
+
+    fun savePlace(c: Context, p: Place) {
+        val ctx = c.applicationContext
+        io.execute { runCatching { LibraryStore.writeAtomic(placeFile(ctx), json.encodeToString(Place.serializer(), p)) } }
+    }
 
     /** Paths changed by healing (moves / renames). */
     fun remap(c: Context, moves: Map<String, String>) {

@@ -205,9 +205,12 @@ class PlaybackService : MediaSessionService() {
                     listenFrom = android.os.SystemClock.elapsedRealtime()
                     handler.removeCallbacks(statsTick)
                     handler.postDelayed(statsTick, STATS_EVERY_MS)
+                    handler.removeCallbacks(placeTick)
+                    handler.postDelayed(placeTick, PLACE_EVERY_MS)
                 } else {
                     flushListening()
                     handler.removeCallbacks(statsTick)
+                    handler.removeCallbacks(placeTick)
                 }
                 saveQueueSoon()
             }
@@ -268,6 +271,7 @@ class PlaybackService : MediaSessionService() {
         enhancer = null
         flushListening()
         handler.removeCallbacks(statsTick)
+        handler.removeCallbacks(placeTick)
         handler.removeCallbacks(saveRunnable)
         saveQueue(now = true)
         stopTicker()
@@ -702,6 +706,17 @@ class PlaybackService : MediaSessionService() {
         if (ms in 1..3_600_000) app.malachite.player.data.Stats.addListening(ms)
     }
 
+    /** The place in the song, every few seconds while it plays (see QueueStore.savePlace). */
+    private val placeTick = object : Runnable {
+        override fun run() {
+            if (!::player.isInitialized || !player.isPlaying || restoring) return
+            player.currentMediaItem?.mediaId?.takeIf { !graph.library.isOnline(it) }?.let { path ->
+                QueueStore.savePlace(this@PlaybackService, QueueStore.Place(path, player.currentMediaItemIndex, player.currentPosition))
+            }
+            handler.postDelayed(this, PLACE_EVERY_MS)
+        }
+    }
+
     private val statsTick = object : Runnable {
         override fun run() {
             flushListening()
@@ -760,6 +775,7 @@ class PlaybackService : MediaSessionService() {
         private const val BUFFER_TO_START_MS = 500
         private const val BUFFER_AFTER_STALL_MS = 2000
         private const val STATS_EVERY_MS = 30_000L
+        private const val PLACE_EVERY_MS = 5_000L
         /** The notification is renewed at most this often (the first renewal always at once). */
         private const val NOTIFY_EVERY_MS = 250L
 

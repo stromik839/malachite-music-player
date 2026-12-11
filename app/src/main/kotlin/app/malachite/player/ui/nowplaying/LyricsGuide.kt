@@ -20,6 +20,9 @@ object LyricsGuide {
     /** The player shows the grid and the slider for placing the line being sung. */
     var adjusting by mutableStateOf(false)
 
+    /** The video's own text size and line place are shown (while they are being set, or recorded). */
+    var videoLook by mutableStateOf(false)
+
     /**
      * Top and bottom of the frame inside the lyrics panel (pixels from the panel's top). The
      * album line counts only when it is right above the panel (not beside it, as in landscape).

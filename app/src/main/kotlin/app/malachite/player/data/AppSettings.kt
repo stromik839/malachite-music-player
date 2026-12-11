@@ -342,6 +342,9 @@ data class AppSettings(
      * top to the shift capsule at the bottom): 0 = the middle, −0.4 higher … +0.4 lower.
      */
     val lyricsAnchorShift: Float = 0f,
+    /** For the video of the lyrics only: its text size and where its sung line stands (null: as usual). */
+    val recordFontSize: Int? = null,
+    val recordAnchorShift: Float? = null,
     /** Colour of sung words (null = accent colour). */
     val lyricsSungColor: Long? = null,
     /** Colour of the current line (null = text colour). */

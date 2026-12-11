@@ -185,7 +185,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
     // The parts of the screen; how they are placed depends on the shape of the window.
     // placing the line by the grid shows the lyrics; leaving the player ends it
     LaunchedEffect(LyricsGuide.adjusting) { if (LyricsGuide.adjusting) showLyrics = true }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { LyricsGuide.adjusting = false } }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { LyricsGuide.adjusting = false; LyricsGuide.videoLook = false } }
 
     val header: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -973,6 +973,35 @@ private fun LyricsPositionPanel(modifier: Modifier) {
                 )
                 Text(tr("Ниже"), style = MaterialTheme.typography.labelMedium)
             }
+            // the video's own look: set here once, the usual lyrics stay as they are
+            Text(tr("Только для видео"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
+            val vSize = settings.recordFontSize ?: settings.lyricsFontSize
+            val vShift = settings.recordAnchorShift ?: shift
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Текст"), style = MaterialTheme.typography.labelMedium)
+                androidx.compose.material3.Slider(
+                    value = vSize.toFloat(),
+                    onValueChange = { v -> LyricsGuide.videoLook = true; g.settings.update { it.copy(recordFontSize = v.toInt()) } },
+                    valueRange = 14f..56f,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                )
+                Text("$vSize", style = MaterialTheme.typography.labelMedium)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr("Выше"), style = MaterialTheme.typography.labelMedium)
+                androidx.compose.material3.Slider(
+                    value = vShift,
+                    onValueChange = { v -> LyricsGuide.videoLook = true; g.settings.update { it.copy(recordAnchorShift = kotlin.math.round(v * 100) / 100f) } },
+                    valueRange = -0.4f..0.4f,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                )
+                Text(tr("Ниже"), style = MaterialTheme.typography.labelMedium)
+            }
+            if (settings.recordFontSize != null || settings.recordAnchorShift != null) {
+                TextButton(onClick = { LyricsGuide.videoLook = false; g.settings.update { it.copy(recordFontSize = null, recordAnchorShift = null) } }) {
+                    Text(tr("Как в обычном тексте"))
+                }
+            }
             androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = { g.settings.update { it.copy(lyricsAnchorShift = 0f) } }) { Text(tr("Посередине")) }
                 // a video of exactly this frame: Android asks once for the screen, the grid goes away
@@ -991,7 +1020,7 @@ private fun LyricsPositionPanel(modifier: Modifier) {
                     val mpm = ctx.getSystemService(android.media.projection.MediaProjectionManager::class.java)
                     ask.launch(mpm.createScreenCaptureIntent())
                 }) { Text(tr("Записать видео")) }
-                androidx.compose.material3.Button(onClick = { LyricsGuide.adjusting = false }) { Text(tr("Готово")) }
+                androidx.compose.material3.Button(onClick = { LyricsGuide.adjusting = false; LyricsGuide.videoLook = false }) { Text(tr("Готово")) }
             }
         }
     }

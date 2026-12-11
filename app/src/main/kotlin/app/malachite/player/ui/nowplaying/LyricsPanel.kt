@@ -106,7 +106,14 @@ import kotlinx.coroutines.withContext
 fun LyricsPanel(t: TrackInfo, speed: Float = 1f, pos: () -> Long) {
     val g = MalachiteApp.graph
     val nav = LocalNavigator.current
-    val settings by g.settings.state.collectAsState()
+    val usual by g.settings.state.collectAsState()
+    // while a video is recorded (or its look is being set), the video's own text size and line place
+    val rec by app.malachite.player.record.LyricsRecorder.status.collectAsState()
+    val videoNow = LyricsGuide.videoLook || rec is app.malachite.player.record.LyricsRecorder.Status.Recording
+    val settings = if (!videoNow) usual else usual.copy(
+        lyricsFontSize = usual.recordFontSize ?: usual.lyricsFontSize,
+        lyricsAnchorShift = usual.recordAnchorShift ?: usual.lyricsAnchorShift,
+    )
     val data by g.library.data.collectAsState()
     val user = data.user(t.path)
     var lyrics by remember(t.path) { mutableStateOf<Lyrics?>(null) }
@@ -427,8 +434,8 @@ private fun LyricsLines(
             val ctx = androidx.compose.ui.platform.LocalContext.current
             LaunchedEffect(rec) {
                 when (val r = rec) {
-                    is app.malachite.player.record.LyricsRecorder.Status.Saved -> { nav.toast(tr("Видео сохранено: ${r.where}")); app.malachite.player.record.LyricsRecorder.set(app.malachite.player.record.LyricsRecorder.Status.Idle) }
-                    is app.malachite.player.record.LyricsRecorder.Status.Failed -> { nav.toast(tr("Видео не записалось: ${r.why}")); app.malachite.player.record.LyricsRecorder.set(app.malachite.player.record.LyricsRecorder.Status.Idle) }
+                    is app.malachite.player.record.LyricsRecorder.Status.Saved -> { LyricsGuide.videoLook = false; nav.toast(tr("Видео сохранено: ${r.where}")); app.malachite.player.record.LyricsRecorder.set(app.malachite.player.record.LyricsRecorder.Status.Idle) }
+                    is app.malachite.player.record.LyricsRecorder.Status.Failed -> { LyricsGuide.videoLook = false; nav.toast(tr("Видео не записалось: ${r.why}")); app.malachite.player.record.LyricsRecorder.set(app.malachite.player.record.LyricsRecorder.Status.Idle) }
                     else -> Unit
                 }
             }

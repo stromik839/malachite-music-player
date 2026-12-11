@@ -74,6 +74,8 @@ object LyricsRecorder {
             // the song and the place in it (read here: the player is asked on the main thread)
             .putExtra("song", MalachiteApp.graph.player.state.value.currentPath)
             .putExtra("pos", MalachiteApp.graph.player.positionMs())
+            // when that place was read (the clock of the frames' times): the first frame comes later
+            .putExtra("posAtNs", System.nanoTime())
         if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(i) else context.startService(i)
     }
 
@@ -86,7 +88,8 @@ class RecordService : Service() {
     companion object {
         const val STOP = "app.malachite.player.record.STOP"
         private const val CHANNEL = "record"
-        private const val FPS = 60
+        // the screen's own pace (90 Hz here): frames come as often as the lyrics change, up to it
+        private const val FPS = 90
     }
 
     private var thread: HandlerThread? = null
@@ -111,6 +114,7 @@ class RecordService : Service() {
     private lateinit var videoFile: File
     private var songPath: String? = null
     private var songStartMs = 0L
+    private var posAtNs = 0L
     private var stopping = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -131,6 +135,7 @@ class RecordService : Service() {
         if (data == null || c == null) { fail(tr("Нет разрешения на запись экрана")); return START_NOT_STICKY }
         songPath = intent!!.getStringExtra("song")
         songStartMs = intent.getLongExtra("pos", 0L)
+        posAtNs = intent.getLongExtra("posAtNs", System.nanoTime())
         val t = HandlerThread("malachite-record").also { it.start() }
         thread = t
         handler = Handler(t.looper)
@@ -159,6 +164,7 @@ class RecordService : Service() {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, (w * h * 8).coerceIn(4_000_000, 16_000_000))
             setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
+            setInteger(MediaFormat.KEY_OPERATING_RATE, FPS)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
             // frames in their own order: an encoder that reorders them (B-frames) plus the times made
             // to only go up showed the lyrics jumping back and forth
@@ -241,7 +247,13 @@ class RecordService : Service() {
         runCatching {
             st.updateTexImage()
             st.getTransformMatrix(matrix)
-            if (firstNs < 0) firstNs = st.timestamp
+            if (firstNs < 0) {
+                firstNs = st.timestamp
+                // the song went on while the recording was being set up: the sound starts where the
+                // song was at the first frame, not where it was when «record» was pressed
+                val late = (firstNs - posAtNs) / 1_000_000L
+                if (late in 0..10_000) songStartMs += late
+            }
             GLES20.glViewport(0, 0, crop.width(), crop.height())
             GLES20.glUseProgram(program)
             // the part of the screen to keep, in the picture's own coordinates (0 at the bottom)

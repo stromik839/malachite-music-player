@@ -6091,3 +6091,9 @@ Time: about %02d:00
 Поделиться итогами
 Share the summary
 
+Только для видео
+For the video only
+
+Как в обычном тексте
+As in the usual lyrics
+

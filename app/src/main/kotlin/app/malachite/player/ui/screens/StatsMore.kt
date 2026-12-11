@@ -123,6 +123,11 @@ fun StatsMoreScreen(startTab: Int) {
 
         // ---- the month or the year in a few numbers
         Group(tr("Итоги")) {
+            // the summary as stories, like the music services' yearly ones
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.Button(onClick = { nav.push(Screen.Recap(false)) }, modifier = Modifier.weight(1f)) { Text(tr("Итоги месяца"), maxLines = 1) }
+                androidx.compose.material3.Button(onClick = { nav.push(Screen.Recap(true)) }, modifier = Modifier.weight(1f)) { Text(tr("Итоги года"), maxLines = 1) }
+            }
             var year by rememberSaveable { mutableStateOf(false) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(!year, { year = false }, label = { Text(tr("Этот месяц"), maxLines = 1, softWrap = false) })

@@ -43,6 +43,8 @@ sealed interface Screen {
     data object ImportScreen : Screen
     /** Detailed statistics; [tab] is the list shown first: songs, albums, artists. */
     data class StatsMore(val tab: Int = 0) : Screen
+    /** The month's or the year's summary as stories. */
+    data class Recap(val year: Boolean) : Screen
 }
 
 enum class SmartKind(val title: String) {

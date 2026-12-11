@@ -1,0 +1,323 @@
+package app.malachite.player.ui.screens
+
+import android.content.ContentValues
+import android.content.Intent
+import android.provider.MediaStore
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.malachite.core.i18n.tr
+import app.malachite.core.library.TrackInfo
+import app.malachite.player.MalachiteApp
+import app.malachite.player.data.Stats
+import app.malachite.player.ui.LocalNavigator
+import app.malachite.player.ui.components.CoverImage
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+/** What the summary is about: this month or this year. */
+private class RecapData(
+    val title: String,
+    val minutes: Long,
+    val minutesBefore: Long,
+    val days: Int,
+    val bestDay: Pair<LocalDate, Long>?,
+    val topSongs: List<Pair<TrackInfo, Int>>,
+    val topArtists: List<Pair<String, Int>>,
+    val artistCover: Map<String, TrackInfo>,
+    val hour: Int?,
+    val weekday: Int?,
+    val songsSince: LocalDate?,
+)
+
+private val GRADIENTS = listOf(
+    listOf(Color(0xFF1B5E3C), Color(0xFF0B1F15)), listOf(Color(0xFF6A1B9A), Color(0xFF1A0526)),
+    listOf(Color(0xFFD84315), Color(0xFF2B0A02)), listOf(Color(0xFF0277BD), Color(0xFF021826)),
+    listOf(Color(0xFFC2185B), Color(0xFF2A0513)), listOf(Color(0xFF00897B), Color(0xFF021C19)),
+    listOf(Color(0xFF283593), Color(0xFF070A24)), listOf(Color(0xFFF9A825), Color(0xFF2A1C02)),
+    listOf(Color(0xFF2E7D32), Color(0xFF0A1F0B)),
+)
+
+private val MONTHS = listOf("январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь")
+private val WEEKDAYS = listOf("понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье")
+
+/**
+ * The month's or the year's summary as stories, like the music services' yearly summaries: full
+ * screen cards one after another (a tap on the right – next, on the left – back, by themselves
+ * every few seconds), the numbers counting up, and the last card to share as a picture.
+ */
+@Composable
+fun RecapScreen(year: Boolean) {
+    val g = MalachiteApp.graph
+    val nav = LocalNavigator.current
+    val stats by Stats.state.collectAsState()
+    val tracks by g.library.tracks.collectAsState()
+    val data = remember(stats, tracks, year) {
+        val today = LocalDate.now()
+        val prefix = if (year) "${today.year}-" else "%d-%02d-".format(today.year, today.monthValue)
+        val before = if (year) "${today.year - 1}-" else today.minusMonths(1).let { "%d-%02d-".format(it.year, it.monthValue) }
+        val days = stats.dayMs.filter { it.key.startsWith(prefix) && it.value > 0 }
+        val byPath = tracks.associateBy { it.path }
+        val songs = HashMap<String, Int>()
+        stats.songDays.forEach { (d, m) -> if (d.startsWith(prefix)) m.forEach { (p, n) -> songs[p] = (songs[p] ?: 0) + n } }
+        val topSongs = songs.entries.mapNotNull { e -> byPath[e.key]?.let { it to e.value } }.sortedByDescending { it.second }.take(5)
+        val artistPlays = HashMap<String, Int>()
+        val artistCover = HashMap<String, TrackInfo>()
+        songs.forEach { (p, n) -> byPath[p]?.let { t -> artistPlays[t.displayArtist] = (artistPlays[t.displayArtist] ?: 0) + n; artistCover.putIfAbsent(t.displayArtist, t) } }
+        val week = stats.weekHourMs
+        val hours = (0 until 24).map { h -> (0 until 7).sumOf { d -> week.getOrElse(d * 24 + h) { 0L } } }
+        val weekdays = (0 until 7).map { d -> (0 until 24).sumOf { h -> week.getOrElse(d * 24 + h) { 0L } } }
+        RecapData(
+            title = if (year) tr("Твой ${today.year}") else tr("Твой ${MONTHS[today.monthValue - 1]}"),
+            minutes = days.values.sum() / 60_000,
+            minutesBefore = stats.dayMs.filter { it.key.startsWith(before) }.values.sum() / 60_000,
+            days = days.size,
+            bestDay = days.maxByOrNull { it.value }?.let { LocalDate.parse(it.key) to it.value },
+            topSongs = topSongs,
+            topArtists = artistPlays.entries.sortedByDescending { it.value }.take(5).map { it.key to it.value },
+            artistCover = artistCover,
+            hour = hours.withIndex().maxByOrNull { it.value }?.takeIf { it.value > 0 }?.index,
+            weekday = weekdays.withIndex().maxByOrNull { it.value }?.takeIf { it.value > 0 }?.index,
+            songsSince = stats.songDaysSince.takeIf { it > 0 }?.let { java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate() },
+        )
+    }
+    val cards = buildList<@Composable () -> Unit> {
+        add { Intro(data, year) }
+        add { Minutes(data, year) }
+        if (data.topSongs.isNotEmpty()) { add { SongOne(data) }; add { TopSongs(data) } }
+        if (data.topArtists.isNotEmpty()) { add { ArtistOne(data) }; add { TopArtists(data) } }
+        if (data.hour != null) add { Time(data) }
+        if (data.bestDay != null) add { BestDay(data) }
+        add { Final(data) }
+    }
+    var page by remember { mutableIntStateOf(0) }
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(page) {
+        progress.snapTo(0f)
+        progress.animateTo(1f, tween(6500, easing = LinearEasing))
+        if (page < cards.lastIndex) page++
+    }
+    val scope = rememberCoroutineScope()
+    Box(
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(GRADIENTS[page % GRADIENTS.size]))
+            .pointerInput(cards.size) {
+                detectTapGestures(
+                    onTap = { o -> if (o.x > size.width * 0.33f) { if (page < cards.lastIndex) page++ else nav.back() } else if (page > 0) page-- },
+                    onLongPress = { scope.launch { progress.stop() } },
+                )
+            },
+    ) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
+            // the stories' bars
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                cards.indices.forEach { i ->
+                    val f = when { i < page -> 1f; i > page -> 0f; else -> progress.value }
+                    Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.3f))) {
+                        Box(Modifier.fillMaxWidth(f).height(3.dp).background(Color.White))
+                    }
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                androidx.compose.animation.AnimatedContent(page, transitionSpec = {
+                    (androidx.compose.animation.fadeIn(tween(350)) + androidx.compose.animation.scaleIn(tween(350), initialScale = 0.94f))
+                        .togetherWith(androidx.compose.animation.fadeOut(tween(200)))
+                }, label = "recap") { p -> cards[p.coerceIn(0, cards.lastIndex)]() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Big(text: String, size: Int = 64) =
+    Text(text, color = Color.White, fontSize = size.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, lineHeight = (size * 1.1f).sp)
+
+@Composable
+private fun Small(text: String, alpha: Float = 0.85f) =
+    Text(text, color = Color.White.copy(alpha = alpha), fontSize = 18.sp, textAlign = TextAlign.Center, lineHeight = 24.sp)
+
+/** A number that counts up when its card appears. */
+@Composable
+private fun CountUp(target: Long, suffix: String = "", size: Int = 72) {
+    val a = remember(target) { Animatable(0f) }
+    LaunchedEffect(target) { a.animateTo(1f, tween(1400, easing = FastOutSlowInEasing)) }
+    Big("%,d".format((target * a.value).toLong()).replace(',', ' ') + suffix, size)
+}
+
+@Composable
+private fun Card(content: @Composable () -> Unit) =
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) { content() }
+
+@Composable
+private fun Intro(d: RecapData, year: Boolean) = Card {
+    Small("Malachite", 0.7f)
+    Big(d.title, 54)
+    Small(if (year) tr("Год в музыке: сколько, что и когда ты слушал") else tr("Месяц в музыке: сколько, что и когда ты слушал"))
+    d.songsSince?.let { Small(tr("Песни по дням считаются с ${it.dayOfMonth}.%02d").format(it.monthValue), 0.55f) }
+}
+
+@Composable
+private fun Minutes(d: RecapData, year: Boolean) = Card {
+    Small(tr("Ты слушал музыку"))
+    CountUp(d.minutes, size = 80)
+    Small(tr("минут — это ${d.minutes / 60} ч ${d.minutes % 60} мин, ${d.days} дн. с музыкой"))
+    if (d.minutesBefore > 0) {
+        val pct = ((d.minutes - d.minutesBefore) * 100 / d.minutesBefore).toInt()
+        val minus = -pct
+        Small(when {
+            pct >= 0 && year -> tr("на $pct % больше, чем в прошлом году")
+            pct >= 0 -> tr("на $pct % больше, чем в прошлом месяце")
+            year -> tr("на $minus % меньше, чем в прошлом году")
+            else -> tr("на $minus % меньше, чем в прошлом месяце")
+        }, 0.7f)
+    }
+}
+
+@Composable
+private fun SongOne(d: RecapData) = Card {
+    val (t, n) = d.topSongs.first()
+    Small(tr("Песня номер один"))
+    CoverImage(t, size = 220.dp, corner = 22.dp, sizePx = 700)
+    Big(t.displayTitle, 34)
+    Small(t.displayArtist)
+    Small(tr("$n раз"), 0.7f)
+}
+
+@Composable
+private fun TopSongs(d: RecapData) = Card {
+    Small(tr("Твои песни"))
+    d.topSongs.forEachIndexed { i, (t, n) -> RankRow(i + 1, t, t.displayTitle, t.displayArtist, n) }
+}
+
+@Composable
+private fun ArtistOne(d: RecapData) = Card {
+    val (a, n) = d.topArtists.first()
+    val total = d.topArtists.sumOf { it.second }.coerceAtLeast(1)
+    Small(tr("Исполнитель номер один"))
+    CoverImage(d.artistCover[a], size = 220.dp, corner = 110.dp, sizePx = 700)
+    Big(a, 38)
+    Small(tr("$n прослушиваний — ${n * 100 / total} % твоей музыки"), 0.75f)
+}
+
+@Composable
+private fun TopArtists(d: RecapData) = Card {
+    Small(tr("Твои исполнители"))
+    d.topArtists.forEachIndexed { i, (a, n) -> RankRow(i + 1, d.artistCover[a], a, "", n) }
+}
+
+@Composable
+private fun RankRow(place: Int, cover: TrackInfo?, title: String, subtitle: String, n: Int) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("$place", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(40.dp))
+        CoverImage(cover, size = 54.dp, corner = 10.dp, sizePx = 200)
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle.isNotEmpty()) Text(subtitle, color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text("$n", color = Color.White.copy(alpha = 0.8f), fontSize = 16.sp)
+    }
+}
+
+@Composable
+private fun Time(d: RecapData) = Card {
+    val h = d.hour ?: 0
+    val who = when (h) { in 0..4 -> tr("Ночной слушатель"); in 5..10 -> tr("Утренний слушатель"); in 11..16 -> tr("Дневной слушатель"); else -> tr("Вечерний слушатель") }
+    Small(tr("Чаще всего музыка играет"))
+    Big("%02d:00".format(h), 80)
+    Big(who, 30)
+    d.weekday?.let { Small(tr("а больше всего — в") + " " + tr(WEEKDAYS[it]), 0.75f) }
+}
+
+@Composable
+private fun BestDay(d: RecapData) = Card {
+    val (day, ms) = d.bestDay ?: return@Card
+    Small(tr("Самый музыкальный день"))
+    Big("${day.dayOfMonth}.%02d".format(day.monthValue), 80)
+    Small(tr("${ms / 3_600_000} ч ${ms / 60_000 % 60} мин музыки за один день"))
+}
+
+@Composable
+private fun Final(d: RecapData) {
+    val context = LocalContext.current
+    val layer = rememberGraphicsLayer()
+    val scope = rememberCoroutineScope()
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        // the card that is shared as a picture
+        Column(
+            Modifier.fillMaxWidth().drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }
+                .clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF1B5E3C), Color(0xFF6A1B9A)))).padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(d.title, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Text(tr("${d.minutes} минут музыки · ${d.days} дн."), color = Color.White, fontSize = 18.sp)
+            d.topSongs.firstOrNull()?.let { (t, _) -> Text(tr("Песня") + ": " + t.displayTitle + " — " + t.displayArtist, color = Color.White, fontSize = 16.sp, maxLines = 2) }
+            d.topArtists.firstOrNull()?.let { (a, _) -> Text(tr("Исполнитель") + ": " + a, color = Color.White, fontSize = 16.sp) }
+            d.hour?.let { Text(tr("Время: около %02d:00").format(it), color = Color.White, fontSize = 16.sp) }
+            Spacer(Modifier.height(6.dp))
+            Text("Malachite", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+        }
+        Button(
+            onClick = {
+                scope.launch {
+                    runCatching {
+                        val bmp = layer.toImageBitmap().asAndroidBitmap()
+                        val values = ContentValues().apply {
+                            put(MediaStore.Images.Media.DISPLAY_NAME, "Malachite-recap-${System.currentTimeMillis()}.png")
+                            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                            if (android.os.Build.VERSION.SDK_INT >= 29) put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Malachite")
+                        }
+                        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@runCatching
+                        context.contentResolver.openOutputStream(uri)?.use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), tr("Поделиться итогами")))
+                    }
+                }
+            },
+            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+        ) { Text(tr("Поделиться")) }
+    }
+}

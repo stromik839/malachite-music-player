@@ -6010,3 +6010,84 @@ As in other windows
 В окне вдвое шире, чем в высоту (2×1)
 In a window twice as wide as tall (2×1)
 
+Итоги года
+Year summary
+
+Итоги месяца
+Month summary
+
+Твой {}
+Your {}
+
+Год в музыке: сколько, что и когда ты слушал
+A year in music: how much, what and when you listened
+
+Месяц в музыке: сколько, что и когда ты слушал
+A month in music: how much, what and when you listened
+
+Песни по дням считаются с {}.%02d
+Songs are counted by day since {}.%02d
+
+Ты слушал музыку
+You listened to music
+
+минут — это {} ч {} мин, {} дн. с музыкой
+minutes — that is {} h {} min, {} days with music
+
+на {} % больше, чем в прошлом году
+{} % more than last year
+
+на {} % больше, чем в прошлом месяце
+{} % more than last month
+
+на {} % меньше, чем в прошлом году
+{} % less than last year
+
+на {} % меньше, чем в прошлом месяце
+{} % less than last month
+
+{} раз
+{} times
+
+Твои песни
+Your songs
+
+{} прослушиваний — {} % твоей музыки
+{} plays — {} % of your music
+
+Твои исполнители
+Your artists
+
+Ночной слушатель
+Night listener
+
+Утренний слушатель
+Morning listener
+
+Дневной слушатель
+Daytime listener
+
+Вечерний слушатель
+Evening listener
+
+Чаще всего музыка играет
+Music plays most at
+
+а больше всего — в
+and most of all on
+
+{} ч {} мин музыки за один день
+{} h {} min of music in one day
+
+{} минут музыки · {} дн.
+{} minutes of music · {} days
+
+Песня
+Song
+
+Время: около %02d:00
+Time: about %02d:00
+
+Поделиться итогами
+Share the summary
+

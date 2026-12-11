@@ -328,12 +328,11 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
         // left, everything else on the right. Otherwise the usual column, not wider than is comfortable.
         val wide = maxWidth > maxHeight && maxWidth >= 560.dp
         if (wide) {
+            // the buttons on the left, under the thumb of a hand holding the side; the cover on the right
             Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f).fillMaxHeight().padding(vertical = 8.dp), contentAlignment = Alignment.Center) { stage() }
-                Spacer(Modifier.width(18.dp))
                 Column(
-                    Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.Center,
+                    Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                 ) {
                     header()
                     bars()
@@ -342,6 +341,8 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                     transport()
                     bottom()
                 }
+                Spacer(Modifier.width(18.dp))
+                Box(Modifier.weight(1f).fillMaxHeight().padding(vertical = 8.dp), contentAlignment = Alignment.Center) { stage() }
             }
         } else {
             Column(Modifier.widthIn(max = 640.dp).fillMaxHeight().padding(horizontal = 18.dp)) {

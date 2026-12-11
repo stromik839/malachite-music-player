@@ -6073,8 +6073,8 @@ Evening listener
 Чаще всего музыка играет
 Music plays most at
 
-а больше всего — в
-and most of all on
+а больше всего —
+and most of all
 
 {} ч {} мин музыки за один день
 {} h {} min of music in one day
@@ -6097,3 +6097,23 @@ For the video only
 Как в обычном тексте
 As in the usual lyrics
 
+в понедельник
+on Monday
+
+во вторник
+on Tuesday
+
+в среду
+on Wednesday
+
+в четверг
+on Thursday
+
+в пятницу
+on Friday
+
+в субботу
+on Saturday
+
+в воскресенье
+on Sunday

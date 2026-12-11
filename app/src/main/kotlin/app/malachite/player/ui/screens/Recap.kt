@@ -83,7 +83,7 @@ private val GRADIENTS = listOf(
 )
 
 private val MONTHS = listOf("январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь")
-private val WEEKDAYS = listOf("понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье")
+private val WEEKDAYS = listOf("в понедельник", "во вторник", "в среду", "в четверг", "в пятницу", "в субботу", "в воскресенье")
 
 /**
  * The month's or the year's summary as stories, like the music services' yearly summaries: full
@@ -107,7 +107,7 @@ fun RecapScreen(year: Boolean) {
         val topSongs = songs.entries.mapNotNull { e -> byPath[e.key]?.let { it to e.value } }.sortedByDescending { it.second }.take(5)
         val artistPlays = HashMap<String, Int>()
         val artistCover = HashMap<String, TrackInfo>()
-        songs.forEach { (p, n) -> byPath[p]?.let { t -> artistPlays[t.displayArtist] = (artistPlays[t.displayArtist] ?: 0) + n; artistCover.putIfAbsent(t.displayArtist, t) } }
+        songs.forEach { (p, n) -> byPath[p]?.takeIf { it.displayArtist.isNotBlank() }?.let { t -> artistPlays[t.displayArtist] = (artistPlays[t.displayArtist] ?: 0) + n; artistCover.putIfAbsent(t.displayArtist, t) } }
         val week = stats.weekHourMs
         val hours = (0 until 24).map { h -> (0 until 7).sumOf { d -> week.getOrElse(d * 24 + h) { 0L } } }
         val weekdays = (0 until 7).map { d -> (0 until 24).sumOf { h -> week.getOrElse(d * 24 + h) { 0L } } }
@@ -142,9 +142,15 @@ fun RecapScreen(year: Boolean) {
         if (page < cards.lastIndex) page++
     }
     val scope = rememberCoroutineScope()
+    // the whole screen, over the player's own bars
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = { nav.back() },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+    val seed = remember(data) { (data.topSongs.joinToString { it.first.path } + data.minutes + data.title).hashCode() }
     Box(
         Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(GRADIENTS[page % GRADIENTS.size]))
+            .background(GRADIENTS[page % GRADIENTS.size][1])
             .pointerInput(cards.size) {
                 detectTapGestures(
                     onTap = { o -> if (o.x > size.width * 0.33f) { if (page < cards.lastIndex) page++ else nav.back() } else if (page > 0) page-- },
@@ -152,7 +158,8 @@ fun RecapScreen(year: Boolean) {
                 )
             },
     ) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp, vertical = 12.dp)) {
+        MalachiteStone(GRADIENTS[page % GRADIENTS.size][0], seed + page)
+        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp, vertical = 12.dp)) {
             // the stories' bars
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 cards.indices.forEach { i ->
@@ -168,7 +175,53 @@ fun RecapScreen(year: Boolean) {
                         .togetherWith(androidx.compose.animation.fadeOut(tween(200)))
                 }, label = "recap") { p -> cards[p.coerceIn(0, cards.lastIndex)]() }
             }
+            Text("Malachite", color = Color.White.copy(alpha = 0.45f), fontSize = 12.sp,
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp))
         }
+    }
+    }
+}
+
+/**
+ * The background: a slice of malachite – wavy bands around a few centres, light and dark shades of
+ * the card's colour, slowly moving. The bands come from the person's own listening (the seed), so
+ * every summary has its own stone.
+ */
+@Composable
+private fun MalachiteStone(tone: Color, seed: Int) {
+    val r = remember(seed) { java.util.Random(seed.toLong()) }
+    val centres = remember(seed) { List(3) { androidx.compose.ui.geometry.Offset(r.nextFloat(), r.nextFloat()) } }
+    val phases = remember(seed) { FloatArray(8) { r.nextFloat() * 6.28f } }
+    val move = androidx.compose.animation.core.rememberInfiniteTransition(label = "stone")
+    val t by move.animateFloat(0f, 6.2832f, androidx.compose.animation.core.infiniteRepeatable(tween(24000, easing = LinearEasing)), label = "stoneT")
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val dark = androidx.compose.ui.graphics.lerp(tone, Color.Black, 0.72f)
+        val light = androidx.compose.ui.graphics.lerp(tone, Color.White, 0.08f)
+        drawRect(dark)
+        val maxR = size.maxDimension * 1.1f
+        centres.forEachIndexed { ci, c0 ->
+            val c = androidx.compose.ui.geometry.Offset(c0.x * size.width, c0.y * size.height)
+            var radius = maxR * (0.55f + 0.15f * ci)
+            var k = 0
+            while (radius > 8f) {
+                val path = androidx.compose.ui.graphics.Path()
+                val steps = 90
+                for (i in 0..steps) {
+                    val a = i / steps.toFloat() * 6.2832f
+                    val wob = 1f + 0.06f * kotlin.math.sin(a * 3 + phases[k % 8] + t) + 0.04f * kotlin.math.sin(a * 7 + phases[(k + 3) % 8] - t * 0.7f)
+                    val x = c.x + kotlin.math.cos(a) * radius * wob
+                    val y = c.y + kotlin.math.sin(a) * radius * wob
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                path.close()
+                val shade = if (k % 2 == 0) light else androidx.compose.ui.graphics.lerp(tone, Color.Black, 0.35f + 0.25f * ((k / 2) % 2))
+                drawPath(path, shade.copy(alpha = 0.22f + 0.1f * (k % 3)))
+                radius *= 0.86f + 0.04f * ((k * 7 + ci) % 3)
+                k++
+            }
+        }
+        // a soft darkening so the text always reads
+        drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.15f), Color.Black.copy(alpha = 0.55f))))
     }
 }
 
@@ -269,7 +322,7 @@ private fun Time(d: RecapData) = Card {
     Small(tr("Чаще всего музыка играет"))
     Big("%02d:00".format(h), 80)
     Big(who, 30)
-    d.weekday?.let { Small(tr("а больше всего — в") + " " + tr(WEEKDAYS[it]), 0.75f) }
+    d.weekday?.let { Small(tr("а больше всего —") + " " + tr(WEEKDAYS[it]), 0.75f) }
 }
 
 @Composable
@@ -289,16 +342,25 @@ private fun Final(d: RecapData) {
         // the card that is shared as a picture
         Column(
             Modifier.fillMaxWidth().drawWithContent { layer.record { this@drawWithContent.drawContent() }; drawLayer(layer) }
-                .clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF1B5E3C), Color(0xFF6A1B9A)))).padding(22.dp),
+                .clip(RoundedCornerShape(24.dp)).background(Color(0xFF0B1F15)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+          Box(Modifier.fillMaxWidth()) {
+            Box(Modifier.matchParentSize()) { MalachiteStone(Color(0xFF1B5E3C), d.title.hashCode() + d.minutes.toInt()) }
+            Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(d.title, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Text(d.title, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            // the top covers in a row: a summary of the person's own music, hard to fake
+            Row(horizontalArrangement = Arrangement.spacedBy((-14).dp)) { d.topSongs.forEach { (t, _) -> CoverImage(t, size = 54.dp, corner = 27.dp, sizePx = 200) } }
             Text(tr("${d.minutes} минут музыки · ${d.days} дн."), color = Color.White, fontSize = 18.sp)
-            d.topSongs.firstOrNull()?.let { (t, _) -> Text(tr("Песня") + ": " + t.displayTitle + " — " + t.displayArtist, color = Color.White, fontSize = 16.sp, maxLines = 2) }
+            d.topSongs.firstOrNull()?.let { (t, _) -> Text(tr("Песня") + ": " + t.displayTitle + " — " + t.displayArtist, color = Color.White, fontSize = 16.sp, textAlign = TextAlign.Center) }
             d.topArtists.firstOrNull()?.let { (a, _) -> Text(tr("Исполнитель") + ": " + a, color = Color.White, fontSize = 16.sp) }
             d.hour?.let { Text(tr("Время: около %02d:00").format(it), color = Color.White, fontSize = 16.sp) }
             Spacer(Modifier.height(6.dp))
             Text("Malachite", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+            }
+          }
         }
         Button(
             onClick = {

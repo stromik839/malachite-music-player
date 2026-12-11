@@ -166,6 +166,9 @@ fun LyricsPanel(t: TrackInfo, speed: Float = 1f, pos: () -> Long) {
             TextButton(onClick = { searchJob?.cancel(); searching = false; offline = false }) { Text(tr("Отмена")) }
         }
         l == null || l.lines.isEmpty() -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // no lyrics: the cover keeps the place (an empty panel with two buttons looked broken)
+            app.malachite.player.ui.components.CoverImage(t, size = 220.dp, corner = 18.dp, sizePx = 600)
+            Spacer(Modifier.height(4.dp))
             Text(if (notFound) tr("Текст не найден автоматически") else if (user.noLyrics) tr("Отмечено: без текста") else tr("Текста пока нет"),
                 style = MaterialTheme.typography.titleMedium)
             Button(onClick = { search() }) { Text(tr("Найти текст")) }

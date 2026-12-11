@@ -339,7 +339,8 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                     header()
                     // a low window (a 2×1 one): the bars are lower and the title may take two lines,
                     // so everything down to the bottom buttons fits without being cut
-                    if (visualizerOn && !ring && roomHeight >= 300.dp) {
+                    // too low a window (a 2×1 one on a phone): no bars, so the bottom buttons fit
+                    if (visualizerOn && !ring && roomHeight >= 420.dp) {
                         visualizer(Modifier.fillMaxWidth().height(minOf(settings.visualizerHeightDp.coerceIn(48, 200).dp, roomHeight * 0.2f)).padding(top = 4.dp))
                     }
                     title(2)

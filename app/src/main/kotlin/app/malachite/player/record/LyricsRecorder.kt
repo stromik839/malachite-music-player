@@ -160,6 +160,11 @@ class RecordService : Service() {
             setInteger(MediaFormat.KEY_BIT_RATE, (w * h * 8).coerceIn(4_000_000, 16_000_000))
             setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+            // frames in their own order: an encoder that reorders them (B-frames) plus the times made
+            // to only go up showed the lyrics jumping back and forth
+            if (Build.VERSION.SDK_INT >= 29) setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
+            setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
+            setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel41)
         }
         val enc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         enc.configure(fmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
@@ -273,8 +278,8 @@ class RecordService : Service() {
                 i >= 0 -> {
                     val out = enc.getOutputBuffer(i)
                     if (out != null && info.size > 0 && track >= 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
-                        if (info.presentationTimeUs <= lastUs && lastUs > 0) info.presentationTimeUs = lastUs + 1
-                        lastUs = info.presentationTimeUs
+                        // the encoder's own times, untouched (it knows the order of its frames)
+                        lastUs = maxOf(lastUs, info.presentationTimeUs)
                         muxer!!.writeSampleData(track, out, info)
                     }
                     enc.releaseOutputBuffer(i, false)

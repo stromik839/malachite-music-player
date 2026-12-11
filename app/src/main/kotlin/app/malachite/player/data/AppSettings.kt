@@ -70,6 +70,10 @@ enum class FontChoice(val title: String) { SYSTEM(tr("Системный")), SAN
 @Serializable
 enum class NavPosition(val title: String) { BOTTOM(tr("Снизу")), TOP(tr("Сверху")), LEFT(tr("Слева")), RIGHT(tr("Справа")) }
 
+/** Where the tab panel goes in a window twice as wide as it is tall (a 2×1 window). */
+@Serializable
+enum class WideNav(val title: String) { BOTTOM(tr("Снизу")), TOP(tr("Сверху")), SAME(tr("Как в остальных окнах")) }
+
 @Serializable
 enum class LyricsAlign(val title: String) { START(tr("Слева")), CENTER(tr("По центру")), END(tr("Справа")) }
 
@@ -352,6 +356,8 @@ data class AppSettings(
     val navPosition: NavPosition = NavPosition.RIGHT,
     /** On wide or low windows (tablet, laptop, phone on its side) the panel moves to the side by itself. */
     val navAuto: Boolean = true,
+    /** The tab panel in a window twice as wide as tall (2×1). */
+    val navWide: WideNav = WideNav.BOTTOM,
     val tabs: List<Tab> = listOf(Tab.SONGS, Tab.ALBUMS, Tab.ARTISTS, Tab.FAVORITES, Tab.PLAYLISTS, Tab.HEAL, Tab.STATS, Tab.ADD, Tab.PROCESSES),
     /** The statistics tab was put on the panel once (for those who had their own set of tabs already). */
     val statsTabAdded: Boolean = true,

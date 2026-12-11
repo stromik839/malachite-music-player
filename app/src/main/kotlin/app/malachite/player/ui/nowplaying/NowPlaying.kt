@@ -255,10 +255,11 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
     val bars: @Composable () -> Unit = {
         if (visualizerOn && !ring) visualizer(Modifier.fillMaxWidth().height(settings.visualizerHeightDp.coerceIn(48, 200).dp).padding(top = 8.dp))
     }
-    val title: @Composable () -> Unit = {
+    val title: @Composable (Int) -> Unit = { lines ->
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(t.displayTitle, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(t.displayTitle, style = if (lines > 1) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold, maxLines = lines, overflow = TextOverflow.Ellipsis)
                 Text(t.displayArtist, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.clickable { nav.push(Screen.ArtistDetail(TextFold.strictKey(t.groupArtist))) })
             }
@@ -335,8 +336,12 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                     verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                 ) {
                     header()
-                    bars()
-                    title()
+                    // a low window (a 2×1 one): the bars are lower and the title may take two lines,
+                    // so everything down to the bottom buttons fits without being cut
+                    if (visualizerOn && !ring && maxHeight >= 300.dp) {
+                        visualizer(Modifier.fillMaxWidth().height(minOf(settings.visualizerHeightDp.coerceIn(48, 200).dp, maxHeight * 0.2f)).padding(top = 4.dp))
+                    }
+                    title(2)
                     seek()
                     transport()
                     bottom()
@@ -363,7 +368,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { stage() }
                     bars()
                 }
-                title()
+                title(1)
                 seek()
                 transport()
                 bottom()

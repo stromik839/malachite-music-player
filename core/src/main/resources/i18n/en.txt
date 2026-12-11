@@ -6004,3 +6004,9 @@ Saving the video…
 Записать видео
 Record a video
 
+Как в остальных окнах
+As in other windows
+
+В окне вдвое шире, чем в высоту (2×1)
+In a window twice as wide as tall (2×1)
+

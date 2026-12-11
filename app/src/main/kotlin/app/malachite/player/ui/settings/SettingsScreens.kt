@@ -329,6 +329,10 @@ fun SettingsMenuScreen() {
         Group(tr("Положение панели вкладок")) {
             NavPosition.entries.forEach { p -> RadioRow(p.title, s.navPosition, p) { v -> up { it.copy(navPosition = v) } } }
             SwitchRow(tr("Подписи под значками"), s.showTabLabels) { v -> up { it.copy(showTabLabels = v) } }
+            Hint(tr("В окне вдвое шире, чем в высоту (2×1)"))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                app.malachite.player.data.WideNav.entries.forEach { w -> FilterChip(s.navWide == w, { up { it.copy(navWide = w) } }, label = { Text(w.title) }) }
+            }
             SwitchRow(tr("Мини-плеер над содержимым"), s.miniPlayerOnTop, tr("Иначе — под содержимым, рядом с панелью")) { v -> up { it.copy(miniPlayerOnTop = v) } }
             SwitchRow(
                 tr("На широком экране — сбоку сама"), s.navAuto,

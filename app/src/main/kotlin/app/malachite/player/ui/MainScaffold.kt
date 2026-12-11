@@ -178,7 +178,11 @@ fun MainScaffold() {
     // (a bottom bar would eat the little height there is). The user's own "left / right" stays.
     val window = androidx.compose.ui.platform.LocalConfiguration.current
     val roomy = window.screenWidthDp >= 600 || (window.screenWidthDp > window.screenHeightDp && window.screenHeightDp < 480)
-    val navPosition = if (settings.navAuto && roomy && (settings.navPosition == NavPosition.BOTTOM || settings.navPosition == NavPosition.TOP)) {
+    // a window twice as wide as tall (2×1): the panel where the user wants it there (below by default)
+    val wideShort = window.screenWidthDp >= window.screenHeightDp * 1.6f
+    val navPosition = if (wideShort && settings.navWide != app.malachite.player.data.WideNav.SAME) {
+        if (settings.navWide == app.malachite.player.data.WideNav.TOP) NavPosition.TOP else NavPosition.BOTTOM
+    } else if (settings.navAuto && roomy && (settings.navPosition == NavPosition.BOTTOM || settings.navPosition == NavPosition.TOP)) {
         NavPosition.LEFT
     } else settings.navPosition
     val navBar: @Composable () -> Unit = {

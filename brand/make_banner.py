@@ -15,15 +15,15 @@ import subprocess
 
 # ---------------- TEXTS ----------------
 TITLE = "Malachite"
-LINES = ["Офлайн-плеер, который сам", "наводит порядок в музыке."]
-PILLS = ["v0.2", "Android 8+", "Без рекламы"]
-SONG, ARTIST, ALBUM = "Северный ветер", "Тихий берег", "Огни над водой"
+LINES = ["An offline player that tidies", "your music library by itself."]
+PILLS = ["v0.2", "Android 8+", "No ads"]
+SONG, ARTIST, ALBUM = "Northern Wind", "Quiet Shore", "Lights over Water"
 LYRICS = [  # (text, state): past, note (the break being played), next
-    ("Мы шли по краю ночи", "past"),
-    ("И город спал без нас", "past"),
+    ("We walked along the night", "past"),
+    ("The city slept alone", "past"),
     ("", "note"),
-    ("Скажи, что это лето", "next"),
-    ("Не кончится сейчас", "next"),
+    ("Tell me it is summer", "next"),
+    ("And it will never end", "next"),
 ]
 NOTE_FILL = 0.62
 
@@ -77,7 +77,7 @@ def phone(x, y, w, h):
            f'<rect width="{w}" height="{h}" rx="64" fill="#050606" stroke="{LINE}" stroke-width="3"/>',
            f'<rect x="14" y="14" width="{w - 28}" height="{h - 28}" rx="52" fill="url(#screen)"/>']
     cx = w / 2
-    out.append(text(cx, 92, "Сейчас играет", 22, T3, anchor="middle"))
+    out.append(text(cx, 92, "Now playing", 22, T3, anchor="middle"))
     out.append(text(cx, 126, ALBUM, 26, T2, anchor="middle"))
     # the break is being played: its note stands in the middle of the lyrics, the lines around dim
     area_top, area_bottom = 160, h - 380

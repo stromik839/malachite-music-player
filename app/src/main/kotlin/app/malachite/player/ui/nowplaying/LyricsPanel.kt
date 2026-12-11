@@ -281,8 +281,11 @@ private fun LyricsLines(
             // the frame's top is the album line's baseline: the tails of its letters (у, д, р) hang
             // below it, so the video starts a little lower
             val tails = 10 * density.density
+            // the same room above and below the line being sung, so it sits right in the middle of the video
+            val anchor = (frameTop + (frameBottom - frameTop) * (0.5f + s.lyricsAnchorShift.coerceIn(-0.4f, 0.4f))).coerceIn(0f, heightPx)
+            val half = minOf(anchor - (frameTop + tails), frameBottom - anchor).coerceAtLeast(40 * density.density)
             app.malachite.player.record.LyricsRecorder.frameOnScreen = android.graphics.Rect(
-                (p.left + at[0]).toInt(), (p.top + frameTop + tails + at[1]).toInt(), (p.right + at[0]).toInt(), (p.top + frameBottom + at[1]).toInt(),
+                (p.left + at[0]).toInt(), (p.top + anchor - half + at[1]).toInt(), (p.right + at[0]).toInt(), (p.top + anchor + half + at[1]).toInt(),
             )
         }
         val shift = s.lyricsAnchorShift.coerceIn(-0.4f, 0.4f)
@@ -602,6 +605,31 @@ private fun LyricRow(
         }
     }
     Box(Modifier.fillMaxWidth().then(app.malachite.player.ui.components.A11yGroup).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(vertical = 8.dp, horizontal = 6.dp)) {
+        // the mark of a favourite line: its own layer, softened together with the words
+        // (drawn with the words it stayed sharp over their ready blurred picture)
+        if (marked) Box(
+            Modifier.matchParentSize().graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                this.alpha = alpha
+                transformOrigin = TransformOrigin(
+                    when (align) {
+                        TextAlign.Center -> 0.5f
+                        TextAlign.End -> 1f
+                        else -> 0f
+                    },
+                    0.5f,
+                )
+                if (Build.VERSION.SDK_INT >= 31) {
+                    val v = blur.value
+                    renderEffect = if (v > 0.01f) LineBlur.effect((v * BlurBaker.STEP_DP).dp.toPx()) else null
+                    clip = false
+                }
+            }.drawBehind {
+                val lay = layout
+                if (lay != null) drawLineMark(lay, s.lineMarkStyle, markColor, s.lineMarkThickness.dp.toPx())
+            },
+        )
         Text(
             text,
             onTextLayout = { layout = it },
@@ -627,9 +655,6 @@ private fun LyricRow(
                     },
                     0.5f,
                 )
-            }.drawBehind {
-                val lay = layout
-                if (marked && lay != null) drawLineMark(lay, s.lineMarkStyle, markColor, s.lineMarkThickness.dp.toPx())
             }.drawWithContent {
                 // a blurred line: its ready pictures (two of them while it glides between steps)
                 val v = blur.value

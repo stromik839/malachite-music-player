@@ -165,6 +165,11 @@ class RecordService : Service() {
             setInteger(MediaFormat.KEY_BIT_RATE, (w * h * 8).coerceIn(4_000_000, 16_000_000))
             setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
             setInteger(MediaFormat.KEY_OPERATING_RATE, FPS)
+            // ordinary screen colours, said outright: without it some players took the video for another
+            // colour space and showed it darker
+            setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT709)
+            setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
+            setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
             // frames in their own order: an encoder that reorders them (B-frames) plus the times made
             // to only go up showed the lyrics jumping back and forth

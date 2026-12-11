@@ -245,7 +245,12 @@ class PlaybackService : MediaSessionService() {
 
             // the buttons in the notification show the current mode
             override fun onRepeatModeChanged(repeatMode: Int) { session?.setCustomLayout(modeButtons()); saveQueueSoon() }
-            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) { session?.setCustomLayout(modeButtons()); saveQueueSoon() }
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                // switched on again: a new order, not the one from last time
+                if (shuffleModeEnabled && graph.settings.value.reshuffle && player.mediaItemCount > 1)
+                    player.setShuffleOrder(androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder(player.mediaItemCount, System.nanoTime()))
+                session?.setCustomLayout(modeButtons()); saveQueueSoon()
+            }
         })
         AudioEffects.attach(this, player.audioSessionId)
         instance = this

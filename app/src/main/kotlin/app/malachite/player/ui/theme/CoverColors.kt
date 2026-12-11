@@ -28,7 +28,7 @@ object CoverColors {
     /** Covers no colours could be taken from. */
     private val none = android.util.LruCache<String, Boolean>(64)
 
-    private fun k(cover: String, shade: Shade) = "$cover|$shade"
+    private fun k(cover: String, shade: Shade) = "$cover|$shade|$coverPick"
 
     fun cached(cover: String, shade: Shade): ColorScheme? = schemes.get(k(cover, shade))
 

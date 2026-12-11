@@ -14,6 +14,10 @@ import java.io.File
 @Serializable
 enum class ThemeMode { DARK, AMOLED, LIGHT, SYSTEM }
 
+/** Which colour of the cover becomes the accent. */
+@Serializable
+enum class CoverPick { MOST, VIVID, SOFT }
+
 /** Built-in accent colours: the default malachite green plus the rainbow. */
 @Serializable
 enum class AccentPreset(val title: String, val argb: Long) {
@@ -316,6 +320,9 @@ data class AppSettings(
     val customBackground: Long? = null,
     val customSurface: Long? = null,
     val coverColorsInPlayer: Boolean = true,
+    val coverPick: CoverPick = CoverPick.MOST,
+    /** Switching shuffle on again mixes the songs anew. */
+    val reshuffle: Boolean = true,
     val iconColor: IconColor = IconColor.ACCENT,
     val menuFont: FontChoice = FontChoice.SYSTEM,
     val menuFontFile: String? = null,

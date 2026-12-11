@@ -180,6 +180,11 @@ fun SettingsAppearanceScreen() {
                 tr("Акцент, фон и панели всего приложения берут оттенки обложки играющей песни и плавно меняются вместе с ней — тогда тема подходит к размытому фону. Свои цвета панелей на это время отдыхают; нет песни или обложки — цвета из настроек"),
             ) { v -> up { it.copy(coverColorsEverywhere = v) } }
         }
+        Group(tr("Акцент из обложки")) {
+            RadioRow(tr("Цвет, которого больше всего"), s.coverPick, app.malachite.player.data.CoverPick.MOST) { v -> up { it.copy(coverPick = v) } }
+            RadioRow(tr("Самый яркий цвет"), s.coverPick, app.malachite.player.data.CoverPick.VIVID) { v -> up { it.copy(coverPick = v) } }
+            RadioRow(tr("Спокойный цвет"), s.coverPick, app.malachite.player.data.CoverPick.SOFT) { v -> up { it.copy(coverPick = v) } }
+        }
         Group(tr("Тема меню")) {
             RadioRow(tr("Тёмная (по умолчанию)"), s.themeMode, ThemeMode.DARK) { v -> up { it.copy(themeMode = v) } }
             RadioRow(tr("Тёмная AMOLED (чёрный фон)"), s.themeMode, ThemeMode.AMOLED) { v -> up { it.copy(themeMode = v) } }
@@ -676,6 +681,10 @@ fun SettingsPlaybackScreen() {
         DislikedGroup()
         Group(tr("Прочее")) {
             SwitchRow(tr("Пропускать тишину"), s.skipSilence) { v -> g.player.setSkipSilence(v) }
+            SwitchRow(
+                tr("Перемешивать заново"), s.reshuffle,
+                tr("Выключил и снова включил перемешивание — песни идут в новом порядке"),
+            ) { v -> up { it.copy(reshuffle = v) } }
             SwitchRow(tr("Продолжать с того же места после перезапуска"), s.resumeLastSession) { v -> up { it.copy(resumeLastSession = v) } }
             SwitchRow(
                 tr("Цвета обложки в уведомлении"), s.notificationCoverColors,

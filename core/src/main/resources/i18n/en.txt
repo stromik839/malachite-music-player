@@ -6117,3 +6117,21 @@ on Saturday
 
 в воскресенье
 on Sunday
+
+Акцент из обложки
+Accent from the cover
+
+Цвет, которого больше всего
+The colour there is most of
+
+Самый яркий цвет
+The brightest colour
+
+Спокойный цвет
+A calm colour
+
+Перемешивать заново
+Shuffle anew
+
+Выключил и снова включил перемешивание — песни идут в новом порядке
+Turn shuffle off and on again and the songs play in a new order

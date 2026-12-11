@@ -106,10 +106,22 @@ fun AppSettings.menuScheme(systemDark: Boolean): ColorScheme = schemeFromSeed(
     customSurface?.let { Color(it.toInt()) },
 )
 
+/** Which colour of a cover is the accent (set from the settings). */
+@Volatile var coverPick: app.malachite.player.data.CoverPick = app.malachite.player.data.CoverPick.MOST
+
 /** Colours taken from the album cover (kept per song by [CoverColors]). */
 fun coverScheme(bitmap: Bitmap, shade: Shade): ColorScheme? {
     val p = runCatching { Palette.from(bitmap).maximumColorCount(16).generate() }.getOrNull() ?: return null
-    val seedInt = p.vibrantSwatch?.rgb ?: p.lightVibrantSwatch?.rgb ?: p.dominantSwatch?.rgb ?: return null
+    val vivid = p.vibrantSwatch?.rgb ?: p.lightVibrantSwatch?.rgb ?: p.dominantSwatch?.rgb
+    val seedInt = when (coverPick) {
+        // the colour that covers most of the picture (not a few red lines in the corner of a blue cover);
+        // greys, near-black and near-white say nothing and are passed over
+        app.malachite.player.data.CoverPick.MOST -> p.swatches
+            .filter { it.hsl[1] > 0.18f && it.hsl[2] in 0.12f..0.88f }
+            .maxByOrNull { it.population }?.rgb ?: p.dominantSwatch?.rgb ?: vivid
+        app.malachite.player.data.CoverPick.VIVID -> vivid
+        app.malachite.player.data.CoverPick.SOFT -> p.mutedSwatch?.rgb ?: p.lightMutedSwatch?.rgb ?: p.dominantSwatch?.rgb ?: vivid
+    } ?: return null
     val bgSwatch = p.darkMutedSwatch ?: p.darkVibrantSwatch ?: p.mutedSwatch ?: p.dominantSwatch
     // A black-and-white cover (a pencil drawing on white paper, a grey photo) used to give a light
     // brown or light red theme: the faint tone of the paper or the noise of the picture was taken

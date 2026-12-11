@@ -88,6 +88,7 @@ class MainActivity : ComponentActivity() {
             // until the player says which song it has, the colours shown last (not the settings' green);
             // not while the data is locked: the screen asking for the password stays in the settings' colours
             // and they change only while no list is moving (see rememberSettledScheme)
+            app.malachite.player.ui.theme.coverPick = settings.coverPick
             val coverColours = app.malachite.player.ui.theme.rememberSettledScheme(
                 app.malachite.player.ui.theme.rememberCoverScheme(
                     playingTrack, settings.shade(androidx.compose.foundation.isSystemInDarkTheme()), settings.coverColorsEverywhere,

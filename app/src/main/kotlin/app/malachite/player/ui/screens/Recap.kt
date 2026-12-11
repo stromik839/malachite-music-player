@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -95,7 +96,9 @@ private val WEEKDAYS = listOf("в понедельник", "во вторник"
 fun RecapScreen(year: Boolean) {
     val g = MalachiteApp.graph
     val nav = LocalNavigator.current
-    val stats by Stats.state.collectAsState()
+    // taken once on opening: while a song plays the numbers change every few seconds, and working the
+    // whole summary out again each time made the cards stutter
+    val stats = remember { Stats.state.value }
     val tracks by g.library.tracks.collectAsState()
     val data = remember(stats, tracks, year) {
         val today = LocalDate.now()
@@ -148,7 +151,7 @@ fun RecapScreen(year: Boolean) {
         onDismissRequest = { nav.back() },
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-    val seed = remember(data) { (data.topSongs.joinToString { it.first.path } + data.minutes + data.title).hashCode() }
+    val seed = remember(data.title, data.topSongs.firstOrNull()?.first?.path) { (data.topSongs.joinToString { it.first.path } + data.title).hashCode() }
     Box(
         Modifier.fillMaxSize()
             .background(GRADIENTS[page % GRADIENTS.size][1])
@@ -190,40 +193,58 @@ fun RecapScreen(year: Boolean) {
  */
 @Composable
 private fun MalachiteStone(tone: Color, seed: Int) {
-    val r = remember(seed) { java.util.Random(seed.toLong()) }
-    val centres = remember(seed) { List(3) { androidx.compose.ui.geometry.Offset(r.nextFloat(), r.nextFloat()) } }
-    val phases = remember(seed) { FloatArray(8) { r.nextFloat() * 6.28f } }
+    // java.util.Random gives nearly the same first numbers for neighbouring seeds: mixed first,
+    // so every page gets a stone of its own
+    val mixed = remember(seed) { (seed.toLong() * -7046029254386353131L) xor 0x5DEECE66DL }
     val move = androidx.compose.animation.core.rememberInfiniteTransition(label = "stone")
-    val t by move.animateFloat(0f, 6.2832f, androidx.compose.animation.core.infiniteRepeatable(tween(24000, easing = LinearEasing)), label = "stoneT")
-    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-        val dark = androidx.compose.ui.graphics.lerp(tone, Color.Black, 0.72f)
-        val light = androidx.compose.ui.graphics.lerp(tone, Color.White, 0.08f)
-        drawRect(dark)
-        val maxR = size.maxDimension * 1.1f
-        centres.forEachIndexed { ci, c0 ->
-            val c = androidx.compose.ui.geometry.Offset(c0.x * size.width, c0.y * size.height)
-            var radius = maxR * (0.55f + 0.15f * ci)
-            var k = 0
-            while (radius > 8f) {
-                val path = androidx.compose.ui.graphics.Path()
-                val steps = 90
-                for (i in 0..steps) {
-                    val a = i / steps.toFloat() * 6.2832f
-                    val wob = 1f + 0.06f * kotlin.math.sin(a * 3 + phases[k % 8] + t) + 0.04f * kotlin.math.sin(a * 7 + phases[(k + 3) % 8] - t * 0.7f)
-                    val x = c.x + kotlin.math.cos(a) * radius * wob
-                    val y = c.y + kotlin.math.sin(a) * radius * wob
-                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    val t by move.animateFloat(0f, 6.2832f, androidx.compose.animation.core.infiniteRepeatable(tween(30000, easing = LinearEasing)), label = "stoneT")
+    // the bands are made once for a size; only the finished picture glides a little (no redrawing)
+    Box(
+        Modifier.fillMaxSize().graphicsLayer {
+            scaleX = 1.18f; scaleY = 1.18f
+            translationX = kotlin.math.sin(t) * size.width * 0.05f
+            translationY = kotlin.math.cos(t * 1f) * size.height * 0.03f
+        }.drawWithCache {
+            val r = java.util.Random(mixed)
+            val dark = androidx.compose.ui.graphics.lerp(tone, Color.Black, 0.72f)
+            val light = androidx.compose.ui.graphics.lerp(tone, Color.White, 0.08f)
+            val maxR = size.maxDimension * (0.9f + r.nextFloat() * 0.4f)
+            val bands = ArrayList<Pair<androidx.compose.ui.graphics.Path, Color>>()
+            repeat(2 + r.nextInt(3)) { ci ->
+                val cx = r.nextFloat() * size.width
+                val cy = r.nextFloat() * size.height
+                val f1 = 2 + r.nextInt(4)
+                val f2 = 5 + r.nextInt(5)
+                val p1 = r.nextFloat() * 6.28f
+                val p2 = r.nextFloat() * 6.28f
+                val stretch = 0.75f + r.nextFloat() * 0.5f
+                var radius = maxR * (0.45f + 0.2f * r.nextFloat())
+                var k = 0
+                while (radius > 10f && k < 40) {
+                    val path = androidx.compose.ui.graphics.Path()
+                    val steps = 72
+                    for (i in 0..steps) {
+                        val a = i / steps.toFloat() * 6.2832f
+                        val wob = 1f + 0.07f * kotlin.math.sin(a * f1 + p1 + k * 0.35f) + 0.035f * kotlin.math.sin(a * f2 + p2 - k * 0.2f)
+                        val x = cx + kotlin.math.cos(a) * radius * wob * stretch
+                        val y = cy + kotlin.math.sin(a) * radius * wob
+                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    path.close()
+                    val shade = if (k % 2 == 0) light else androidx.compose.ui.graphics.lerp(tone, Color.Black, 0.3f + 0.3f * r.nextFloat())
+                    bands += path to shade.copy(alpha = 0.18f + 0.14f * r.nextFloat())
+                    radius *= 0.8f + 0.1f * r.nextFloat()
+                    k++
                 }
-                path.close()
-                val shade = if (k % 2 == 0) light else androidx.compose.ui.graphics.lerp(tone, Color.Black, 0.35f + 0.25f * ((k / 2) % 2))
-                drawPath(path, shade.copy(alpha = 0.22f + 0.1f * (k % 3)))
-                radius *= 0.86f + 0.04f * ((k * 7 + ci) % 3)
-                k++
             }
-        }
-        // a soft darkening so the text always reads
-        drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.15f), Color.Black.copy(alpha = 0.55f))))
-    }
+            val shadeOver = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.15f), Color.Black.copy(alpha = 0.55f)))
+            onDrawBehind {
+                drawRect(dark)
+                bands.forEach { (path, c) -> drawPath(path, c) }
+                drawRect(shadeOver)
+            }
+        },
+    )
 }
 
 @Composable
@@ -347,7 +368,7 @@ private fun Final(d: RecapData) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
           Box(Modifier.fillMaxWidth()) {
-            Box(Modifier.matchParentSize()) { MalachiteStone(Color(0xFF1B5E3C), d.title.hashCode() + d.minutes.toInt()) }
+            Box(Modifier.matchParentSize()) { MalachiteStone(Color(0xFF1B5E3C), d.title.hashCode() * 31 + 7) }
             Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {

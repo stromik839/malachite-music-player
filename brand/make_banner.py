@@ -18,11 +18,11 @@ TITLE = "Malachite"
 LINES = ["Офлайн-плеер, который сам", "наводит порядок в музыке."]
 PILLS = ["v0.2", "Android 8+", "Без рекламы"]
 SONG, ARTIST, ALBUM = "Северный ветер", "Тихий берег", "Огни над водой"
-LYRICS = [  # (text, state): past, now, note, next
+LYRICS = [  # (text, state): past, note (the break being played), next
     ("Мы шли по краю ночи", "past"),
     ("И город спал без нас", "past"),
     ("", "note"),
-    ("Скажи, что это лето", "now"),
+    ("Скажи, что это лето", "next"),
     ("Не кончится сейчас", "next"),
 ]
 NOTE_FILL = 0.62
@@ -79,20 +79,20 @@ def phone(x, y, w, h):
     cx = w / 2
     out.append(text(cx, 92, "Сейчас играет", 22, T3, anchor="middle"))
     out.append(text(cx, 126, ALBUM, 26, T2, anchor="middle"))
-    ly = 230
-    for s, state in LYRICS:
+    # the break is being played: its note stands in the middle of the lyrics, the lines around dim
+    area_top, area_bottom = 160, h - 380
+    step, note_h = 66, 104
+    heights = [note_h if st == "note" else step for _, st in LYRICS]
+    k = [st for _, st in LYRICS].index("note")
+    mid = (area_top + area_bottom) / 2
+    y = mid - sum(heights[:k]) - note_h / 2
+    for (s_, state), hh in zip(LYRICS, heights):
         if state == "note":
-            out.append(note(cx, ly - 6, 76, NOTE_FILL))
-            ly += 92
-            continue
-        size, fill, op = (40, T1, 1) if state == "now" else (34, T1, 0.32 if state == "past" else 0.5)
-        if state == "now":
-            # the sung part of the line in the accent
-            out.append(f'<text x="{cx}" y="{ly}" font-family="{FONT}" font-size="{size}" font-weight="700" text-anchor="middle" xml:space="preserve">'
-                       f'<tspan fill="{ACCENT_SOFT}">{esc(s[:11])}</tspan><tspan fill="{T1}">{esc(s[11:])}</tspan></text>')
+            out.append(note(cx, y + hh / 2, 84, NOTE_FILL))
         else:
-            out.append(text(cx, ly, s, size, fill, 600, "middle", f'fill-opacity="{op}"'))
-        ly += 66
+            op = 0.3 if state == "past" else 0.5
+            out.append(text(cx, y + hh / 2 + 12, s_, 34, T1, 600, "middle", f'fill-opacity="{op}"'))
+        y += hh
     by = h - 330
     out.append(text(48, by, SONG, 38, T1, 700))
     out.append(text(48, by + 44, ARTIST, 28, ACCENT_SOFT))

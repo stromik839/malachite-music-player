@@ -266,6 +266,15 @@ private fun LyricsLines(
         // covers the bottom of the panel, so the panel's own middle was too low). The setting
         // moves it higher or lower from there.
         val (frameTop, frameBottom) = LyricsGuide.frame(panel, capsuleTop, heightPx)
+        // where the frame is on the screen, for a video of the lyrics
+        val view = androidx.compose.ui.platform.LocalView.current
+        androidx.compose.runtime.SideEffect {
+            val p = panel ?: return@SideEffect
+            val at = IntArray(2).also { view.getLocationOnScreen(it) }
+            app.malachite.player.record.LyricsRecorder.frameOnScreen = android.graphics.Rect(
+                (p.left + at[0]).toInt(), (p.top + frameTop + at[1]).toInt(), (p.right + at[0]).toInt(), (p.top + frameBottom + at[1]).toInt(),
+            )
+        }
         val shift = s.lyricsAnchorShift.coerceIn(-0.4f, 0.4f)
         val anchorPx = (frameTop + (frameBottom - frameTop) * (0.5f + shift)).coerceIn(0f, heightPx)
         // half of an ordinary line, so the first and the last line can reach the anchor too
@@ -410,6 +419,31 @@ private fun LyricsLines(
             contentColor = MaterialTheme.colorScheme.onSurface,
             shadowElevation = 6.dp,
         ) {
+            // while a video is being recorded the capsule shows it (it is below the frame: not in the video)
+            val rec by app.malachite.player.record.LyricsRecorder.status.collectAsState()
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            LaunchedEffect(rec) {
+                when (val r = rec) {
+                    is app.malachite.player.record.LyricsRecorder.Status.Saved -> { nav.toast(tr("Видео сохранено: ${r.where}")); app.malachite.player.record.LyricsRecorder.set(app.malachite.player.record.LyricsRecorder.Status.Idle) }
+                    is app.malachite.player.record.LyricsRecorder.Status.Failed -> { nav.toast(tr("Видео не записалось: ${r.why}")); app.malachite.player.record.LyricsRecorder.set(app.malachite.player.record.LyricsRecorder.Status.Idle) }
+                    else -> Unit
+                }
+            }
+            if (rec is app.malachite.player.record.LyricsRecorder.Status.Recording || rec is app.malachite.player.record.LyricsRecorder.Status.Saving) {
+                var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+                LaunchedEffect(rec) { while (true) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(500) } }
+                Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val r = rec
+                    if (r is app.malachite.player.record.LyricsRecorder.Status.Recording) {
+                        val sec = ((now - r.sinceMs) / 1000).coerceAtLeast(0)
+                        Text("● " + "%d:%02d".format(sec / 60, sec % 60), color = Color(0xFFE53935), style = MaterialTheme.typography.labelLarge)
+                        TextButton(onClick = { app.malachite.player.record.LyricsRecorder.stop(ctx) }) { Text(tr("Остановить запись")) }
+                    } else {
+                        Text(tr("Сохраняю видео…"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(12.dp))
+                    }
+                }
+                return@Surface
+            }
             // the shift itself can be tapped and typed in (tapping ±0.1 s thirty times is no fun)
             var typing by remember { mutableStateOf(false) }
             val tight = PaddingValues(horizontal = 8.dp)

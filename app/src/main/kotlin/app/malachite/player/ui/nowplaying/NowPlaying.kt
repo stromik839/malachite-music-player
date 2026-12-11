@@ -967,6 +967,22 @@ private fun LyricsPositionPanel(modifier: Modifier) {
             }
             androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = { g.settings.update { it.copy(lyricsAnchorShift = 0f) } }) { Text(tr("Посередине")) }
+                // a video of exactly this frame: Android asks once for the screen, the grid goes away
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+                    val data = r.data
+                    if (r.resultCode == android.app.Activity.RESULT_OK && data != null) {
+                        // the grid goes first, the recording starts once it is gone
+                        LyricsGuide.adjusting = false
+                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                            app.malachite.player.record.LyricsRecorder.start(ctx, r.resultCode, data)
+                        }, 450)
+                    }
+                }
+                TextButton(onClick = {
+                    val mpm = ctx.getSystemService(android.media.projection.MediaProjectionManager::class.java)
+                    ask.launch(mpm.createScreenCaptureIntent())
+                }) { Text(tr("Записать видео")) }
                 androidx.compose.material3.Button(onClick = { LyricsGuide.adjusting = false }) { Text(tr("Готово")) }
             }
         }

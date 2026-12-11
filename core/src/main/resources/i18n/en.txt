@@ -5974,3 +5974,33 @@ Whole-line highlight
 В «Тексты песен» → выделение слов — новый вариант «Вся строка сразу»: строка целиком загорается, пока поётся, без заливки по словам.
 In «Lyrics» → word highlight there is a new choice, «Whole line at once»: the whole line lights up while it is sung, without filling word by word.
 
+Не найдена рамка текста
+The lyrics frame was not found
+
+Запись видео
+Video recording
+
+Идёт запись текста песни
+Recording the lyrics
+
+Нет разрешения на запись экрана
+No permission to record the screen
+
+Нечего сохранять: кадров не было
+Nothing to save: there were no frames
+
+Видео сохранено: {}
+Video saved: {}
+
+Видео не записалось: {}
+The video was not recorded: {}
+
+Остановить запись
+Stop recording
+
+Сохраняю видео…
+Saving the video…
+
+Записать видео
+Record a video
+

@@ -328,6 +328,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
         // Landscape phones, tablets on their side, laptop windows: the cover (or the lyrics) on the
         // left, everything else on the right. Otherwise the usual column, not wider than is comfortable.
         val wide = maxWidth > maxHeight && maxWidth >= 560.dp
+        val roomHeight = maxHeight
         if (wide) {
             // the buttons on the left, under the thumb of a hand holding the side; the cover on the right
             Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -338,8 +339,8 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                     header()
                     // a low window (a 2×1 one): the bars are lower and the title may take two lines,
                     // so everything down to the bottom buttons fits without being cut
-                    if (visualizerOn && !ring && maxHeight >= 300.dp) {
-                        visualizer(Modifier.fillMaxWidth().height(minOf(settings.visualizerHeightDp.coerceIn(48, 200).dp, maxHeight * 0.2f)).padding(top = 4.dp))
+                    if (visualizerOn && !ring && roomHeight >= 300.dp) {
+                        visualizer(Modifier.fillMaxWidth().height(minOf(settings.visualizerHeightDp.coerceIn(48, 200).dp, roomHeight * 0.2f)).padding(top = 4.dp))
                     }
                     title(2)
                     seek()

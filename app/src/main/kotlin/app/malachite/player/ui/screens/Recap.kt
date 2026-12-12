@@ -74,6 +74,10 @@ private class RecapData(
     val hour: Int?,
     val weekday: Int?,
     val songsSince: LocalDate?,
+    val year: Boolean = true,
+    /** Albums: (album, its artist) with plays, and a song of each for the cover. */
+    val topAlbums: List<Triple<String, String, Int>> = emptyList(),
+    val albumCover: Map<String, TrackInfo> = emptyMap(),
 )
 
 private val GRADIENTS = listOf(
@@ -112,6 +116,12 @@ fun RecapScreen(year: Boolean) {
         val artistPlays = HashMap<String, Int>()
         val artistCover = HashMap<String, TrackInfo>()
         songs.forEach { (p, n) -> byPath[p]?.takeIf { it.displayArtist.isNotBlank() }?.let { t -> artistPlays[t.displayArtist] = (artistPlays[t.displayArtist] ?: 0) + n; artistCover.putIfAbsent(t.displayArtist, t) } }
+        val albumPlays = HashMap<Pair<String, String>, Int>()
+        val albumCover = HashMap<String, TrackInfo>()
+        songs.forEach { (p, n) -> byPath[p]?.takeIf { it.album.isNotBlank() }?.let { t ->
+            val k = t.album to t.albumArtist.ifBlank { t.displayArtist }
+            albumPlays[k] = (albumPlays[k] ?: 0) + n; albumCover.putIfAbsent(t.album, t)
+        } }
         val week = stats.weekHourMs
         val hours = (0 until 24).map { h -> (0 until 7).sumOf { d -> week.getOrElse(d * 24 + h) { 0L } } }
         val weekdays = (0 until 7).map { d -> (0 until 24).sumOf { h -> week.getOrElse(d * 24 + h) { 0L } } }
@@ -126,6 +136,9 @@ fun RecapScreen(year: Boolean) {
             artistCover = artistCover,
             hour = hours.withIndex().maxByOrNull { it.value }?.takeIf { it.value > 0 }?.index,
             weekday = weekdays.withIndex().maxByOrNull { it.value }?.takeIf { it.value > 0 }?.index,
+            year = year,
+            topAlbums = albumPlays.entries.sortedByDescending { it.value }.take(5).map { Triple(it.key.first, it.key.second, it.value) },
+            albumCover = albumCover,
             songsSince = stats.songDaysSince.takeIf { it > 0 }?.let { java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate() },
         )
     }
@@ -134,6 +147,7 @@ fun RecapScreen(year: Boolean) {
         add { Minutes(data, year) }
         if (data.topSongs.isNotEmpty()) { add { SongOne(data) }; add { TopSongs(data) } }
         if (data.topArtists.isNotEmpty()) { add { ArtistOne(data) }; add { TopArtists(data) } }
+        if (data.topAlbums.isNotEmpty()) add { AlbumOne(data) }
         if (data.hour != null) add { Time(data) }
         if (data.bestDay != null) add { BestDay(data) }
         add { Final(data) }
@@ -319,6 +333,17 @@ private fun ArtistOne(d: RecapData) = Card {
 }
 
 @Composable
+private fun AlbumOne(d: RecapData) = Card {
+    val (album, artist, n) = d.topAlbums.first()
+    Small(tr("Альбом номер один"))
+    CoverImage(d.albumCover[album], size = 220.dp, corner = 20.dp, sizePx = 700)
+    Big(album, 34)
+    Small(artist, 0.85f)
+    Small(tr("$n прослушиваний"), 0.75f)
+    d.topAlbums.drop(1).take(3).forEachIndexed { i, (a, ar, _) -> Small("${i + 2}. $a — $ar", 0.6f) }
+}
+
+@Composable
 private fun TopArtists(d: RecapData) = Card {
     Small(tr("Твои исполнители"))
     d.topArtists.forEachIndexed { i, (a, n) -> RankRow(i + 1, d.artistCover[a], a, "", n) }
@@ -375,12 +400,14 @@ private fun Final(d: RecapData) {
             Text(d.title, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             // the top covers in a row: a summary of the person's own music, hard to fake
             Row(horizontalArrangement = Arrangement.spacedBy((-14).dp)) { d.topSongs.forEach { (t, _) -> CoverImage(t, size = 54.dp, corner = 27.dp, sizePx = 200) } }
-            Text(tr("${d.minutes} минут музыки · ${d.days} дн."), color = Color.White, fontSize = 18.sp)
-            d.topSongs.firstOrNull()?.let { (t, _) -> Text(tr("Песня") + ": " + t.displayTitle + " — " + t.displayArtist, color = Color.White, fontSize = 16.sp, textAlign = TextAlign.Center) }
-            d.topArtists.firstOrNull()?.let { (a, _) -> Text(tr("Исполнитель") + ": " + a, color = Color.White, fontSize = 16.sp) }
-            d.hour?.let { Text(tr("Время: около %02d:00").format(it), color = Color.White, fontSize = 16.sp) }
+            // each line says what it is: someone seeing the picture alone understands it
+            Fact(if (d.year) tr("Музыки за год") else tr("Музыки за месяц"), tr("${d.minutes} минут · ${d.days} дн. с музыкой"))
+            d.topSongs.firstOrNull()?.let { (t, n) -> Fact(tr("Песня, которая звучала чаще всего"), t.displayTitle + " — " + t.displayArtist + " · " + tr("$n раз")) }
+            d.topArtists.firstOrNull()?.let { (a, _) -> Fact(tr("Любимый исполнитель"), a) }
+            d.topAlbums.firstOrNull()?.let { (a, ar, _) -> Fact(tr("Любимый альбом"), "$a — $ar") }
+            d.hour?.let { Fact(tr("Больше всего музыки звучит"), tr("около %02d:00").format(it)) }
             Spacer(Modifier.height(6.dp))
-            Text("Malachite", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+            Text(if (d.year) tr("Итоги года · Malachite") else tr("Итоги месяца · Malachite"), color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
             }
           }
         }
@@ -403,5 +430,14 @@ private fun Final(d: RecapData) {
             },
             colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
         ) { Text(tr("Поделиться")) }
+    }
+}
+
+/** A line of the shared card: what it is (small) and the value itself. */
+@Composable
+private fun Fact(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp, textAlign = TextAlign.Center)
+        Text(value, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
     }
 }

@@ -6135,3 +6135,39 @@ Shuffle anew
 
 Выключил и снова включил перемешивание — песни идут в новом порядке
 Turn shuffle off and on again and the songs play in a new order
+
+Альбом номер один
+Album number one
+
+{} прослушиваний
+{} plays
+
+Музыки за год
+Music this year
+
+Музыки за месяц
+Music this month
+
+{} минут · {} дн. с музыкой
+{} minutes · {} days with music
+
+Песня, которая звучала чаще всего
+The song played most
+
+Любимый исполнитель
+Favourite artist
+
+Любимый альбом
+Favourite album
+
+Больше всего музыки звучит
+Most music plays
+
+около %02d:00
+around %02d:00
+
+Итоги года · Malachite
+Year in review · Malachite
+
+Итоги месяца · Malachite
+Month in review · Malachite

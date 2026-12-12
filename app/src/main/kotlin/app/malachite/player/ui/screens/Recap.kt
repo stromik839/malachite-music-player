@@ -207,8 +207,8 @@ fun RecapScreen(year: Boolean) {
                         .togetherWith(androidx.compose.animation.fadeOut(tween(200)))
                 }, label = "recap") { p -> cards[p.coerceIn(0, cards.lastIndex)]() }
             }
-            Text("Malachite", color = Color.White.copy(alpha = 0.45f), fontSize = 12.sp,
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp))
+            // above the phone's gesture bar (the full-screen window gets no insets to keep clear of)
+            Spacer(Modifier.height(40.dp))
         }
     }
     }

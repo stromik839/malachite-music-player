@@ -54,6 +54,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -153,6 +154,31 @@ fun MainScaffold() {
     val graph = MalachiteApp.graph
     val nav = LocalNavigator.current
     val settings by graph.settings.state.collectAsState()
+    // the summary offered by itself: the year's from 25 December, the month's in its last two days
+    val recapOffer = remember {
+        val today = java.time.LocalDate.now()
+        val s = graph.settings.value
+        when {
+            !s.recapRemind -> null
+            today.monthValue == 12 && today.dayOfMonth >= 25 && s.recapOffered != "${today.year}" -> true
+            today.dayOfMonth >= today.lengthOfMonth() - 1 && s.recapOffered != "%d-%02d".format(today.year, today.monthValue) &&
+                s.recapOffered != "${today.year}" -> false
+            else -> null
+        }
+    }
+    var offerOpen by remember { androidx.compose.runtime.mutableStateOf(recapOffer != null) }
+    if (offerOpen && recapOffer != null) {
+        val today = java.time.LocalDate.now()
+        val key = if (recapOffer) "${today.year}" else "%d-%02d".format(today.year, today.monthValue)
+        fun done() { offerOpen = false; graph.settings.update { it.copy(recapOffered = key) } }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { done() },
+            title = { Text(if (recapOffer) tr("Итоги года готовы") else tr("Итоги месяца готовы")) },
+            text = { Text(tr("Твоя музыка за это время: песни, исполнители, альбомы и часы")) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { done(); nav.push(Screen.Recap(recapOffer)) }) { Text(tr("Посмотреть")) } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { done() }) { Text(tr("Позже")) } },
+        )
+    }
     // only the song playing and whether the player is there: the shell of the app is not composed
     // again at each of the player's events (several at every switch of songs)
     val playerState = graph.player.state.collectAsState()

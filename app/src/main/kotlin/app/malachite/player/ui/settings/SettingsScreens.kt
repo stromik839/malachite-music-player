@@ -686,6 +686,7 @@ fun SettingsPlaybackScreen() {
                 tr("Выключил и снова включил перемешивание — песни идут в новом порядке"),
             ) { v -> up { it.copy(reshuffle = v) } }
             SwitchRow(tr("Продолжать с того же места после перезапуска"), s.resumeLastSession) { v -> up { it.copy(resumeLastSession = v) } }
+            SwitchRow(tr("Предлагать итоги"), s.recapRemind, tr("В конце месяца — итоги месяца, с 25 декабря — итоги года")) { v -> up { it.copy(recapRemind = v) } }
             SwitchRow(
                 tr("Цвета обложки в уведомлении"), s.notificationCoverColors,
                 tr("Там, где это умеет система. Изменение видно со следующей песни"),

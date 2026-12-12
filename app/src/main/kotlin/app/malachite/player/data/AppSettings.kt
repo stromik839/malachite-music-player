@@ -322,7 +322,11 @@ data class AppSettings(
     val coverColorsInPlayer: Boolean = true,
     val coverPick: CoverPick = CoverPick.MOST,
     /** The sound of a lyrics video moved by this much (ms; + later). */
-    val recordAudioShiftMs: Int = 0,
+    val recordAudioShiftMs: Int = 340,
+    /** Offer the summary by itself at the end of a month / of the year. */
+    val recapRemind: Boolean = true,
+    /** The last summary offered ("2026" or "2026-12"). */
+    val recapOffered: String = "",
     /** Switching shuffle on again mixes the songs anew. */
     val reshuffle: Boolean = true,
     val iconColor: IconColor = IconColor.ACCENT,

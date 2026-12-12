@@ -6177,3 +6177,24 @@ Sound
 
 %+.2f с
 %+.2f s
+
+Итоги года готовы
+Your year in review is ready
+
+Итоги месяца готовы
+Your month in review is ready
+
+Твоя музыка за это время: песни, исполнители, альбомы и часы
+Your music over this time: songs, artists, albums and hours
+
+Посмотреть
+Look
+
+Позже
+Later
+
+Предлагать итоги
+Offer the summary
+
+В конце месяца — итоги месяца, с 25 декабря — итоги года
+At the end of a month – the month's, from 25 December – the year's

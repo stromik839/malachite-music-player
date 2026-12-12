@@ -22,6 +22,8 @@ object LyricsGuide {
 
     /** The video's own text size and line place are shown (while they are being set, or recorded). */
     var videoLook by mutableStateOf(false)
+    /** A lyrics video is being recorded (the lines look the same above and below, wider margins). */
+    var recording by mutableStateOf(false)
 
     /**
      * Top and bottom of the frame inside the lyrics panel (pixels from the panel's top). The

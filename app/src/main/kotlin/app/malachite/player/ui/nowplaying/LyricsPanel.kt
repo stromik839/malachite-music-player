@@ -110,6 +110,7 @@ fun LyricsPanel(t: TrackInfo, speed: Float = 1f, pos: () -> Long) {
     // while a video is recorded (or its look is being set), the video's own text size and line place
     val rec by app.malachite.player.record.LyricsRecorder.status.collectAsState()
     val videoNow = LyricsGuide.videoLook || rec is app.malachite.player.record.LyricsRecorder.Status.Recording
+    androidx.compose.runtime.SideEffect { LyricsGuide.recording = videoNow }
     val settings = if (!videoNow) usual else usual.copy(
         lyricsFontSize = usual.recordFontSize ?: usual.lyricsFontSize,
         lyricsAnchorShift = usual.recordAnchorShift ?: usual.lyricsAnchorShift,
@@ -525,6 +526,8 @@ private fun LyricRow(
     val alpha by animateFloatAsState(
         when {
             isActive -> 1f
+            // in a video the lines above look like the ones below (the past ones were darker)
+            passed && LyricsGuide.recording -> dimAlpha
             passed -> when (pass) {
                 app.malachite.player.data.LyricsPass.SLIDE -> dimAlpha
                 app.malachite.player.data.LyricsPass.FADE -> dimAlpha * 0.35f
@@ -607,7 +610,7 @@ private fun LyricRow(
             }
         }
     }
-    Box(Modifier.fillMaxWidth().then(app.malachite.player.ui.components.A11yGroup).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(vertical = 8.dp, horizontal = 6.dp)) {
+    Box(Modifier.fillMaxWidth().then(app.malachite.player.ui.components.A11yGroup).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(vertical = 8.dp, horizontal = if (LyricsGuide.recording) 24.dp else 6.dp)) {
         // the mark of a favourite line: its own layer, softened together with the words
         // (drawn with the words it stayed sharp over their ready blurred picture)
         if (marked) Box(

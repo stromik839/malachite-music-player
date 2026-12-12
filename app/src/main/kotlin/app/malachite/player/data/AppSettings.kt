@@ -323,6 +323,9 @@ data class AppSettings(
     val coverPick: CoverPick = CoverPick.MOST,
     /** The sound of a lyrics video moved by this much (ms; + later). */
     val recordAudioShiftMs: Int = 340,
+    /** A lyrics video comes out of black (picture and sound) / goes into it at the end. */
+    val recordFadeIn: Boolean = true,
+    val recordFadeOut: Boolean = false,
     /** Offer the summary by itself at the end of a month / of the year. */
     val recapRemind: Boolean = true,
     /** The last summary offered ("2026" or "2026-12"). */

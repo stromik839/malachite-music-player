@@ -203,6 +203,7 @@ class PlayerConnection(
     fun playPaths(paths: List<String>, start: Int = 0, shuffle: Boolean = false) =
         play(paths.mapNotNull { library.track(it) }, start, shuffle)
 
+    fun resume() = withController { it.play() }
     fun toggle() = withController { mark("пауза / игра"); it.playPause() }
     fun next() = withController { mark("следующая песня"); it.seekToNextMediaItem() }
     fun previous() = withController { c -> mark("предыдущая песня"); if (c.currentPosition > 3000) c.seekTo(0) else c.seekToPreviousMediaItem() }

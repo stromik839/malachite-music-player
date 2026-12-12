@@ -98,6 +98,7 @@ object ActionIcons {
     val best: ImageVector get() = Icons.Filled.Star
     val bestOff: ImageVector get() = Icons.Filled.StarBorder
     val equalizer: ImageVector get() = Icons.Filled.Equalizer
+    val video: ImageVector get() = Icons.Filled.Videocam
     val sleep: ImageVector get() = Icons.Filled.Bedtime
     val editLines: ImageVector get() = Icons.Filled.EditNote
     val download: ImageVector get() = Icons.Filled.Download

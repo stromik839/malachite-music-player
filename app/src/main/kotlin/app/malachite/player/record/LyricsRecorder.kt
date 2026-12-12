@@ -97,6 +97,7 @@ class RecordService : Service() {
         private const val CHANNEL = "record"
         // the screen's own pace (90 Hz here): frames come as often as the lyrics change, up to it
         private const val FPS = 60
+        private const val FADE_MS = 1200L
     }
 
     private var thread: HandlerThread? = null
@@ -127,7 +128,10 @@ class RecordService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == STOP) { finish(); return START_NOT_STICKY }
+        if (intent?.action == STOP) {
+            if (fadeOut && firstNs >= 0 && endAtNs == 0L) endAtNs = System.nanoTime() + FADE_MS * 1_000_000L else finish()
+            return START_NOT_STICKY
+        }
         if (thread != null) return START_NOT_STICKY
         val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CHANNEL, tr("Запись видео"), NotificationManager.IMPORTANCE_LOW))
@@ -201,6 +205,10 @@ class RecordService : Service() {
     private var inputSurface: Surface? = null
     private var picture: android.graphics.Bitmap? = null
     private var baseUs = -1L
+    private val fadeIn = MalachiteApp.graph.settings.value.recordFadeIn
+    private val fadeOut = MalachiteApp.graph.settings.value.recordFadeOut
+    /** With the fade at the end: «stop» goes on for the fade, then the recording ends here. */
+    @Volatile private var endAtNs = 0L
 
     /** One frame: the frame's part of the app's window copied, drawn into the encoder; then the next. */
     private fun grab() {
@@ -222,9 +230,15 @@ class RecordService : Service() {
                     val s = inputSurface ?: return@runCatching
                     val cv = s.lockHardwareCanvas()
                     cv.drawBitmap(bmp, 0f, 0f, null)
+                    // out of black at the start, into it at the end
+                    val sinceMs = (t0 - firstNs) / 1_000_000f
+                    var k = if (fadeIn) (sinceMs / FADE_MS).coerceIn(0f, 1f) else 1f
+                    if (endAtNs > 0) k = minOf(k, ((endAtNs - t0) / 1_000_000f / FADE_MS).coerceIn(0f, 1f))
+                    if (k < 1f) cv.drawColor(android.graphics.Color.argb(((1f - k) * 255).toInt(), 0, 0, 0))
                     s.unlockCanvasAndPost(cv)
                     drain(false)
                 }.onFailure { AppLog.w("record", "Кадр не записан: ${it.message}") }
+                if (endAtNs > 0 && System.nanoTime() >= endAtNs) { finish(); return@request }
                 val spent = (System.nanoTime() - t0) / 1_000_000L
                 h.postDelayed({ grab() }, (1000L / FPS - spent).coerceAtLeast(0))
             }, h)
@@ -388,7 +402,7 @@ class RecordService : Service() {
         vx.selectTrack(0)
         val vt = m.addTrack(vx.getTrackFormat(0))
         val audio = songPath?.let { p -> MalachiteApp.graph.library.root?.let { File(it, p) } }?.takeIf { it.isFile }
-        val at = audio?.let { runCatching { AudioCut(it, songStartMs * 1000, durUs) }.getOrNull() }
+        val at = audio?.let { runCatching { AudioCut(it, songStartMs * 1000, durUs, if (fadeIn) FADE_MS * 1000 else 0, if (fadeOut) FADE_MS * 1000 else 0) }.getOrNull() }
         val aTrack = at?.let { m.addTrack(it.format) } ?: -1
         m.start()
         val buf = ByteBuffer.allocate(4 * 1024 * 1024)
@@ -433,7 +447,7 @@ class RecordService : Service() {
  * The song's sound from [fromUs] for [lengthUs], made into AAC for the video: decoded from the
  * file (whatever its format) and encoded again, its times starting at 0.
  */
-private class AudioCut(file: File, private val fromUs: Long, private val lengthUs: Long) {
+private class AudioCut(file: File, private val fromUs: Long, private val lengthUs: Long, private val fadeInUs: Long = 0, private val fadeOutUs: Long = 0) {
     private val ex = MediaExtractor().apply { setDataSource(file.path) }
     private val trackIndex = (0 until ex.trackCount).first { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
     private val inFormat = ex.getTrackFormat(trackIndex)
@@ -489,6 +503,24 @@ private class AudioCut(file: File, private val fromUs: Long, private val lengthU
                         val keepEnd = if (end > fromUs + lengthUs) (((fromUs + lengthUs - start) * bytesPerUs).toInt() / (channels * 2)) * channels * 2 else bytes.size
                         if (keepEnd > skip) {
                             val part = bytes.copyOfRange(skip, keepEnd.coerceAtMost(bytes.size))
+                            if (fadeInUs > 0 || fadeOutUs > 0) {
+                                // the sound comes up from silence / goes down into it with the picture
+                                val frame = channels * 2
+                                for (f in 0 until part.size / frame) {
+                                    val at = outPcmUs + (f * frame / bytesPerUs).toLong()
+                                    var k = 1f
+                                    if (fadeInUs > 0) k = minOf(k, at.toFloat() / fadeInUs)
+                                    if (fadeOutUs > 0) k = minOf(k, (lengthUs - at).toFloat() / fadeOutUs)
+                                    if (k >= 1f) continue
+                                    val kk = k.coerceIn(0f, 1f)
+                                    for (c in 0 until channels) {
+                                        val o = f * frame + c * 2
+                                        val v = ((part[o].toInt() and 0xFF) or (part[o + 1].toInt() shl 8)).toShort()
+                                        val w = (v * kk).toInt()
+                                        part[o] = (w and 0xFF).toByte(); part[o + 1] = ((w shr 8) and 0xFF).toByte()
+                                    }
+                                }
+                            }
                             pending.add(outPcmUs to part)
                             outPcmUs += (part.size / bytesPerUs).toLong()
                         }

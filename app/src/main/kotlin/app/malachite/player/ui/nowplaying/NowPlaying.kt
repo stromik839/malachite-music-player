@@ -178,6 +178,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
     var queueSheet by remember { mutableStateOf(false) }
     var sleepDialog by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
+    var recordDialog by remember { mutableStateOf(false) }
     val pos = rememberPlayerPositionState()
     /** Not null while a song from the online section is playing (it is not a file of the library). */
     val online = g.library.onlineItem(t.path)
@@ -208,7 +209,8 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                 menu, { menu = false }, t.displayTitle,
                 listOf(t.displayArtist, t.album).filter { it.isNotBlank() }.joinToString(" • "),
                 leading = { app.malachite.player.ui.components.CoverImage(t, size = 44.dp) },
-            ) { nowPlayingActions(nav, t, online, { pos.longValue }) { sleepDialog = true } }
+            ) { nowPlayingActions(nav, t, online, { pos.longValue }, { recordDialog = true }) { sleepDialog = true } }
+            if (recordDialog) RecordDialog(t, { pos.longValue }, { recordDialog = false }) { showLyrics = true }
         }
     }
     val settings by g.settings.state.collectAsState()
@@ -395,6 +397,7 @@ private fun nowPlayingActions(
     t: TrackInfo,
     online: app.malachite.core.online.OnlineCatalog.Item?,
     position: () -> Long,
+    record: () -> Unit,
     sleep: () -> Unit,
 ): List<app.malachite.player.ui.components.MenuAction> {
     val g = MalachiteApp.graph
@@ -404,6 +407,7 @@ private fun nowPlayingActions(
     val player = listOf(
         action(tr("Эквалайзер и микшер"), icons.equalizer) { nav.push(Screen.Equalizer) },
         action(tr("Таймер сна"), icons.sleep) { sleep() },
+        action(tr("Записать видео с текстом"), icons.video) { record() },
     )
     if (online != null) {
         // a song from the internet is not a file of the library yet: no playlists, tags or covers
@@ -1073,4 +1077,69 @@ private fun ModeButton(
             )
         }
     }
+}
+
+/**
+ * Before a lyrics video: from which line, how it starts and ends. «Начать» rewinds the song to a little
+ * before that line, plays it and records by itself – no scrolling, pausing and quick taps.
+ */
+@Composable
+private fun RecordDialog(t: TrackInfo, position: () -> Long, close: () -> Unit, showLyrics: () -> Unit) {
+    val g = MalachiteApp.graph
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val settings by g.settings.state.collectAsState()
+    var lyrics by remember { mutableStateOf<app.malachite.core.lyrics.Lyrics?>(null) }
+    LaunchedEffect(t.path) { lyrics = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { g.library.loadLyrics(t) } }
+    val offset = g.library.data.value.user(t.path).lyricsOffsetMs
+    val lines = lyrics?.lines.orEmpty().filter { it.text.isNotBlank() }
+    var pick by remember(lines.size) {
+        val now = position() - offset
+        mutableStateOf(lines.indexOfLast { it.startMs <= now }.coerceAtLeast(0))
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = close,
+        title = { Text(tr("Видео с текстом")) },
+        text = {
+            Column {
+                Text(tr("С какой строки начать"), style = MaterialTheme.typography.labelLarge)
+                if (lines.isEmpty()) Text(tr("У песни нет текста по времени"), style = MaterialTheme.typography.bodySmall)
+                val list = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (pick - 2).coerceAtLeast(0))
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().height(220.dp), state = list) {
+                    items(lines.size) { i ->
+                        val l = lines[i]
+                        Row(
+                            Modifier.fillMaxWidth().clickable { pick = i }.padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            androidx.compose.material3.RadioButton(pick == i, { pick = i })
+                            Text("%d:%02d".format(l.startMs / 60000, l.startMs / 1000 % 60), style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(44.dp))
+                            Text(l.text, maxLines = 2, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Плавно из черноты в начале"), Modifier.weight(1f))
+                    androidx.compose.material3.Switch(settings.recordFadeIn, { v -> g.settings.update { it.copy(recordFadeIn = v) } })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Плавно в черноту в конце"), Modifier.weight(1f))
+                    androidx.compose.material3.Switch(settings.recordFadeOut, { v -> g.settings.update { it.copy(recordFadeOut = v) } })
+                }
+                TextButton(onClick = { close(); showLyrics(); LyricsGuide.adjusting = true }) { Text(tr("Размер текста, место строки, сдвиг звука…")) }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.Button(enabled = lines.isNotEmpty(), onClick = {
+                close()
+                showLyrics()
+                // a moment before the line, so it comes in by itself
+                g.player.seekTo((lines[pick].startMs + offset - 1500).coerceAtLeast(0))
+                g.player.resume()
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    app.malachite.player.record.LyricsRecorder.start(ctx)
+                }, 600)
+            }) { Text(tr("Начать запись")) }
+        },
+        dismissButton = { TextButton(onClick = close) { Text(tr("Отмена")) } },
+    )
 }

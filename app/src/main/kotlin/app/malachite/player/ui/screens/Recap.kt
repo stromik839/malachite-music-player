@@ -252,11 +252,19 @@ private fun MalachiteStone(tone: Color, seed: Int) {
                 }
             }
             val shadeOver = Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.15f), Color.Black.copy(alpha = 0.55f)))
-            onDrawBehind {
+            // a hundred see-through bands drawn over each other on every frame were too much for the
+            // graphics: they are painted once into a picture, and each frame draws only that picture
+            val w = size.width.toInt().coerceAtLeast(1)
+            val h = size.height.toInt().coerceAtLeast(1)
+            val picture = androidx.compose.ui.graphics.ImageBitmap(w, h)
+            androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+                this, layoutDirection, androidx.compose.ui.graphics.Canvas(picture), size,
+            ) {
                 drawRect(dark)
                 bands.forEach { (path, c) -> drawPath(path, c) }
                 drawRect(shadeOver)
             }
+            onDrawBehind { drawImage(picture) }
         },
     )
 }

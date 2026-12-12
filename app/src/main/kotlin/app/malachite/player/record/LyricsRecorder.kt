@@ -96,7 +96,9 @@ class RecordService : Service() {
         const val STOP = "app.malachite.player.record.STOP"
         private const val CHANNEL = "record"
         // the screen's own pace (90 Hz here): frames come as often as the lyrics change, up to it
-        private const val FPS = 60
+        // each frame is copied from the app's window; 60 a second took so much that the lyrics
+        // themselves skipped frames (the colouring of a line jumped by a letter or two)
+        private const val FPS = 40
         private const val FADE_MS = 1200L
     }
 

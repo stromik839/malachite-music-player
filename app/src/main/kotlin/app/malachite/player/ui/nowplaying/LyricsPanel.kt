@@ -352,7 +352,9 @@ private fun LyricsLines(
                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                 .drawWithContent {
                     drawContent()
-                    drawRect(
+                    // not in a video: the fade is uneven (short at the top, long at the bottom), so the
+                    // lines above looked darker than the ones below; the video's frame has its own edges
+                    if (!LyricsGuide.recording) drawRect(
                         Brush.verticalGradient(0f to Color.Transparent, 0.12f to Color.Black, 0.8f to Color.Black, 1f to Color.Transparent),
                         blendMode = BlendMode.DstIn,
                     )

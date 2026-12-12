@@ -387,7 +387,9 @@ private fun LyricsLines(
                 val sweeping = s.lyricsWordFill == app.malachite.player.data.WordFill.SWEEP
                 val wordPos: (() -> Long)? = if (isActive && (line.words.isNotEmpty() || sweeping)) ({ pos() - l.offsetMs }) else null
                 LyricRow(
-                    line, next, isActive, i < active || (i == active && (inGap || pause != null)), wordPos, s, textAlign, family,
+                    line, next, isActive,
+                    // in a video the sung lines look exactly like the coming ones (colour, softness)
+                    !LyricsGuide.recording && (i < active || (i == active && (inGap || pause != null))), wordPos, s, textAlign, family,
                     switchAtMs = l.switchMs(i, leadMs),
                     // counted from what is being sung – a line or, in a break, its note – so the lines
                     // around a note playing are softened too

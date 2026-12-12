@@ -6171,3 +6171,9 @@ Year in review · Malachite
 
 Итоги месяца · Malachite
 Month in review · Malachite
+
+Звук
+Sound
+
+%+.2f с
+%+.2f s

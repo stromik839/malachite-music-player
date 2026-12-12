@@ -321,6 +321,8 @@ data class AppSettings(
     val customSurface: Long? = null,
     val coverColorsInPlayer: Boolean = true,
     val coverPick: CoverPick = CoverPick.MOST,
+    /** The sound of a lyrics video moved by this much (ms; + later). */
+    val recordAudioShiftMs: Int = 0,
     /** Switching shuffle on again mixes the songs anew. */
     val reshuffle: Boolean = true,
     val iconColor: IconColor = IconColor.ACCENT,

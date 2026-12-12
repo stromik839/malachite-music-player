@@ -277,7 +277,10 @@ private fun LyricsLines(
         val view = androidx.compose.ui.platform.LocalView.current
         androidx.compose.runtime.SideEffect {
             val p = panel ?: return@SideEffect
-            val at = IntArray(2).also { view.getLocationOnScreen(it) }
+            var c = view.context
+            while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+            (c as? android.app.Activity)?.window?.let { app.malachite.player.record.LyricsRecorder.window = java.lang.ref.WeakReference(it) }
+            val at = IntArray(2).also { view.getLocationInWindow(it) }
             // the frame's top is the album line's baseline: the tails of its letters (у, д, р) hang
             // below it, so the video starts a little lower
             val tails = 10 * density.density

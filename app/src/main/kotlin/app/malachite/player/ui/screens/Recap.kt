@@ -112,6 +112,20 @@ fun RecapScreen(year: Boolean) {
         val byPath = tracks.associateBy { it.path }
         val songs = HashMap<String, Int>()
         stats.songDays.forEach { (d, m) -> if (d.startsWith(prefix)) m.forEach { (p, n) -> songs[p] = (songs[p] ?: 0) + n } }
+        // songs are counted by day only since some date; when that date falls inside this period, the
+        // plays from before it (the song's whole count minus what the days hold) belong here too –
+        // otherwise the summary showed 10 plays of a song the statistics count 75 times
+        val since = stats.songDaysSince.takeIf { it > 0 }?.let { java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
+        val periodStart = if (year) today.withDayOfYear(1) else today.withDayOfMonth(1)
+        if (since != null && since.isAfter(periodStart)) {
+            val tracked = HashMap<String, Int>()
+            stats.songDays.values.forEach { m -> m.forEach { (p, n) -> tracked[p] = (tracked[p] ?: 0) + n } }
+            val lib = g.library.data.value
+            tracks.forEach { t ->
+                val before = lib.user(t.path).playCount - (tracked[t.path] ?: 0)
+                if (before > 0) songs[t.path] = (songs[t.path] ?: 0) + before
+            }
+        }
         val topSongs = songs.entries.mapNotNull { e -> byPath[e.key]?.let { it to e.value } }.sortedByDescending { it.second }.take(5)
         val artistPlays = HashMap<String, Int>()
         val artistCover = HashMap<String, TrackInfo>()
@@ -294,7 +308,6 @@ private fun Intro(d: RecapData, year: Boolean) = Card {
     Small("Malachite", 0.7f)
     Big(d.title, 54)
     Small(if (year) tr("Год в музыке: сколько, что и когда ты слушал") else tr("Месяц в музыке: сколько, что и когда ты слушал"))
-    d.songsSince?.let { Small(tr("Песни по дням считаются с ${it.dayOfMonth}.%02d").format(it.monthValue), 0.55f) }
 }
 
 @Composable

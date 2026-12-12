@@ -67,16 +67,23 @@ object LyricsRecorder {
     /** The frame of the lyrics on the screen (screen pixels), kept up to date by the lyrics panel. */
     @Volatile var frameOnScreen: Rect? = null
 
-    fun start(context: Context, resultCode: Int, data: Intent) {
+    /** The app's window the lyrics are in (set by the lyrics panel); its picture is what is recorded. */
+    @Volatile var window: java.lang.ref.WeakReference<android.view.Window>? = null
+
+    /**
+     * Records the frame from the app's own window, not from the screen: the screen recording came out
+     * darker than the screen (Android dims what is mirrored to a recording), and no permission is asked.
+     */
+    fun start(context: Context) {
         val crop = frameOnScreen ?: run { set(Status.Failed(tr("Не найдена рамка текста"))); return }
         val i = Intent(context, RecordService::class.java)
-            .putExtra("code", resultCode).putExtra("data", data).putExtra("crop", crop)
+            .putExtra("crop", crop)
             // the song and the place in it (read here: the player is asked on the main thread)
             .putExtra("song", MalachiteApp.graph.player.state.value.currentPath)
             .putExtra("pos", MalachiteApp.graph.player.positionMs())
             // when that place was read (the clock of the frames' times): the first frame comes later
             .putExtra("posAtNs", System.nanoTime())
-        if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(i) else context.startService(i)
+        context.startService(i)
     }
 
     fun stop(context: Context) {
@@ -89,7 +96,7 @@ class RecordService : Service() {
         const val STOP = "app.malachite.player.record.STOP"
         private const val CHANNEL = "record"
         // the screen's own pace (90 Hz here): frames come as often as the lyrics change, up to it
-        private const val FPS = 90
+        private const val FPS = 60
     }
 
     private var thread: HandlerThread? = null
@@ -128,24 +135,23 @@ class RecordService : Service() {
             .setSmallIcon(android.R.drawable.presence_video_online)
             .setContentTitle(tr("Идёт запись текста песни"))
             .setOngoing(true).build()
-        if (Build.VERSION.SDK_INT >= 29) startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION) else startForeground(7, n)
-        val code = intent?.getIntExtra("code", 0) ?: 0
-        @Suppress("DEPRECATION") val data = intent?.getParcelableExtra<Intent>("data")
+        nm.notify(7, n)
         @Suppress("DEPRECATION") val c = intent?.getParcelableExtra<Rect>("crop")
-        if (data == null || c == null) { fail(tr("Нет разрешения на запись экрана")); return START_NOT_STICKY }
+        if (c == null) { fail(tr("Не найдена рамка текста")); return START_NOT_STICKY }
         songPath = intent!!.getStringExtra("song")
-        songStartMs = intent.getLongExtra("pos", 0L)
+        // the person's own shift of the sound in the video (− earlier, + later)
+        songStartMs = intent.getLongExtra("pos", 0L) - MalachiteApp.graph.settings.value.recordAudioShiftMs
         posAtNs = intent.getLongExtra("posAtNs", System.nanoTime())
         val t = HandlerThread("malachite-record").also { it.start() }
         thread = t
         handler = Handler(t.looper)
         handler?.post {
-            runCatching { begin(code, data, c) }.onFailure { e -> AppLog.e("record", "Запись не началась", e); fail(e.message ?: "error") }
+            runCatching { begin(c) }.onFailure { e -> AppLog.e("record", "Запись не началась", e); fail(e.message ?: "error") }
         }
         return START_NOT_STICKY
     }
 
-    private fun begin(code: Int, data: Intent, c: Rect) {
+    private fun begin(c: Rect) {
         val dm = resources.displayMetrics
         val real = android.util.DisplayMetrics().also {
             @Suppress("DEPRECATION")
@@ -185,18 +191,44 @@ class RecordService : Service() {
         videoFile = File(cacheDir, "lyrics-video.mp4").also { it.delete() }
         muxer = MediaMuxer(videoFile.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
 
-        setupGl(input)
-        val mpm = getSystemService(MediaProjectionManager::class.java)
-        val p = mpm.getMediaProjection(code, data) ?: throw IllegalStateException("no projection")
-        projection = p
-        p.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() { finish() }
-        }, handler)
-        val surface = Surface(texture)
-        display = p.createVirtualDisplay("malachite-lyrics", screenW, screenH, dm.densityDpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, handler)
+        inputSurface = input
+        picture = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        grab()
         LyricsRecorder.set(LyricsRecorder.Status.Recording(System.currentTimeMillis()))
         AppLog.i("record", "Запись: ${w}×$h из ${screenW}×$screenH, песня с ${songStartMs} мс")
+    }
+
+    private var inputSurface: Surface? = null
+    private var picture: android.graphics.Bitmap? = null
+    private var baseUs = -1L
+
+    /** One frame: the frame's part of the app's window copied, drawn into the encoder; then the next. */
+    private fun grab() {
+        val h = handler ?: return
+        if (stopping) return
+        val win = LyricsRecorder.window?.get()
+        val bmp = picture
+        if (win == null || bmp == null || Build.VERSION.SDK_INT < 26) { h.postDelayed({ grab() }, 30); return }
+        val t0 = System.nanoTime()
+        runCatching {
+            android.view.PixelCopy.request(win, crop, bmp, { r ->
+                if (!stopping && r == android.view.PixelCopy.SUCCESS) runCatching {
+                    if (firstNs < 0) {
+                        firstNs = t0
+                        // the song went on while the recording was being set up
+                        val late = (firstNs - posAtNs) / 1_000_000L
+                        if (late in 0..10_000) songStartMs += late
+                    }
+                    val s = inputSurface ?: return@runCatching
+                    val cv = s.lockHardwareCanvas()
+                    cv.drawBitmap(bmp, 0f, 0f, null)
+                    s.unlockCanvasAndPost(cv)
+                    drain(false)
+                }.onFailure { AppLog.w("record", "Кадр не записан: ${it.message}") }
+                val spent = (System.nanoTime() - t0) / 1_000_000L
+                h.postDelayed({ grab() }, (1000L / FPS - spent).coerceAtLeast(0))
+            }, h)
+        }.onFailure { h.postDelayed({ grab() }, 30) }
     }
 
     // ------------------------------------------------------------------ GL: the screen → the cut frame
@@ -295,7 +327,9 @@ class RecordService : Service() {
                 i >= 0 -> {
                     val out = enc.getOutputBuffer(i)
                     if (out != null && info.size > 0 && track >= 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
-                        // the encoder's own times, untouched (it knows the order of its frames)
+                        // times from the first frame (no B-frames, so the order is the order of the frames)
+                        if (baseUs < 0) baseUs = info.presentationTimeUs
+                        info.presentationTimeUs -= baseUs
                         lastUs = maxOf(lastUs, info.presentationTimeUs)
                         muxer!!.writeSampleData(track, out, info)
                     }
@@ -323,11 +357,7 @@ class RecordService : Service() {
                 encoder?.stop(); encoder?.release(); encoder = null
                 if (track >= 0) muxer?.stop()
                 muxer?.release(); muxer = null
-                EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
-                EGL14.eglDestroySurface(eglDisplay, eglSurface)
-                EGL14.eglDestroyContext(eglDisplay, eglContext)
-                EGL14.eglTerminate(eglDisplay)
-                texture?.release(); texture = null
+                inputSurface?.release(); inputSurface = null
                 if (track < 0 || durUs <= 0) throw IllegalStateException(tr("Нечего сохранять: кадров не было"))
                 val where = save(durUs)
                 LyricsRecorder.set(LyricsRecorder.Status.Saved(where))
@@ -337,7 +367,7 @@ class RecordService : Service() {
                 LyricsRecorder.set(LyricsRecorder.Status.Failed(e.message ?: "error"))
             }
             runCatching { videoFile.delete() }
-            stopForeground(STOP_FOREGROUND_REMOVE)
+            getSystemService(NotificationManager::class.java).cancel(7)
             stopSelf()
             thread?.quitSafely()
         }
@@ -345,7 +375,7 @@ class RecordService : Service() {
 
     private fun fail(why: String) {
         LyricsRecorder.set(LyricsRecorder.Status.Failed(why))
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        getSystemService(NotificationManager::class.java).cancel(7)
         stopSelf()
     }
 

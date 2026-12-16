@@ -84,8 +84,12 @@ object VideoRender {
         if (_progress.value != null) return tr("Видео уже делается")
         val size = panelSize ?: return tr("Сначала откройте текст песни на экране плеера")
         val crop = cropInPanel ?: return tr("Сначала откройте текст песни на экране плеера")
+        // never past the end of the song (the picture ran on after the sound had stopped)
+        val dur = MalachiteApp.graph.library.track(path)?.durationMs ?: 0L
+        val length = if (dur > 0) minOf(lengthMs, dur - fromMs) else lengthMs
+        if (length < 500) return tr("До конца песни слишком мало")
         val i = Intent(context, RenderService::class.java)
-            .putExtra("path", path).putExtra("from", fromMs).putExtra("length", lengthMs)
+            .putExtra("path", path).putExtra("from", fromMs).putExtra("length", length)
             .putExtra("w", size.width).putExtra("h", size.height).putExtra("crop", crop)
         if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(i) else context.startService(i)
         _progress.value = 0f

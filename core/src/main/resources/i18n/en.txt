@@ -6366,3 +6366,6 @@ The video is being made in the background — a notification will come
 
 Сделать в фоне (90 кадров)
 Make in the background (90 fps)
+
+До конца песни слишком мало
+Too little is left of the song

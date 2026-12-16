@@ -6318,3 +6318,51 @@ Author, licence, code
 
 Его можно добавить и на панель вкладок: «Вкладки» → «Вкладки и их порядок»
 It can also go on the tab panel: «Tabs» → «Tabs and their order»
+
+Видео уже делается
+A video is already being made
+
+Сначала откройте текст песни на экране плеера
+First open the song's lyrics on the player screen
+
+Видео с текстом: делается
+Lyrics video: in progress
+
+Видео с текстом: готово
+Lyrics video: ready
+
+Нечего делать
+Nothing to make
+
+Делается видео с текстом
+Making a lyrics video
+
+{} % — можно пользоваться другими приложениями
+{} % — other apps can be used meanwhile
+
+Отменено
+Cancelled
+
+Кадров не было
+There were no frames
+
+Видео с текстом готово
+The lyrics video is ready
+
+Видео не сделано
+The video was not made
+
+Длина готового видео: 
+Length of the video: 
+
+до конца песни
+to the end of the song
+
+«Сделать в фоне»: ровно 90 кадров в секунду, телефоном можно пользоваться, в конце придёт уведомление. «Записать» — как раньше, с экрана, пока смотрите.
+«Make in the background»: exactly 90 frames a second, the phone can be used meanwhile, a notification comes at the end. «Record» — as before, from the screen while you watch.
+
+Видео делается в фоне — придёт уведомление
+The video is being made in the background — a notification will come
+
+Сделать в фоне (90 кадров)
+Make in the background (90 fps)

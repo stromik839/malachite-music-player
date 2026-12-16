@@ -1108,6 +1108,8 @@ private fun RecordDialog(t: TrackInfo, position: () -> Long, close: () -> Unit, 
     val lines = lyrics?.lines.orEmpty().filter { it.text.isNotBlank() }
     // -1: from where the song is now (a break, a note, any place), else from that line
     var pick by remember(lines.size) { mutableStateOf(-1) }
+    // how long a rendered video is (seconds; the last step: to the end of the song)
+    var seconds by remember { mutableStateOf(30f) }
     val hereMs = remember { position() }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = close,
@@ -1142,7 +1144,24 @@ private fun RecordDialog(t: TrackInfo, position: () -> Long, close: () -> Unit, 
                     Text(tr("Плавно в черноту в конце"), Modifier.weight(1f))
                     androidx.compose.material3.Switch(settings.recordFadeOut, { v -> g.settings.update { it.copy(recordFadeOut = v) } })
                 }
+                Text(
+                    tr("Длина готового видео: ") + if (seconds >= 300f) tr("до конца песни") else tr("${seconds.toInt()} с"),
+                    style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp),
+                )
+                androidx.compose.material3.Slider(seconds, { seconds = (kotlin.math.round(it / 5f) * 5f) }, valueRange = 5f..300f)
+                Text(tr("«Сделать в фоне»: ровно 90 кадров в секунду, телефоном можно пользоваться, в конце придёт уведомление. «Записать» — как раньше, с экрана, пока смотрите."), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { close(); showLyrics(); LyricsGuide.adjusting = true }) { Text(tr("Размер текста, место строки, сдвиг звука…")) }
+                TextButton(onClick = {
+                    close()
+                    showLyrics()
+                    val from = if (pick < 0) hereMs else (lines[pick].startMs + offset - 1500).coerceAtLeast(0)
+                    val length = if (seconds >= 300f) (t.durationMs - from).coerceAtLeast(1000) else (seconds * 1000).toLong()
+                    // the panel is measured first: its size and frame are what the video takes
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        val problem = app.malachite.player.record.VideoRender.start(ctx, t.path, from, length)
+                        android.widget.Toast.makeText(ctx, problem ?: tr("Видео делается в фоне — придёт уведомление"), android.widget.Toast.LENGTH_LONG).show()
+                    }, 700)
+                }) { Text(tr("Сделать в фоне (90 кадров)")) }
             }
         },
         confirmButton = {

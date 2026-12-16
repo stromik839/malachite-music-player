@@ -177,6 +177,12 @@
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
 
+        <!-- a lyrics video drawn frame by frame in the background -->
+        <service
+            android:name=".record.RenderService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <service
             android:name=".service.LongTaskService"
             android:exported="false"

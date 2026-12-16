@@ -109,8 +109,9 @@ fun LyricsPanel(t: TrackInfo, speed: Float = 1f, pos: () -> Long) {
     val usual by g.settings.state.collectAsState()
     // while a video is recorded (or its look is being set), the video's own text size and line place
     val rec by app.malachite.player.record.LyricsRecorder.status.collectAsState()
-    val videoNow = LyricsGuide.videoLook || rec is app.malachite.player.record.LyricsRecorder.Status.Recording
-    androidx.compose.runtime.SideEffect { LyricsGuide.recording = videoNow }
+    val rendering = LyricsGuide.LocalRender.current
+    val videoNow = rendering || LyricsGuide.videoLook || rec is app.malachite.player.record.LyricsRecorder.Status.Recording
+    androidx.compose.runtime.SideEffect { if (!rendering) LyricsGuide.recording = videoNow }
     val settings = if (!videoNow) usual else usual.copy(
         lyricsFontSize = usual.recordFontSize ?: usual.lyricsFontSize,
         lyricsAnchorShift = usual.recordAnchorShift ?: usual.lyricsAnchorShift,
@@ -273,10 +274,13 @@ private fun LyricsLines(
         // album line under "Сейчас играет" down to the top of the shift capsule (the capsule
         // covers the bottom of the panel, so the panel's own middle was too low). The setting
         // moves it higher or lower from there.
-        val (frameTop, frameBottom) = LyricsGuide.frame(panel, capsuleTop, heightPx)
+        // a rendered video takes the frame the screen had (its own window has no album line above)
+        val (frameTop, frameBottom) = if (rendering) app.malachite.player.record.VideoRender.frameInPanel ?: LyricsGuide.frame(panel, capsuleTop, heightPx)
+            else LyricsGuide.frame(panel, capsuleTop, heightPx)
         // where the frame is on the screen, for a video of the lyrics
         val view = androidx.compose.ui.platform.LocalView.current
         androidx.compose.runtime.SideEffect {
+            if (rendering) return@SideEffect
             val p = panel ?: return@SideEffect
             var c = view.context
             while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
@@ -291,6 +295,10 @@ private fun LyricsLines(
             app.malachite.player.record.LyricsRecorder.frameOnScreen = android.graphics.Rect(
                 (p.left + at[0]).toInt(), (p.top + anchor - half + at[1]).toInt(), (p.right + at[0]).toInt(), (p.top + anchor + half + at[1]).toInt(),
             )
+            // the same for a rendered video: the panel's size, its frame and the part kept
+            app.malachite.player.record.VideoRender.frameInPanel = frameTop to frameBottom
+            app.malachite.player.record.VideoRender.panelSize = android.util.Size(p.width.toInt(), heightPx.toInt())
+            app.malachite.player.record.VideoRender.cropInPanel = android.graphics.Rect(0, (anchor - half).toInt(), p.width.toInt(), (anchor + half).toInt())
         }
         val shift = s.lyricsAnchorShift.coerceIn(-0.4f, 0.4f)
         val anchorPx = (frameTop + (frameBottom - frameTop) * (0.5f + shift)).coerceIn(0f, heightPx)
@@ -354,7 +362,7 @@ private fun LyricsLines(
                     drawContent()
                     // not in a video: the fade is uneven (short at the top, long at the bottom), so the
                     // lines above looked darker than the ones below; the video's frame has its own edges
-                    if (!LyricsGuide.recording) drawRect(
+                    if (!(LyricsGuide.recording || rendering)) drawRect(
                         Brush.verticalGradient(0f to Color.Transparent, 0.12f to Color.Black, 0.8f to Color.Black, 1f to Color.Transparent),
                         blendMode = BlendMode.DstIn,
                     )
@@ -391,7 +399,7 @@ private fun LyricsLines(
                 LyricRow(
                     line, next, isActive,
                     // in a video the sung lines look exactly like the coming ones (colour, softness)
-                    !LyricsGuide.recording && (i < active || (i == active && (inGap || pause != null))), wordPos, s, textAlign, family,
+                    !(LyricsGuide.recording || rendering) && (i < active || (i == active && (inGap || pause != null))), wordPos, s, textAlign, family,
                     switchAtMs = l.switchMs(i, leadMs),
                     // counted from what is being sung – a line or, in a break, its note – so the lines
                     // around a note playing are softened too
@@ -531,7 +539,7 @@ private fun LyricRow(
         when {
             isActive -> 1f
             // in a video the lines above look like the ones below (the past ones were darker)
-            passed && LyricsGuide.recording -> dimAlpha
+            passed && (LyricsGuide.recording || LyricsGuide.LocalRender.current) -> dimAlpha
             passed -> when (pass) {
                 app.malachite.player.data.LyricsPass.SLIDE -> dimAlpha
                 app.malachite.player.data.LyricsPass.FADE -> dimAlpha * 0.35f
@@ -614,7 +622,7 @@ private fun LyricRow(
             }
         }
     }
-    Box(Modifier.fillMaxWidth().then(app.malachite.player.ui.components.A11yGroup).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(vertical = 8.dp, horizontal = if (LyricsGuide.recording) 24.dp else 6.dp)) {
+    Box(Modifier.fillMaxWidth().then(app.malachite.player.ui.components.A11yGroup).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(vertical = 8.dp, horizontal = if ((LyricsGuide.recording || LyricsGuide.LocalRender.current)) 24.dp else 6.dp)) {
         // the mark of a favourite line: its own layer, softened together with the words
         // (drawn with the words it stayed sharp over their ready blurred picture)
         if (marked) Box(

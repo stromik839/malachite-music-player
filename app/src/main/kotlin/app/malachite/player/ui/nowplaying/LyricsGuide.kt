@@ -25,6 +25,9 @@ object LyricsGuide {
     /** A lyrics video is being recorded (the lines look the same above and below, wider margins). */
     var recording by mutableStateOf(false)
 
+    /** Inside a video being rendered off the screen (its own clock, its own frame). */
+    val LocalRender = androidx.compose.runtime.staticCompositionLocalOf { false }
+
     /**
      * Top and bottom of the frame inside the lyrics panel (pixels from the panel's top). The
      * album line counts only when it is right above the panel (not beside it, as in landscape).

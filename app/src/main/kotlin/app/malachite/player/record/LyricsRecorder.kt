@@ -449,7 +449,7 @@ class RecordService : Service() {
  * The song's sound from [fromUs] for [lengthUs], made into AAC for the video: decoded from the
  * file (whatever its format) and encoded again, its times starting at 0.
  */
-private class AudioCut(file: File, private val fromUs: Long, private val lengthUs: Long, private val fadeInUs: Long = 0, private val fadeOutUs: Long = 0) {
+internal class AudioCut(file: File, private val fromUs: Long, private val lengthUs: Long, private val fadeInUs: Long = 0, private val fadeOutUs: Long = 0) {
     private val ex = MediaExtractor().apply { setDataSource(file.path) }
     private val trackIndex = (0 until ex.trackCount).first { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
     private val inFormat = ex.getTrackFormat(trackIndex)

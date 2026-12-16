@@ -387,6 +387,10 @@ data class AppSettings(
     /** The "what's new" window seen up to this list ([app.malachite.player.ui.help.WhatsNew.ID]). */
     val whatsNewSeen: Int = 0,
     val showTabLabels: Boolean = true,
+    /** The tab panel below/above as a small rounded island, not a strip from edge to edge. */
+    val navCompact: Boolean = false,
+    /** Size of the tab labels (0.6 … 1.2 of the usual). */
+    val tabLabelScale: Float = 1f,
     val navStyle: PartStyle = PartStyle(),
     val miniPlayerStyle: PartStyle = PartStyle(),
     val topBarStyle: PartStyle = PartStyle(),

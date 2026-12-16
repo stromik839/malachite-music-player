@@ -216,6 +216,7 @@ fun MainScaffold() {
         val tabs = settings.tabs.filter { it != Tab.ONLINE || settings.onlineEnabled }
         TabBar(
             tabs, nav.currentTab, navPosition, settings.navStyle, settings.showTabLabels, frost,
+            settings.navCompact, settings.tabLabelScale,
             settings.tabSlide, settings.tabSlideDelayMs, if (settings.animations) settings.tabSlideAnim else app.malachite.player.data.TabSlideAnim.NONE,
         ) { nav.openTab(it) }
     }

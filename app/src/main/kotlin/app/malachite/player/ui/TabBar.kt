@@ -75,6 +75,8 @@ fun TabBar(
     labels: Boolean,
     /** The frosted cover of the song playing (see Frost), for a panel with its own frosted look. */
     frost: Bitmap?,
+    compact: Boolean,
+    labelScale: Float,
     slide: Boolean,
     slideDelayMs: Int,
     slideAnim: TabSlideAnim,
@@ -208,7 +210,7 @@ fun TabBar(
             if (labels) {
                 Text(
                     tab.title,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.let { t -> t.copy(fontSize = t.fontSize * labelScale.coerceIn(0.6f, 1.2f)) },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = if (lit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -227,7 +229,9 @@ fun TabBar(
             }
         }
     } else {
-        PartBackground(style, bg, frost, Modifier.fillMaxWidth().tourTarget("nav").then(app.malachite.player.ui.components.A11yGroup)) {
+        // the compact look: an island with round ends, a little away from the edges
+        val island = if (compact) Modifier.padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(28.dp)) else Modifier
+        PartBackground(style, bg, frost, Modifier.fillMaxWidth().then(island).tourTarget("nav").then(app.malachite.player.ui.components.A11yGroup)) {
             Row(Modifier.fillMaxWidth().then(panelPlace).then(pillDraw).then(gesture).padding(horizontal = 4.dp, vertical = 2.dp)) {
                 tabs.forEachIndexed { i, t -> item(i, t, Modifier.weight(1f)) }
             }

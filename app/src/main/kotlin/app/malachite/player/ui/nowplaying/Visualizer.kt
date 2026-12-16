@@ -192,7 +192,8 @@ fun Visualizer(
     val flareOn = androidx.compose.runtime.rememberUpdatedState(flare)
     val flareK = androidx.compose.runtime.rememberUpdatedState(flareStrength.coerceIn(0.3f, 2.5f))
     // the colour the loudest moments lean to: white or grey bars got no brighter, now they take it on
-    val flareTint = lerp(high, tip, 0.25f)
+    // and warmer: the colour turns towards a hot white-orange, so a loud moment reads at once
+    val flareTint = lerp(lerp(high, tip, 0.25f), Color(0xFFFFB25E), 0.55f)
     DisposableEffect(Unit) {
         Spectrum.startWatching()
         onDispose { Spectrum.stopWatching() }
@@ -214,6 +215,8 @@ fun Visualizer(
         var still = 0
         var loudest = 0.25f
         var heat = 0f
+        // the last few seconds' level: a burst above it is a loud moment, wherever the song is
+        var recent = 0.1f
         while (true) {
             var moved = false
             withFrameMillis { t ->
@@ -240,8 +243,12 @@ fun Visualizer(
                     var sum = 0f
                     for (i in 0 until n) sum += motion.level[i]
                     val now = sum / n
-                    loudest = max(now, loudest * 0.9995f).coerceAtLeast(0.12f)
-                    val want = ((now / loudest - 0.8f) / 0.2f).coerceIn(0f, 1f)
+                    loudest = max(now, loudest * 0.999f).coerceAtLeast(0.12f)
+                    recent += (now - recent) * 0.012f
+                    // loud against the last seconds (a drop, a chorus coming in) or near the song's loudest
+                    val burst = ((now / recent.coerceAtLeast(0.05f) - 1.15f) / 0.45f).coerceIn(0f, 1f)
+                    val top = ((now / loudest - 0.72f) / 0.28f).coerceIn(0f, 1f)
+                    val want = max(burst, top)
                     // quick to light up, slower to calm down
                     heat += (want - heat) * (if (want > heat) 0.35f else 0.06f)
                     if (kotlin.math.abs(hot.floatValue - heat) > 0.01f) hot.floatValue = heat
@@ -257,14 +264,14 @@ fun Visualizer(
             val k = flareK.value
             val h = hot.floatValue * k
             // brighter and richer, a touch bigger and leaning to the theme's colour at the loudest moments
-            scaleX = 1f + 0.035f * h
-            scaleY = 1f + 0.035f * h
+            scaleX = 1f + 0.06f * h.coerceAtMost(1.5f)
+            scaleY = 1f + 0.06f * h.coerceAtMost(1.5f)
             renderEffect = if (h > 0.02f && android.os.Build.VERSION.SDK_INT >= 31) {
                 val m = android.graphics.ColorMatrix().apply { setSaturation(1f + 0.8f * h) }
                 val lift = 1f + 0.25f * h
                 m.postConcat(android.graphics.ColorMatrix(floatArrayOf(lift, 0f, 0f, 0f, 0f, 0f, lift, 0f, 0f, 0f, 0f, 0f, lift, 0f, 0f, 0f, 0f, 0f, 1f, 0f)))
                 // mixed towards the tint colour: seen on white bars too
-                val a = (0.3f * h).coerceAtMost(0.75f)
+                val a = (0.42f * h).coerceAtMost(0.8f)
                 val r = flareTint.red * 255f * a; val gg = flareTint.green * 255f * a; val b = flareTint.blue * 255f * a
                 m.postConcat(android.graphics.ColorMatrix(floatArrayOf(1 - a, 0f, 0f, 0f, r, 0f, 1 - a, 0f, 0f, gg, 0f, 0f, 1 - a, 0f, b, 0f, 0f, 0f, 1f, 0f)))
                 android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(m)).asComposeRenderEffect()

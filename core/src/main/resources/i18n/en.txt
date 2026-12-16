@@ -6369,3 +6369,9 @@ Make in the background (90 fps)
 
 До конца песни слишком мало
 Too little is left of the song
+
+Видео: с {} до {}
+Video: from {} to {}
+
+Слова начинаются только с {} — до этого в видео будет вступление с нотой
+The words begin only at {} — before that the video shows the intro with the note

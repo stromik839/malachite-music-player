@@ -1167,6 +1167,16 @@ private fun RecordDialog(t: TrackInfo, position: () -> Long, close: () -> Unit, 
                     tr("Длина готового видео: ") + if (seconds >= 300f) tr("до конца песни") else tr("${seconds.toInt()} с"),
                     style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp),
                 )
+                // exactly which part of the song the video takes
+                val fromMs = if (pick < 0 || lines.isEmpty()) hereMs else (lines[pick].startMs + offset - 1500).coerceAtLeast(0)
+                val toMs = if (seconds >= 300f || t.durationMs in 1..(fromMs + (seconds * 1000).toLong())) t.durationMs else fromMs + (seconds * 1000).toLong()
+                fun mmss(ms: Long) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
+                Text(tr("Видео: с ${mmss(fromMs)} до ${mmss(toMs)}"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                val firstWords = lines.firstOrNull()?.startMs?.plus(offset)
+                if (firstWords != null && fromMs + 1000 < firstWords) Text(
+                    tr("Слова начинаются только с ${mmss(firstWords)} — до этого в видео будет вступление с нотой"),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary,
+                )
                 androidx.compose.material3.Slider(seconds, { seconds = (kotlin.math.round(it / 5f) * 5f) }, valueRange = 5f..300f)
                 Text(tr("«Сделать в фоне»: ровно 90 кадров в секунду, телефоном можно пользоваться, в конце придёт уведомление. «Записать» — как раньше, с экрана, пока смотрите."), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { close(); showLyrics(); LyricsGuide.adjusting = true }) { Text(tr("Размер текста, место строки, сдвиг звука…")) }

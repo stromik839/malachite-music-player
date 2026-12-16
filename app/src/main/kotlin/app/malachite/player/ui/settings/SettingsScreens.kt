@@ -1,5 +1,21 @@
 package app.malachite.player.ui.settings
 
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.ViewQuilt
+import androidx.compose.material.icons.filled.Lyrics
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.Hearing
+import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.saveable.rememberSaveable
 import app.malachite.core.i18n.tr

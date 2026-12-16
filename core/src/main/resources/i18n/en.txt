@@ -6501,3 +6501,33 @@ Shake strength
 
 Скорость встряски
 Shake speed
+
+Начало: 
+Start: 
+
+сейчас
+now
+
+Конец: 
+End: 
+
+конец песни
+end of the song
+
+До конца песни
+To the end of the song
+
+Конец раньше начала — выберите другую строку
+The end is before the start — choose another line
+
+Видео: с {} до {} ({} с)
+Video: from {} to {} ({} s)
+
+«Сделать в фоне»: ровно 90 кадров в секунду, телефоном можно пользоваться, в конце придёт уведомление. «С экрана» — запись того, что видно, пока смотрите.
+«Make in the background»: exactly 90 frames a second, the phone can be used meanwhile, a notification comes at the end. «From the screen» — records what is shown while you watch.
+
+Сделать в фоне
+Make in the background
+
+С экрана
+From the screen

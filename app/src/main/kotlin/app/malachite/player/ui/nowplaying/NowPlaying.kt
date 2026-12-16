@@ -1153,36 +1153,73 @@ private fun RecordDialog(t: TrackInfo, position: () -> Long, close: () -> Unit, 
     LaunchedEffect(t.path) { lyrics = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { g.library.loadLyrics(t) } }
     val offset = g.library.data.value.user(t.path).lyricsOffsetMs
     val lines = lyrics?.lines.orEmpty().filter { it.text.isNotBlank() }
-    // -1: from where the song is now (a break, a note, any place), else from that line
-    var pick by remember(lines.size) { mutableStateOf(-1) }
-    // how long a rendered video is (seconds; the last step: to the end of the song)
-    var seconds by remember { mutableStateOf(30f) }
-    val hereMs = remember { position() }
+    // where the song is now, kept up to date while the window is open
+    val hereMs by androidx.compose.runtime.produceState(position()) { while (true) { value = position(); kotlinx.coroutines.delay(300) } }
+    // the first and the last line of the video (-1: from where the song is now / to the end of the song)
+    var from by remember(lines.size) { mutableStateOf(-1) }
+    var to by remember(lines.size) { mutableStateOf(-1) }
+    var choosingEnd by remember { mutableStateOf(false) }
+    fun mmss(ms: Long) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
+    // a moment before the first line, so it comes in by itself; to the end of the last chosen line
+    val fromMs = if (from < 0 || lines.isEmpty()) hereMs else (lines[from].startMs + offset - 1500).coerceAtLeast(0)
+    val toMs = if (to < 0 || lines.isEmpty()) t.durationMs else {
+        val l = lines[to]
+        val next = lines.getOrNull(to + 1)?.startMs
+        ((l.endMs ?: next ?: (l.startMs + 4000)) + offset + 800).coerceAtMost(if (t.durationMs > 0) t.durationMs else Long.MAX_VALUE)
+    }
+    val bad = toMs <= fromMs + 500
     androidx.compose.material3.AlertDialog(
         onDismissRequest = close,
         title = { Text(tr("Видео с текстом")) },
         text = {
-            Column {
-                Text(tr("С какой строки начать"), style = MaterialTheme.typography.labelLarge)
-                Row(Modifier.fillMaxWidth().clickable { pick = -1 }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.RadioButton(pick == -1, { pick = -1 })
-                    Text(tr("С того места, где песня сейчас") + " · %d:%02d".format(hereMs / 60000, hereMs / 1000 % 60), style = MaterialTheme.typography.bodyMedium)
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                // which end is being chosen in the list below
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.FilterChip(!choosingEnd, { choosingEnd = false }, label = { Text(tr("Начало: ") + if (from < 0) tr("сейчас") else mmss(lines[from].startMs)) })
+                    androidx.compose.material3.FilterChip(choosingEnd, { choosingEnd = true }, label = { Text(tr("Конец: ") + if (to < 0) tr("конец песни") else mmss(lines[to].startMs)) })
                 }
+                Row(
+                    Modifier.fillMaxWidth().clickable { if (choosingEnd) to = -1 else from = -1 }.padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.RadioButton(if (choosingEnd) to == -1 else from == -1, { if (choosingEnd) to = -1 else from = -1 })
+                    Text(
+                        if (choosingEnd) tr("До конца песни") else tr("С того места, где песня сейчас") + " · " + mmss(hereMs),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                if (lines.isEmpty()) Text(tr("У песни нет текста по времени"), style = MaterialTheme.typography.bodySmall)
                 val nowLine = lines.indexOfLast { it.startMs <= hereMs - offset }.coerceAtLeast(0)
                 val list = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (nowLine - 2).coerceAtLeast(0))
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().height(220.dp), state = list) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().height(240.dp), state = list) {
                     items(lines.size) { i ->
                         val l = lines[i]
+                        // the lines between the chosen ends are marked: what goes into the video
+                        val inside = i >= (if (from < 0) nowLine else from) && (to < 0 || i <= to)
+                        val picked = if (choosingEnd) to == i else from == i
                         Row(
-                            Modifier.fillMaxWidth().clickable { pick = i }.padding(vertical = 6.dp),
+                            Modifier.fillMaxWidth().clickable { if (choosingEnd) to = i else from = i }.padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            androidx.compose.material3.RadioButton(pick == i, { pick = i })
-                            Text("%d:%02d".format(l.startMs / 60000, l.startMs / 1000 % 60), style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(44.dp))
-                            Text(l.text, maxLines = 2, style = MaterialTheme.typography.bodyMedium)
+                            androidx.compose.material3.RadioButton(picked, { if (choosingEnd) to = i else from = i })
+                            Text(mmss(l.startMs), style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(44.dp))
+                            Text(
+                                l.text, maxLines = 2, style = MaterialTheme.typography.bodyMedium,
+                                color = if (inside) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            )
                         }
                     }
                 }
+                Text(
+                    if (bad) tr("Конец раньше начала — выберите другую строку") else tr("Видео: с ${mmss(fromMs)} до ${mmss(toMs)} (${(toMs - fromMs) / 1000} с)"),
+                    style = MaterialTheme.typography.titleSmall, color = if (bad) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+                val firstWords = lines.firstOrNull()?.startMs?.plus(offset)
+                if (firstWords != null && fromMs + 1000 < firstWords) Text(
+                    tr("Слова начинаются только с ${mmss(firstWords)} — до этого в видео будет вступление с нотой"),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary,
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("Плавно из черноты в начале"), Modifier.weight(1f))
                     androidx.compose.material3.Switch(settings.recordFadeIn, { v -> g.settings.update { it.copy(recordFadeIn = v) } })
@@ -1191,49 +1228,37 @@ private fun RecordDialog(t: TrackInfo, position: () -> Long, close: () -> Unit, 
                     Text(tr("Плавно в черноту в конце"), Modifier.weight(1f))
                     androidx.compose.material3.Switch(settings.recordFadeOut, { v -> g.settings.update { it.copy(recordFadeOut = v) } })
                 }
-                Text(
-                    tr("Длина готового видео: ") + if (seconds >= 300f) tr("до конца песни") else tr("${seconds.toInt()} с"),
-                    style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp),
-                )
-                // exactly which part of the song the video takes
-                val fromMs = if (pick < 0 || lines.isEmpty()) hereMs else (lines[pick].startMs + offset - 1500).coerceAtLeast(0)
-                val toMs = if (seconds >= 300f || t.durationMs in 1..(fromMs + (seconds * 1000).toLong())) t.durationMs else fromMs + (seconds * 1000).toLong()
-                fun mmss(ms: Long) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
-                Text(tr("Видео: с ${mmss(fromMs)} до ${mmss(toMs)}"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                val firstWords = lines.firstOrNull()?.startMs?.plus(offset)
-                if (firstWords != null && fromMs + 1000 < firstWords) Text(
-                    tr("Слова начинаются только с ${mmss(firstWords)} — до этого в видео будет вступление с нотой"),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary,
-                )
-                androidx.compose.material3.Slider(seconds, { seconds = (kotlin.math.round(it / 5f) * 5f) }, valueRange = 5f..300f)
-                Text(tr("«Сделать в фоне»: ровно 90 кадров в секунду, телефоном можно пользоваться, в конце придёт уведомление. «Записать» — как раньше, с экрана, пока смотрите."), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { close(); showLyrics(); LyricsGuide.adjusting = true }) { Text(tr("Размер текста, место строки, сдвиг звука…")) }
-                TextButton(onClick = {
-                    close()
-                    showLyrics()
-                    val from = if (pick < 0) hereMs else (lines[pick].startMs + offset - 1500).coerceAtLeast(0)
-                    val length = if (seconds >= 300f) (t.durationMs - from).coerceAtLeast(1000) else (seconds * 1000).toLong()
-                    // the panel is measured first: its size and frame are what the video takes
-                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                        val problem = app.malachite.player.record.VideoRender.start(ctx, t.path, from, length)
-                        android.widget.Toast.makeText(ctx, problem ?: tr("Видео делается в фоне — придёт уведомление"), android.widget.Toast.LENGTH_LONG).show()
-                    }, 700)
-                }) { Text(tr("Сделать в фоне (90 кадров)")) }
+                Text(tr("«Сделать в фоне»: ровно 90 кадров в секунду, телефоном можно пользоваться, в конце придёт уведомление. «С экрана» — запись того, что видно, пока смотрите."), style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {
-            androidx.compose.material3.Button(onClick = {
+            androidx.compose.material3.Button(enabled = !bad, onClick = {
                 close()
                 showLyrics()
-                // a moment before the line, so it comes in by itself; or right where the song is
-                g.player.seekTo(if (pick < 0) hereMs else (lines[pick].startMs + offset - 1500).coerceAtLeast(0))
-                g.player.resume()
+                val start = fromMs
+                val length = toMs - fromMs
+                // the panel is measured first: its size and frame are what the video takes
                 android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                    app.malachite.player.record.LyricsRecorder.start(ctx)
-                }, 600)
-            }) { Text(tr("Начать запись")) }
+                    val problem = app.malachite.player.record.VideoRender.start(ctx, t.path, start, length)
+                    android.widget.Toast.makeText(ctx, problem ?: tr("Видео делается в фоне — придёт уведомление"), android.widget.Toast.LENGTH_LONG).show()
+                }, 700)
+            }) { Text(tr("Сделать в фоне")) }
         },
-        dismissButton = { TextButton(onClick = close) { Text(tr("Отмена")) } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = close) { Text(tr("Отмена")) }
+                TextButton(enabled = !bad, onClick = {
+                    close()
+                    showLyrics()
+                    g.player.seekTo(fromMs)
+                    g.player.resume()
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        app.malachite.player.record.LyricsRecorder.start(ctx)
+                    }, 600)
+                }) { Text(tr("С экрана")) }
+            }
+        },
     )
 }
 

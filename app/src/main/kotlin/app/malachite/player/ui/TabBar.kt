@@ -97,7 +97,19 @@ fun TabBar(
 
     // where each tab's icon is (window coordinates) and where the panel is
     val icons = remember { mutableStateMapOf<Int, Rect>() }
-    var panelAt by remember { mutableStateOf(Offset.Zero) }
+    // the tabs' places are kept inside the panel (not on the screen): the panel giving like jelly
+    // moved them on the screen every frame, the pill's goal "moved" with them and it crawled
+    val panelAt = Offset.Zero
+    val panelCoords = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    val iconCoords = remember { HashMap<Int, androidx.compose.ui.layout.LayoutCoordinates>() }
+    fun place(i: Int) {
+        val panel = panelCoords[0]?.takeIf { it.isAttached } ?: return
+        val c = iconCoords[i]?.takeIf { it.isAttached } ?: return
+        // whole pixels: a tremble of a fraction is not a new place
+        val b = panel.localBoundingBoxOf(c, clipBounds = false)
+        val r = Rect(kotlin.math.round(b.left), kotlin.math.round(b.top), kotlin.math.round(b.right), kotlin.math.round(b.bottom))
+        if (icons[i] != r) icons[i] = r
+    }
     fun center(i: Int): Float? = icons[i]?.let { r -> if (vertical) r.center.y - panelAt.y else r.center.x - panelAt.x }
 
     val selectedIndex = tabs.indexOf(selected)
@@ -237,7 +249,7 @@ fun TabBar(
         if (phase != null) drawRoundRect(app.malachite.player.ui.theme.Shimmer.brush(pillColors, phase.value, w * 3), topLeft, Size(w, h), CornerRadius(minOf(w, h) / 2, minOf(w, h) / 2), alpha = 0.55f)
         else drawRoundRect(pillColor, topLeft, Size(w, h), CornerRadius(minOf(w, h) / 2, minOf(w, h) / 2))
     }
-    val panelPlace = Modifier.onGloballyPositioned { panelAt = it.positionInWindow() }
+    val panelPlace = Modifier.onGloballyPositioned { panelCoords[0] = it; iconCoords.keys.toList().forEach { i -> place(i) } }
 
     val item: @Composable (Int, Tab, Modifier) -> Unit = { i, tab, m ->
         val lit = if (dragging) i == hovered else tab == selected
@@ -253,7 +265,7 @@ fun TabBar(
         ) {
             Box(
                 Modifier
-                    .onGloballyPositioned { c -> Rect(c.positionInWindow(), c.size.toSize()).let { r -> if (icons[i] != r) icons[i] = r } }
+                    .onGloballyPositioned { c -> iconCoords[i] = c; place(i) }
                     .padding(horizontal = 14.dp * scale, vertical = 4.dp * scale),
             ) {
                 Icon(

@@ -248,6 +248,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
     // the round one under the cover takes all the room the cover leaves, between it and the title
     val circle = visualizerOn && settings.visualizerStyle == app.malachite.player.data.VisualizerStyle.CIRCLE
     val visualizer: @Composable (Modifier) -> Unit = { place -> app.malachite.player.ui.theme.FlowAccent(settings.shimmerVisualizer) {
+        if (settings.visualizerStyle == app.malachite.player.data.VisualizerStyle.LYRICS) MiniLyrics(t, place) { pos.longValue } else
         Visualizer(
             settings.visualizerStyle,
             settings.visualizerOrder,
@@ -261,7 +262,12 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
             fall = settings.visualizerFall,
             flare = settings.visualizerFlare,
             flareStrength = settings.visualizerFlareStrength,
-            flareLook = FlareLook(settings.visualizerFlareColor, settings.visualizerFlareScale, settings.visualizerFlareShake, settings.visualizerFlareGlow, settings.shimmerVisualizer == app.malachite.player.data.ShimmerMode.HARMONY || settings.shimmerVisualizer == app.malachite.player.data.ShimmerMode.RAINBOW),
+            flareLook = FlareLook(
+                settings.visualizerFlareColor, settings.visualizerFlareScale, settings.visualizerFlareShake, settings.visualizerFlareGlow,
+                settings.shimmerVisualizer == app.malachite.player.data.ShimmerMode.HARMONY || settings.shimmerVisualizer == app.malachite.player.data.ShimmerMode.RAINBOW,
+                rarity = settings.visualizerFlareRarity, fade = settings.visualizerFlareFade,
+                shakeAmount = settings.visualizerShakeAmount, shakeSpeed = settings.visualizerShakeSpeed, glowAmount = settings.visualizerGlowAmount,
+            ),
         )
     } }
     val stage: @Composable () -> Unit = {
@@ -1229,4 +1235,38 @@ private fun RecordDialog(t: TrackInfo, position: () -> Long, close: () -> Unit, 
         },
         dismissButton = { TextButton(onClick = close) { Text(tr("Отмена")) } },
     )
+}
+
+/** In the visualizer's place: the line being sung, big, and the next one, dim; they slide up in turn. */
+@Composable
+private fun MiniLyrics(t: TrackInfo, modifier: Modifier, position: () -> Long) {
+    val g = MalachiteApp.graph
+    var lyrics by remember(t.path) { mutableStateOf<app.malachite.core.lyrics.Lyrics?>(null) }
+    LaunchedEffect(t.path) { lyrics = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { g.library.loadLyrics(t) } }
+    val offset = g.library.data.collectAsState().value.user(t.path).lyricsOffsetMs
+    val l = lyrics
+    val lines = l?.lines.orEmpty()
+    val active by remember(l, offset) { androidx.compose.runtime.derivedStateOf { l?.activeLineAhead(position() - offset, 250) ?: -1 } }
+    Box(modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+        if (lines.isEmpty()) {
+            Text(tr("У песни нет текста по времени"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else androidx.compose.animation.AnimatedContent(
+            active,
+            transitionSpec = {
+                (androidx.compose.animation.slideInVertically(tween(320)) { it / 2 } + androidx.compose.animation.fadeIn(tween(320))) togetherWith
+                    (androidx.compose.animation.slideOutVertically(tween(260)) { -it / 2 } + androidx.compose.animation.fadeOut(tween(220)))
+            },
+            label = "miniLyrics",
+        ) { i ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                val now = lines.getOrNull(i)?.text?.takeIf { it.isNotBlank() } ?: "♪"
+                Text(now, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                lines.getOrNull(i + 1)?.text?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
 }

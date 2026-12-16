@@ -159,6 +159,8 @@ enum class VisualizerStyle(val title: String) {
     CIRCLE(tr("Круг")),
     /** The same rays around the cover itself, which becomes round: big, in the middle of the screen. */
     RING(tr("Вокруг обложки")),
+    /** No bars: the line being sung and the next one, in the visualizer's place. */
+    LYRICS(tr("Строки песни")),
 }
 
 /** What the visualizer follows. */
@@ -485,6 +487,13 @@ data class AppSettings(
     val visualizerFlareScale: Boolean = true,
     val visualizerFlareShake: Boolean = false,
     val visualizerFlareGlow: Boolean = true,
+    /** How rare the flare is: 0 – often (any rise), 1 – only the very loudest. */
+    val visualizerFlareRarity: Float = 0.6f,
+    /** How fast it fades again (1: the usual). */
+    val visualizerFlareFade: Float = 1f,
+    val visualizerShakeAmount: Float = 0.6f,
+    val visualizerShakeSpeed: Float = 0.6f,
+    val visualizerGlowAmount: Float = 0.7f,
     val tabJelly: JellyStyle = JellyStyle.STRETCH,
     val tabJellyStrength: Float = 1f,
     /** The panel itself gives a little when the pill is pulled or flung. */

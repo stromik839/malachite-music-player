@@ -107,14 +107,22 @@ fun TabBar(
     val lift by animateFloatAsState(if (dragging) 1.12f else 1f, spring(stiffness = Spring.StiffnessMediumLow), label = "pillLift")
     // Jelly: how fast the pill goes (0…1) stretches it along the way and squeezes it across, and it
     // springs back when it stops; past the first or the last tab it is pulled like rubber.
-    val stretch = remember { Animatable(0f) }
+    // how fast the pill goes, felt from every move; it fades by itself frame by frame, and what is
+    // drawn follows it on a spring (one animation, not a new one started on every frame – that
+    // held the pill up when it was let go with «Плавно»)
+    val speedFeel = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val stretchShown = animateFloatAsState(speedFeel.floatValue, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow), label = "jelly")
+    LaunchedEffect(Unit) {
+        while (true) androidx.compose.runtime.withFrameMillis { if (speedFeel.floatValue > 0.001f) speedFeel.floatValue *= 0.86f else if (speedFeel.floatValue != 0f) speedFeel.floatValue = 0f }
+    }
+    val stretch = object { val value get() = stretchShown.value }
     val feel = app.malachite.player.MalachiteApp.graph.settings.state.collectAsState().value
     val jelly = feel.tabJelly
     val jellyK = if (jelly == app.malachite.player.data.JellyStyle.OFF) 0f else feel.tabJellyStrength.coerceIn(0.2f, 2.5f)
     val pullAnim = remember { Animatable(0f) }
     fun feelSpeed(pxPerSec: Float) {
         val k = (kotlin.math.abs(pxPerSec) / 2600f).coerceIn(0f, 1f)
-        scope.launch { stretch.snapTo(maxOf(k, stretch.value * 0.85f)); stretch.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow)) }
+        if (k > speedFeel.floatValue) speedFeel.floatValue = k
     }
     val spec: AnimationSpec<Float> = when (slideAnim) {
         TabSlideAnim.SPRING -> spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow)
@@ -200,7 +208,7 @@ fun TabBar(
             if (chosen >= 0) {
                 // let go past an end: the rubber springs back
                 scope.launch { pullAnim.animateTo(0f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMediumLow)) }
-                center(chosen)?.let { c -> scope.launch { pill.animateTo(c, currentSpec) { feelSpeed(velocity) } } }
+                // the glide back to a tab is the one in the LaunchedEffect above (released = true)
                 if (tabs[chosen] != selectedNow) onSelectNow(tabs[chosen])
             }
         }

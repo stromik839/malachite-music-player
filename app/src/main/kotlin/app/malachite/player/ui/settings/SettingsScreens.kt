@@ -747,9 +747,20 @@ fun SettingsPlaybackScreen() {
                                 app.malachite.player.data.FlareColor.NONE to tr("Только ярче"),
                             ).forEach { (m, label) -> androidx.compose.material3.FilterChip(s.visualizerFlareColor == m, { up { it.copy(visualizerFlareColor = m) } }, label = { Text(label) }) }
                         }
+                        fun pct(v: Float) = tr("%d %%").format((v * 100).toInt())
+                        SliderRow(
+                            tr("Как часто"), s.visualizerFlareRarity, 0f..1f,
+                            { v -> when { v < 0.3f -> tr("часто"); v > 0.75f -> tr("только самое громкое"); else -> tr("на всплесках") } },
+                        ) { v -> up { it.copy(visualizerFlareRarity = (v * 20).toInt() / 20f) } }
+                        SliderRow(tr("Как быстро гаснет"), s.visualizerFlareFade, 0.3f..3f, { pct(it) }) { v -> up { it.copy(visualizerFlareFade = (v * 10).toInt() / 10f) } }
                         SwitchRow(tr("Увеличение"), s.visualizerFlareScale) { v -> up { it.copy(visualizerFlareScale = v) } }
                         SwitchRow(tr("Свечение"), s.visualizerFlareGlow, tr("Мягкий свет вокруг полос")) { v -> up { it.copy(visualizerFlareGlow = v) } }
+                        if (s.visualizerFlareGlow) SliderRow(tr("Сила свечения"), s.visualizerGlowAmount, 0.1f..2f, { pct(it) }) { v -> up { it.copy(visualizerGlowAmount = (v * 10).toInt() / 10f) } }
                         SwitchRow(tr("Встряска"), s.visualizerFlareShake, tr("Визуализатор чуть дрожит на самых сильных ударах")) { v -> up { it.copy(visualizerFlareShake = v) } }
+                        if (s.visualizerFlareShake) {
+                            SliderRow(tr("Сила встряски"), s.visualizerShakeAmount, 0.1f..2f, { pct(it) }) { v -> up { it.copy(visualizerShakeAmount = (v * 10).toInt() / 10f) } }
+                            SliderRow(tr("Скорость встряски"), s.visualizerShakeSpeed, 0.1f..2f, { pct(it) }) { v -> up { it.copy(visualizerShakeSpeed = (v * 10).toInt() / 10f) } }
+                        }
                     }
                 }
                 SliderRow(

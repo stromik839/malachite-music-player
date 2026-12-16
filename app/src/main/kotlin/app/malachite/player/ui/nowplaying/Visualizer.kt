@@ -191,6 +191,7 @@ fun Visualizer(
     // 0…1: how close the sound is to the loudest this song has been (read only by the layer below)
     val hot = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val flareOn = androidx.compose.runtime.rememberUpdatedState(flare)
+    val lookNow = androidx.compose.runtime.rememberUpdatedState(flareLook)
     val flareK = androidx.compose.runtime.rememberUpdatedState(flareStrength.coerceIn(0.3f, 2.5f))
     // the colour the loudest moments lean to: white or grey bars got no brighter, now they take it on
     // and warmer: the colour turns towards a hot white-orange, so a loud moment reads at once
@@ -260,11 +261,15 @@ fun Visualizer(
                     loudest = max(now, loudest * 0.999f).coerceAtLeast(0.12f)
                     recent += (now - recent) * 0.012f
                     // loud against the last seconds (a drop, a chorus coming in) or near the song's loudest
-                    val burst = ((now / recent.coerceAtLeast(0.05f) - 1.15f) / 0.45f).coerceIn(0f, 1f)
-                    val top = ((now / loudest - 0.72f) / 0.28f).coerceIn(0f, 1f)
+                    // rarer: a bigger rise is needed, closer to the song's loudest
+                    val rare = lookNow.value.rarity.coerceIn(0f, 1f)
+                    val burstAt = 1.05f + 0.55f * rare
+                    val topAt = 0.55f + 0.4f * rare
+                    val burst = ((now / recent.coerceAtLeast(0.05f) - burstAt) / 0.4f).coerceIn(0f, 1f)
+                    val top = ((now / loudest - topAt) / (1f - topAt).coerceAtLeast(0.05f)).coerceIn(0f, 1f)
                     val want = max(burst, top)
                     // quick to light up, slower to calm down
-                    heat += (want - heat) * (if (want > heat) 0.35f else 0.06f)
+                    heat += (want - heat) * (if (want > heat) 0.35f else (0.06f * lookNow.value.fade.coerceIn(0.2f, 3f)).coerceAtMost(0.5f))
                     if (kotlin.math.abs(hot.floatValue - heat) > 0.01f) hot.floatValue = heat
                 } else if (hot.floatValue != 0f) hot.floatValue = 0f
             }
@@ -284,8 +289,10 @@ fun Visualizer(
             }
             if (flareLook.shake && h > 0.05f) {
                 val f = frame.intValue
-                translationX = kotlin.math.sin(f * 1.9f) * 3.dp.toPx() * h.coerceAtMost(1.5f)
-                translationY = kotlin.math.cos(f * 2.3f) * 2.dp.toPx() * h.coerceAtMost(1.5f)
+                val sp = flareLook.shakeSpeed.coerceIn(0.1f, 2f)
+                val am = flareLook.shakeAmount.coerceIn(0.1f, 2f)
+                translationX = kotlin.math.sin(f * 1.9f * sp) * 3.dp.toPx() * am * h.coerceAtMost(1.5f)
+                translationY = kotlin.math.cos(f * 2.3f * sp) * 2.dp.toPx() * am * h.coerceAtMost(1.5f)
             } else { translationX = 0f; translationY = 0f }
             renderEffect = if (h > 0.02f && android.os.Build.VERSION.SDK_INT >= 31) {
                 val m = android.graphics.ColorMatrix().apply { setSaturation(1f + 0.8f * h) }
@@ -300,7 +307,7 @@ fun Visualizer(
                 val colour = android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(m))
                 if (flareLook.glow) {
                     // a soft light of the same picture under it
-                    val r = (10.dp.toPx() * h.coerceAtMost(1.5f)).coerceAtLeast(0.5f)
+                    val r = (10.dp.toPx() * flareLook.glowAmount.coerceIn(0.1f, 2f) * h.coerceAtMost(1.5f)).coerceAtLeast(0.5f)
                     val glow = android.graphics.RenderEffect.createBlendModeEffect(
                         android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.DECAL),
                         android.graphics.RenderEffect.createOffsetEffect(0f, 0f),
@@ -313,6 +320,7 @@ fun Visualizer(
             val gap = 3.dp.toPx()
             val w = (size.width - gap * (n - 1)) / n
             when (style) {
+                VisualizerStyle.LYRICS -> onDrawBehind { }
                 VisualizerStyle.BARS -> {
                     val base = size.height * 0.76f
                     val capH = 2.dp.toPx()
@@ -727,4 +735,9 @@ data class FlareLook(
     val glow: Boolean = true,
     /** The visualizer's colours flow by themselves (then «opposite» only lights up, never recolours). */
     val flowing: Boolean = false,
+    val rarity: Float = 0.6f,
+    val fade: Float = 1f,
+    val shakeAmount: Float = 0.6f,
+    val shakeSpeed: Float = 0.6f,
+    val glowAmount: Float = 0.7f,
 )

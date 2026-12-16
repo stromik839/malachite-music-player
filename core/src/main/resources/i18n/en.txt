@@ -6474,3 +6474,30 @@ Shake
 
 Визуализатор чуть дрожит на самых сильных ударах
 The visualizer trembles a little on the strongest beats
+
+Строки песни
+Song lines
+
+Как часто
+How often
+
+часто
+often
+
+только самое громкое
+only the loudest
+
+на всплесках
+on bursts
+
+Как быстро гаснет
+How fast it fades
+
+Сила свечения
+Glow strength
+
+Сила встряски
+Shake strength
+
+Скорость встряски
+Shake speed

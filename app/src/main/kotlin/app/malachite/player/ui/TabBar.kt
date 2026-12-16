@@ -1,5 +1,6 @@
 package app.malachite.player.ui
 
+import androidx.compose.runtime.collectAsState
 import android.graphics.Bitmap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
@@ -87,6 +88,9 @@ fun TabBar(
     val vertical = position == NavPosition.LEFT || position == NavPosition.RIGHT
     val bg = MaterialTheme.colorScheme.surfaceContainer
     val pillColor = MaterialTheme.colorScheme.secondaryContainer
+    val pillMode = app.malachite.player.MalachiteApp.graph.settings.state.collectAsState().value.shimmerTabs
+    val pillColors = app.malachite.player.ui.theme.rememberShimmerColors(MaterialTheme.colorScheme.primary, pillMode)
+    val pillPhase = if (pillMode != app.malachite.player.data.ShimmerMode.OFF) app.malachite.player.ui.theme.rememberShimmerPhase() else null
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
@@ -186,7 +190,9 @@ fun TabBar(
         val w = any.width * lift
         val h = any.height * lift
         val topLeft = if (vertical) Offset(any.center.x - panelAt.x - w / 2, at - h / 2) else Offset(at - w / 2, any.center.y - panelAt.y - h / 2)
-        drawRoundRect(pillColor, topLeft, Size(w, h), CornerRadius(h / 2, h / 2))
+        val phase = pillPhase
+        if (phase != null) drawRoundRect(app.malachite.player.ui.theme.Shimmer.brush(pillColors, phase.value, w * 3), topLeft, Size(w, h), CornerRadius(h / 2, h / 2), alpha = 0.55f)
+        else drawRoundRect(pillColor, topLeft, Size(w, h), CornerRadius(h / 2, h / 2))
     }
     val panelPlace = Modifier.onGloballyPositioned { panelAt = it.positionInWindow() }
 

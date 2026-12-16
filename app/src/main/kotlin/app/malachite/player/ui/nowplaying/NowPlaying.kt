@@ -323,11 +323,20 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             ModeButton(st.shuffle, Icons.Filled.Shuffle, tr("Перемешать"), settings.animations) { g.player.setShuffle(!st.shuffle) }
             IconButton(onClick = { g.player.previous() }) { Icon(Icons.Filled.SkipPrevious, tr("Назад"), Modifier.size(36.dp)) }
+            val playShimmer = settings.shimmerPlay
+            val playColors = app.malachite.player.ui.theme.rememberShimmerColors(MaterialTheme.colorScheme.primary, playShimmer)
+            val playPhase = if (playShimmer != app.malachite.player.data.ShimmerMode.OFF) app.malachite.player.ui.theme.rememberShimmerPhase(5000) else null
             FilledIconButton(
                 onClick = { g.player.toggle() },
-                modifier = Modifier.size(72.dp),
+                modifier = Modifier.size(72.dp).then(
+                    if (playPhase == null) Modifier
+                    else Modifier.drawBehind { drawCircle(app.malachite.player.ui.theme.Shimmer.brush(playColors, playPhase.value, size.width)) },
+                ),
                 shape = CircleShape,
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = if (playPhase == null) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
             ) {
                 Icon(if (st.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (st.isPlaying) tr("Пауза") else tr("Играть"), Modifier.size(40.dp))
             }
@@ -708,6 +717,9 @@ private fun SeekTrack(
 ) {
     // the colours glide to the next song's ones together with the backgrounds
     val active = rememberGlidingColor(MaterialTheme.colorScheme.primary, animate)
+    val shimmerMode = MalachiteApp.graph.settings.state.collectAsState().value.shimmerSeek
+    val shimmerColors = app.malachite.player.ui.theme.rememberShimmerColors(MaterialTheme.colorScheme.primary, shimmerMode)
+    val shimmerPhase = if (shimmerMode != app.malachite.player.data.ShimmerMode.OFF) app.malachite.player.ui.theme.rememberShimmerPhase() else null
     // the best moment: the accent mixed with the text colour – of the theme, yet unlike the progress
     val mark = rememberGlidingColor(androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onSurface, 0.6f), animate)
     val inactive = rememberGlidingColor(MaterialTheme.colorScheme.secondaryContainer, animate)
@@ -797,16 +809,19 @@ private fun SeekTrack(
         val activeColor = active.value
         val outer = androidx.compose.ui.geometry.CornerRadius(trackH / 2)
         val inner = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx())
-        fun part(from: Float, to: Float, leftR: androidx.compose.ui.geometry.CornerRadius, rightR: androidx.compose.ui.geometry.CornerRadius, color: androidx.compose.ui.graphics.Color) {
+        val activeBrush: androidx.compose.ui.graphics.Brush = shimmerPhase?.let { app.malachite.player.ui.theme.Shimmer.brush(shimmerColors, it.value, size.width) }
+            ?: androidx.compose.ui.graphics.SolidColor(activeColor)
+        fun part(from: Float, to: Float, leftR: androidx.compose.ui.geometry.CornerRadius, rightR: androidx.compose.ui.geometry.CornerRadius, color: androidx.compose.ui.graphics.Color, brush: androidx.compose.ui.graphics.Brush? = null) {
             if (to - from < 1f) return
             val r = androidx.compose.ui.geometry.RoundRect(
                 left = from, top = cy - trackH / 2, right = to, bottom = cy + trackH / 2,
                 topLeftCornerRadius = leftR, topRightCornerRadius = rightR,
                 bottomRightCornerRadius = rightR, bottomLeftCornerRadius = leftR,
             )
-            drawPath(androidx.compose.ui.graphics.Path().apply { addRoundRect(r) }, color)
+            val path = androidx.compose.ui.graphics.Path().apply { addRoundRect(r) }
+            if (brush != null) drawPath(path, brush) else drawPath(path, color)
         }
-        part(0f, x - thumbW / 2 - gap, outer, inner, activeColor)
+        part(0f, x - thumbW / 2 - gap, outer, inner, activeColor, activeBrush)
         val restFrom = x + thumbW / 2 + gap
         part(restFrom, size.width, inner, outer, inactive.value)
         // the small dot at the end of the track, as on the standard bar

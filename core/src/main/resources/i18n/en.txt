@@ -6378,3 +6378,27 @@ The words begin only at {} — before that the video shows the intro with the no
 
 Сила вспышки
 Flare strength
+
+Переливание цветов
+Flowing colours
+
+Цвета медленно текут по выбранным местам. «Подобранные» — соседние с акцентом оттенки и немного противоположного: красный переливается в коралловый, малиновый и чуть бирюзового, а не в светло- и тёмно-красный.
+Colours slowly flow along the chosen places. «Matched» — the accent's neighbouring hues and a touch of its opposite: red flows into coral, crimson and a hint of teal, not into lighter and darker red.
+
+Нет
+None
+
+Подобранные
+Matched
+
+Радуга
+Rainbow
+
+Полоса перемотки
+Seek bar
+
+Кнопка «играть»
+Play button
+
+Таблетка вкладок
+Tab pill

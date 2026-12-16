@@ -14,6 +14,10 @@ import java.io.File
 @Serializable
 enum class ThemeMode { DARK, AMOLED, LIGHT, SYSTEM }
 
+/** Colours flowing along a part of the screen. */
+@Serializable
+enum class ShimmerMode { OFF, HARMONY, RAINBOW }
+
 /** Which colour of the cover becomes the accent. */
 @Serializable
 enum class CoverPick { MOST, VIVID, SOFT }
@@ -465,6 +469,9 @@ data class AppSettings(
     val visualizerFlare: Boolean = true,
     /** How strong that flare is (0.3 … 2.5). */
     val visualizerFlareStrength: Float = 1f,
+    val shimmerSeek: ShimmerMode = ShimmerMode.OFF,
+    val shimmerPlay: ShimmerMode = ShimmerMode.OFF,
+    val shimmerTabs: ShimmerMode = ShimmerMode.OFF,
     val visualizerHeightDp: Int = 96,
     /** The DJ mixer in front of the speaker (Equalizer screen) and where its knobs stand. */
     val mixerOn: Boolean = true,

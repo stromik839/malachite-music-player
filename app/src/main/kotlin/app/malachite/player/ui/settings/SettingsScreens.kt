@@ -202,6 +202,23 @@ fun SettingsAppearanceScreen() {
             RadioRow(tr("Самый яркий цвет"), s.coverPick, app.malachite.player.data.CoverPick.VIVID) { v -> up { it.copy(coverPick = v) } }
             RadioRow(tr("Спокойный цвет"), s.coverPick, app.malachite.player.data.CoverPick.SOFT) { v -> up { it.copy(coverPick = v) } }
         }
+        Group(tr("Переливание цветов")) {
+            Hint(tr("Цвета медленно текут по выбранным местам. «Подобранные» — соседние с акцентом оттенки и немного противоположного: красный переливается в коралловый, малиновый и чуть бирюзового, а не в светло- и тёмно-красный."))
+            @Composable
+            fun ShimmerRow(title: String, mode: app.malachite.player.data.ShimmerMode, set: (app.malachite.player.data.ShimmerMode) -> Unit) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        app.malachite.player.data.ShimmerMode.OFF to tr("Нет"),
+                        app.malachite.player.data.ShimmerMode.HARMONY to tr("Подобранные"),
+                        app.malachite.player.data.ShimmerMode.RAINBOW to tr("Радуга"),
+                    ).forEach { (m, label) -> androidx.compose.material3.FilterChip(mode == m, { set(m) }, label = { Text(label) }) }
+                }
+            }
+            ShimmerRow(tr("Полоса перемотки"), s.shimmerSeek) { m -> up { it.copy(shimmerSeek = m) } }
+            ShimmerRow(tr("Кнопка «играть»"), s.shimmerPlay) { m -> up { it.copy(shimmerPlay = m) } }
+            ShimmerRow(tr("Таблетка вкладок"), s.shimmerTabs) { m -> up { it.copy(shimmerTabs = m) } }
+        }
         Group(tr("Тема меню")) {
             RadioRow(tr("Тёмная (по умолчанию)"), s.themeMode, ThemeMode.DARK) { v -> up { it.copy(themeMode = v) } }
             RadioRow(tr("Тёмная AMOLED (чёрный фон)"), s.themeMode, ThemeMode.AMOLED) { v -> up { it.copy(themeMode = v) } }

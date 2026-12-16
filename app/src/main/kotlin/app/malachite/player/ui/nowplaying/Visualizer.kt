@@ -193,7 +193,14 @@ fun Visualizer(
     val flareK = androidx.compose.runtime.rememberUpdatedState(flareStrength.coerceIn(0.3f, 2.5f))
     // the colour the loudest moments lean to: white or grey bars got no brighter, now they take it on
     // and warmer: the colour turns towards a hot white-orange, so a loud moment reads at once
-    val flareTint = lerp(lerp(high, tip, 0.25f), Color(0xFFFFB25E), 0.55f)
+    val flareTint = remember(high) {
+        // the opposite side of the colour wheel: cold bars flare warm, warm bars flare cold
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(android.graphics.Color.argb(255, (high.red * 255).toInt(), (high.green * 255).toInt(), (high.blue * 255).toInt()), hsv)
+        val grey = hsv[1] < 0.15f
+        if (grey) Color(0xFFFFB25E)
+        else Color(android.graphics.Color.HSVToColor(floatArrayOf((hsv[0] + 180f) % 360f, 0.8f, 1f)))
+    }
     DisposableEffect(Unit) {
         Spectrum.startWatching()
         onDispose { Spectrum.stopWatching() }

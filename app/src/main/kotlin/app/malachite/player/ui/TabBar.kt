@@ -104,6 +104,14 @@ fun TabBar(
     var hovered by remember { mutableIntStateOf(-1) }
     val pill = remember { Animatable(Float.NaN) }
     val lift by animateFloatAsState(if (dragging) 1.12f else 1f, spring(stiffness = Spring.StiffnessMediumLow), label = "pillLift")
+    // Jelly: how fast the pill goes (0…1) stretches it along the way and squeezes it across, and it
+    // springs back when it stops; past the first or the last tab it is pulled like rubber.
+    val stretch = remember { Animatable(0f) }
+    var overPull by remember { mutableStateOf(0f) }
+    fun feelSpeed(pxPerSec: Float) {
+        val k = (kotlin.math.abs(pxPerSec) / 2600f).coerceIn(0f, 1f)
+        scope.launch { stretch.snapTo(maxOf(k, stretch.value * 0.85f)); stretch.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow)) }
+    }
     val spec: AnimationSpec<Float> = when (slideAnim) {
         TabSlideAnim.SPRING -> spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow)
         TabSlideAnim.SMOOTH -> tween(380, easing = FastOutSlowInEasing)
@@ -122,7 +130,7 @@ fun TabBar(
         if (dragging || target == null) return@LaunchedEffect
         val glide = !pill.value.isNaN() && (selectedIndex != placedFor || released)
         released = false
-        if (glide) pill.animateTo(target, currentSpec) else pill.snapTo(target)
+        if (glide) pill.animateTo(target, currentSpec) { feelSpeed(velocity) } else pill.snapTo(target)
         placedFor = selectedIndex
     }
 
@@ -156,6 +164,8 @@ fun TabBar(
             fun along(p: Offset) = if (vertical) p.y else p.x
             hovered = nearest(along(down.position))
             scope.launch { pill.snapTo(onPanel(along(down.position))) }
+            var lastAt = along(down.position)
+            var lastT = down.uptimeMillis
             var last = down.position
             while (true) {
                 val ev = awaitPointerEvent(PointerEventPass.Initial)
@@ -164,7 +174,14 @@ fun TabBar(
                 c.consume()
                 if (!c.pressed) break
                 last = c.position
-                scope.launch { pill.snapTo(onPanel(along(last))) }
+                val raw = along(last)
+                val held = onPanel(raw)
+                // past the ends the pill stretches after the finger instead of stopping dead
+                overPull = raw - held
+                scope.launch { pill.snapTo(held) }
+                val dt = (c.uptimeMillis - lastT).coerceAtLeast(1)
+                feelSpeed((raw - lastAt) * 1000f / dt)
+                lastAt = raw; lastT = c.uptimeMillis
                 val now = nearest(along(last))
                 if (now != hovered && now >= 0) {
                     hovered = now
@@ -176,7 +193,8 @@ fun TabBar(
             dragging = false
             hovered = -1
             if (chosen >= 0) {
-                center(chosen)?.let { c -> scope.launch { pill.animateTo(c, currentSpec) } }
+                overPull = 0f
+                center(chosen)?.let { c -> scope.launch { pill.animateTo(c, currentSpec) { feelSpeed(velocity) } } }
                 if (tabs[chosen] != selectedNow) onSelectNow(tabs[chosen])
             }
         }
@@ -187,12 +205,20 @@ fun TabBar(
         val at = pill.value
         val any = icons[if (hovered >= 0) hovered else selectedIndex] ?: icons.values.firstOrNull() ?: return@drawBehind
         if (at.isNaN() || (selectedIndex < 0 && !dragging)) return@drawBehind
-        val w = any.width * lift
-        val h = any.height * lift
-        val topLeft = if (vertical) Offset(any.center.x - panelAt.x - w / 2, at - h / 2) else Offset(at - w / 2, any.center.y - panelAt.y - h / 2)
+        val st = stretch.value
+        val along0 = (if (vertical) any.height else any.width) * lift
+        val across0 = (if (vertical) any.width else any.height) * lift
+        // stretched along the way it goes, squeezed across it; pulled past an end, longer towards the finger
+        val pull = overPull.coerceIn(-along0 * 0.8f, along0 * 0.8f) * 0.45f
+        val alongLen = along0 * (1f + 0.28f * st) + kotlin.math.abs(pull)
+        val acrossLen = across0 * (1f - 0.2f * st - 0.12f * (kotlin.math.abs(pull) / along0).coerceAtMost(1f))
+        val mid = at + pull / 2
+        val w = if (vertical) acrossLen else alongLen
+        val h = if (vertical) alongLen else acrossLen
+        val topLeft = if (vertical) Offset(any.center.x - panelAt.x - w / 2, mid - h / 2) else Offset(mid - w / 2, any.center.y - panelAt.y - h / 2)
         val phase = pillPhase
-        if (phase != null) drawRoundRect(app.malachite.player.ui.theme.Shimmer.brush(pillColors, phase.value, w * 3), topLeft, Size(w, h), CornerRadius(h / 2, h / 2), alpha = 0.55f)
-        else drawRoundRect(pillColor, topLeft, Size(w, h), CornerRadius(h / 2, h / 2))
+        if (phase != null) drawRoundRect(app.malachite.player.ui.theme.Shimmer.brush(pillColors, phase.value, w * 3), topLeft, Size(w, h), CornerRadius(minOf(w, h) / 2, minOf(w, h) / 2), alpha = 0.55f)
+        else drawRoundRect(pillColor, topLeft, Size(w, h), CornerRadius(minOf(w, h) / 2, minOf(w, h) / 2))
     }
     val panelPlace = Modifier.onGloballyPositioned { panelAt = it.positionInWindow() }
 

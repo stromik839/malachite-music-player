@@ -476,6 +476,7 @@ data class AppSettings(
     val shimmerSeek: ShimmerMode = ShimmerMode.OFF,
     val shimmerPlay: ShimmerMode = ShimmerMode.OFF,
     val shimmerTabs: ShimmerMode = ShimmerMode.OFF,
+    val shimmerVisualizer: ShimmerMode = ShimmerMode.OFF,
     val greyTint: GreyTint = GreyTint.COLD,
     val visualizerHeightDp: Int = 96,
     /** The DJ mixer in front of the speaker (Equalizer screen) and where its knobs stand. */

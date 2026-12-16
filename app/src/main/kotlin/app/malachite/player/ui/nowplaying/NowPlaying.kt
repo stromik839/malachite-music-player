@@ -247,7 +247,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
     val ring = visualizerOn && settings.visualizerStyle == app.malachite.player.data.VisualizerStyle.RING
     // the round one under the cover takes all the room the cover leaves, between it and the title
     val circle = visualizerOn && settings.visualizerStyle == app.malachite.player.data.VisualizerStyle.CIRCLE
-    val visualizer: @Composable (Modifier) -> Unit = { place ->
+    val visualizer: @Composable (Modifier) -> Unit = { place -> app.malachite.player.ui.theme.FlowAccent(settings.shimmerVisualizer) {
         Visualizer(
             settings.visualizerStyle,
             settings.visualizerOrder,
@@ -262,7 +262,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
             flare = settings.visualizerFlare,
             flareStrength = settings.visualizerFlareStrength,
         )
-    }
+    } }
     val stage: @Composable () -> Unit = {
         androidx.compose.animation.AnimatedContent(
             showLyrics,

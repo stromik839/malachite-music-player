@@ -15,6 +15,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.toArgb
 import app.malachite.player.data.ShimmerMode
+import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.launch
 
 /**
  * Colours that flow along a part of the screen. «Подобранные»: the accent's neighbours on the colour
@@ -61,8 +63,34 @@ fun rememberShimmerColors(accent: Color, mode: ShimmerMode): List<Color> = remem
 @Composable
 fun rememberFlowColor(accent: Color, mode: ShimmerMode, periodMs: Int = 6000): State<Color>? {
     if (mode != ShimmerMode.HARMONY && mode != ShimmerMode.RAINBOW) return null
-    val base = androidx.compose.animation.animateColorAsState(accent, tween(1200), label = "flowBase")
-    val greyNow = androidx.compose.runtime.rememberUpdatedState(app.malachite.player.MalachiteApp.graph.settings.state.value.greyTint)
+    val grey = app.malachite.player.MalachiteApp.graph.settings.state.collectAsStateValue().greyTint
+    // the accent as hue / saturation / brightness; a new song's accent is reached along the colour
+    // wheel the short way round (blended as red-green-blue it passed through grey and jumped)
+    val target = remember(accent, grey) {
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(accent.toArgb(), hsv)
+        if (hsv[1] < 0.18f) when (grey) {
+            app.malachite.player.data.GreyTint.COLD -> { hsv[0] = 200f; hsv[1] = 0.45f }
+            app.malachite.player.data.GreyTint.WARM -> { hsv[0] = 32f; hsv[1] = 0.45f }
+            app.malachite.player.data.GreyTint.NEUTRAL -> {}
+        }
+        hsv
+    }
+    val hue = remember { androidx.compose.animation.core.Animatable(target[0]) }
+    val sat = remember { androidx.compose.animation.core.Animatable(target[1]) }
+    val bri = remember { androidx.compose.animation.core.Animatable(target[2]) }
+    androidx.compose.runtime.LaunchedEffect(target) {
+        val now = hue.value
+        var to = target[0]
+        while (to - now > 180f) to -= 360f
+        while (now - to > 180f) to += 360f
+        val spec = tween<Float>(1400, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+        kotlinx.coroutines.coroutineScope {
+            launch { hue.animateTo(to, spec) }
+            launch { sat.animateTo(target[1], spec) }
+            launch { bri.animateTo(target[2], spec) }
+        }
+    }
     val t = rememberInfiniteTransition(label = "flow")
     val phase = t.animateFloat(
         0f, 1f,
@@ -71,26 +99,21 @@ fun rememberFlowColor(accent: Color, mode: ShimmerMode, periodMs: Int = 6000): S
     )
     return remember(mode) {
         androidx.compose.runtime.derivedStateOf {
-            val hsv = FloatArray(3)
-            android.graphics.Color.colorToHSV(base.value.toArgb(), hsv)
-            // a grey or white cover: turning its hue gave muddy colours; it leans as the settings say
-            if (hsv[1] < 0.18f) when (greyNow.value) {
-                app.malachite.player.data.GreyTint.COLD -> { hsv[0] = 200f; hsv[1] = 0.45f }
-                app.malachite.player.data.GreyTint.WARM -> { hsv[0] = 32f; hsv[1] = 0.45f }
-                app.malachite.player.data.GreyTint.NEUTRAL -> {}
-            }
             val p = phase.value
-            val (h, sat, v) = if (mode == ShimmerMode.RAINBOW) {
-                Triple(hsv[0] + p * 360f, hsv[1].coerceIn(0.6f, 0.9f), hsv[2].coerceIn(0.75f, 1f))
+            val (h, s, v) = if (mode == ShimmerMode.RAINBOW) {
+                Triple(hue.value + p * 360f, sat.value.coerceIn(0.6f, 0.9f), bri.value.coerceIn(0.75f, 1f))
             } else {
                 // a smooth swing from one neighbour to the other through the accent itself
                 val swing = kotlin.math.sin((p - 0.5f) * Math.PI.toFloat())
-                Triple(hsv[0] + 32f * swing, hsv[1].coerceIn(0.5f, 0.95f), (hsv[2] + 0.06f * swing).coerceIn(0.55f, 1f))
+                Triple(hue.value + 32f * swing, sat.value.coerceIn(0.4f, 0.95f), (bri.value + 0.06f * swing).coerceIn(0.55f, 1f))
             }
-            Color(android.graphics.Color.HSVToColor(floatArrayOf(((h % 360f) + 360f) % 360f, sat, v)))
+            Color(android.graphics.Color.HSVToColor(floatArrayOf(((h % 360f) + 360f) % 360f, s, v)))
         }
     }
 }
+
+@Composable
+private fun <T> kotlinx.coroutines.flow.StateFlow<T>.collectAsStateValue(): T = collectAsState().value
 
 /** [content] with the theme's accent replaced by the flowing colour (icons, buttons, bars inside take it). */
 @Composable
@@ -100,7 +123,15 @@ fun FlowAccent(mode: ShimmerMode, content: @Composable () -> Unit) {
     if (flow == null) { content(); return }
     val c = flow.value
     androidx.compose.material3.MaterialTheme(
-        colorScheme = scheme.copy(primary = c, secondaryContainer = androidx.compose.ui.graphics.lerp(scheme.secondaryContainer, c, 0.35f)),
+        colorScheme = scheme.copy(
+            primary = c,
+            secondaryContainer = androidx.compose.ui.graphics.lerp(scheme.secondaryContainer, c, 0.35f),
+            // the visualizer's second colour goes along, a little further round the wheel
+            tertiary = run {
+                val hsv = FloatArray(3); android.graphics.Color.colorToHSV(c.toArgb(), hsv)
+                Color(android.graphics.Color.HSVToColor(floatArrayOf((hsv[0] + 40f) % 360f, hsv[1], hsv[2])))
+            },
+        ),
         typography = androidx.compose.material3.MaterialTheme.typography,
         shapes = androidx.compose.material3.MaterialTheme.shapes,
         content = content,

@@ -219,6 +219,7 @@ fun SettingsAppearanceScreen() {
             ShimmerRow(tr("Полоса перемотки"), s.shimmerSeek) { m -> up { it.copy(shimmerSeek = m) } }
             ShimmerRow(tr("Кнопка «играть»"), s.shimmerPlay) { m -> up { it.copy(shimmerPlay = m) } }
             ShimmerRow(tr("Таблетка вкладок"), s.shimmerTabs) { m -> up { it.copy(shimmerTabs = m) } }
+            ShimmerRow(tr("Визуализатор"), s.shimmerVisualizer) { m -> up { it.copy(shimmerVisualizer = m) } }
             Text(tr("Серые и белые обложки"), style = MaterialTheme.typography.bodyLarge)
             Hint(tr("У чёрно-белой обложки своего цвета нет: переливание и вспышка визуализатора берут холодные или тёплые оттенки"))
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

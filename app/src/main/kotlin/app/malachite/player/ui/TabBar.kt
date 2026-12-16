@@ -268,11 +268,11 @@ fun TabBar(
     if (vertical) {
         val sideIsland = if (compact) Modifier.padding(horizontal = 6.dp, vertical = 12.dp).clip(RoundedCornerShape(28.dp)) else Modifier
         val gives = if (feel.tabPanelGives && jellyK > 0f) Modifier.graphicsLayer {
-            translationY = pullAnim.value.coerceIn(-120f, 120f) * 0.12f * jellyK
-            scaleX = 1f - 0.035f * (stretch.value * jellyK).coerceAtMost(1.5f)
-            scaleY = 1f + 0.012f * (stretch.value * jellyK).coerceAtMost(1.5f)
+            translationY = pullAnim.value.coerceIn(-160f, 160f) * 0.18f * jellyK
+            scaleX = 1f - 0.06f * (stretch.value * jellyK).coerceAtMost(1.5f)
+            scaleY = 1f + 0.02f * (stretch.value * jellyK).coerceAtMost(1.5f)
         } else Modifier
-        PartBackground(style, bg, frost, Modifier.fillMaxHeight().then(sideIsland).then(gives).width(84.dp * scale).tourTarget("nav").then(app.malachite.player.ui.components.A11yGroup)) {
+        PartBackground(style, bg, frost, Modifier.fillMaxHeight().then(gives).then(sideIsland).width(84.dp * scale).tourTarget("nav").then(app.malachite.player.ui.components.A11yGroup)) {
             // scrolls when the window is too low for all tabs (a phone on its side)
             Column(
                 Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).then(panelPlace).then(pillDraw).then(gesture).padding(vertical = 12.dp),
@@ -286,11 +286,11 @@ fun TabBar(
         val island = if (compact) Modifier.padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(28.dp)) else Modifier
         val gives = if (feel.tabPanelGives && jellyK > 0f) Modifier.graphicsLayer {
             // pulled past an end or flung, the panel itself gives a little and comes back
-            translationX = pullAnim.value.coerceIn(-120f, 120f) * 0.12f * jellyK
-            scaleY = 1f - 0.035f * (stretch.value * jellyK).coerceAtMost(1.5f)
-            scaleX = 1f + 0.012f * (stretch.value * jellyK).coerceAtMost(1.5f)
+            translationX = pullAnim.value.coerceIn(-160f, 160f) * 0.18f * jellyK
+            scaleY = 1f - 0.06f * (stretch.value * jellyK).coerceAtMost(1.5f)
+            scaleX = 1f + 0.02f * (stretch.value * jellyK).coerceAtMost(1.5f)
         } else Modifier
-        PartBackground(style, bg, frost, Modifier.fillMaxWidth().then(island).then(gives).tourTarget("nav").then(app.malachite.player.ui.components.A11yGroup)) {
+        PartBackground(style, bg, frost, Modifier.fillMaxWidth().then(gives).then(island).tourTarget("nav").then(app.malachite.player.ui.components.A11yGroup)) {
             Row(Modifier.fillMaxWidth().then(panelPlace).then(pillDraw).then(gesture).padding(horizontal = 4.dp, vertical = 2.dp)) {
                 tabs.forEachIndexed { i, t -> item(i, t, Modifier.weight(1f)) }
             }

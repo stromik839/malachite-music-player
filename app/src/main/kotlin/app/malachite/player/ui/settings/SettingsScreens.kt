@@ -11,7 +11,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -82,45 +87,41 @@ fun SettingsScreen() {
             app.malachite.player.ui.help.SettingsSearchResults(query)
             return@SettingsPage
         }
-        Group(tr("Помощь")) {
-            NavRow(tr("Вопросы и ответы"), tr("Где настроить текст, как изменить название, обложку, вид меню…")) { nav.push(Screen.Help) }
-            NavRow(tr("Показать обучение ещё раз"), tr("Короткое знакомство с плеером")) { g.settings.update { it.copy(tourShown = false) } }
-        }
-        Group(tr("Внешний вид")) {
-            NavRow(tr("Тема, цвета и язык"), tr("Тёмная или светлая тема, цвет акцента, значок, шрифт меню, язык интерфейса")) { nav.push(Screen.SettingsAppearance) }
-            NavRow(tr("Меню и вкладки"), tr("Где панель вкладок, какие вкладки и в каком порядке, мини-плеер, прозрачность")) { nav.push(Screen.SettingsMenu) }
-            NavRow(tr("Виджет на рабочем столе"), tr("Цвета, текст песни в виджете и его вид, перемотка")) { nav.push(Screen.SettingsWidgets) }
-        }
-        Group(tr("Музыка и тексты")) {
-            NavRow(tr("Тексты песен"), tr("Шрифт и вид текста, любимые строки, поиск текстов, синхронизация")) { nav.push(Screen.SettingsLyrics) }
-            NavRow(tr("Воспроизведение и звук"), tr("Скорость, питч, эквалайзер, пропуск тишины, уведомление")) { nav.push(Screen.SettingsPlayback) }
+        // tiles in two even columns: each says in two or three words what is inside
+        val I = androidx.compose.material.icons.Icons.Filled
+        var whatsNew by remember { mutableStateOf(false) }
+        if (whatsNew) app.malachite.player.ui.help.WhatsNewDialog { whatsNew = false }
+        TileGrid(
+            listOf(
+                SettingTile(I.Palette, tr("Вид"), tr("Тема, цвета, шрифт, язык")) { nav.push(Screen.SettingsAppearance) },
+                SettingTile(I.ViewQuilt, tr("Вкладки"), tr("Панель, порядок, мини-плеер")) { nav.push(Screen.SettingsMenu) },
+                SettingTile(I.Lyrics, tr("Тексты"), tr("Вид, любимые строки, поиск")) { nav.push(Screen.SettingsLyrics) },
+                SettingTile(I.GraphicEq, tr("Звук"), tr("Скорость, эквалайзер, визуализатор")) { nav.push(Screen.SettingsPlayback) },
+                SettingTile(I.Folder, tr("Музыка"), tr("Главная папка, новые песни")) { nav.push(Screen.SettingsLibrary) },
+                SettingTile(I.AutoFixHigh, tr("Исцеление"), tr("Названия, обложки, отмена")) { nav.openTab(Tab.HEAL) },
+                SettingTile(I.Hearing, tr("Узнавание"), tr("Песни по звуку, AcoustID")) { nav.push(Screen.SettingsSoundId) },
+                SettingTile(I.Widgets, tr("Виджет"), tr("Цвета, текст, перемотка")) { nav.push(Screen.SettingsWidgets) },
+                SettingTile(I.Backup, tr("Копии"), tr("ZIP, корзина, перенос")) { nav.push(Screen.SettingsBackup) },
+                SettingTile(I.Lock, tr("Данные"), tr("Пароль, процессы")) { nav.push(Screen.Processes) },
+                SettingTile(I.Build, tr("Root и Shizuku"), tr("Закрытые папки, разрешения")) { nav.push(Screen.SettingsAdvanced) },
+                SettingTile(I.BugReport, tr("Ошибки"), tr("Журнал, отчёт о сбое")) { nav.push(Screen.SettingsDiagnostics) },
+                SettingTile(I.HelpOutline, tr("Помощь"), tr("Вопросы и ответы")) { nav.push(Screen.Help) },
+                SettingTile(I.School, tr("Обучение"), tr("Знакомство ещё раз")) { g.settings.update { it.copy(tourShown = false) } },
+                SettingTile(I.NewReleases, tr("Что нового"), tr("Сборка ${app.malachite.player.ui.help.appVersion()}")) { whatsNew = true },
+                SettingTile(I.Info, tr("О приложении"), tr("Автор, лицензия, код")) { nav.push(Screen.About) },
+            ),
+        )
+        Group(tr("Онлайн")) {
             SwitchRow(
                 tr("Поиск и скачивание музыки в интернете"), st.onlineEnabled,
                 tr("Выключено — плеер полностью офлайн. Включите, и появится раздел «Онлайн»: открытые каталоги Audius и Internet Archive, а для остальных песен — отрывки по 30 секунд"),
             ) { v -> g.settings.update { it.copy(onlineEnabled = v, tabs = if (v) it.tabs else it.tabs - Tab.ONLINE) } }
             if (st.onlineEnabled) {
-                NavRow(tr("Открыть раздел «Онлайн»"), tr("Его можно добавить и на панель вкладок: «Меню и вкладки» → «Вкладки и их порядок»")) { nav.push(Screen.Online()) }
+                NavRow(tr("Открыть раздел «Онлайн»"), tr("Его можно добавить и на панель вкладок: «Вкладки» → «Вкладки и их порядок»")) { nav.push(Screen.Online()) }
                 OnlineCacheRows()
             }
         }
-        Group(tr("Библиотека")) {
-            NavRow(tr("Главная папка и новые песни"), tr("Где лежит музыка, поиск новых песен, что не считать музыкой, удаление оригиналов")) { nav.push(Screen.SettingsLibrary) }
-            NavRow(tr("Исцеление"), tr("Порядок в названиях, альбомах и обложках; отмена исцеления")) { nav.openTab(Tab.HEAL) }
-            NavRow(tr("Узнавание песен по звуку"), tr("Ключ AcoustID: песни «115620301» и без исполнителя узнаются по звуку при исцелении")) { nav.push(Screen.SettingsSoundId) }
-            NavRow(tr("Процессы и защита данных"), tr("Пароль на данные плеера, незаконченные синхронизации, что выполняется сейчас")) { nav.push(Screen.Processes) }
-            NavRow(tr("Перенос и резервные копии"), tr("ZIP главной папки для другого телефона, корзина, копии файлов")) { nav.push(Screen.SettingsBackup) }
-        }
-        Group(tr("Дополнительно")) {
-            NavRow(tr("Root и Shizuku"), tr("Закрытые папки приложений, защита от выгрузки, разрешения")) { nav.push(Screen.SettingsAdvanced) }
-            NavRow(tr("Ошибки и журнал"), tr("Журнал в файл (выключен), отчёт о сбое, сообщить об ошибке")) { nav.push(Screen.SettingsDiagnostics) }
-        }
-        Group(tr("О приложении")) {
-            var whatsNew by remember { mutableStateOf(false) }
-            if (whatsNew) app.malachite.player.ui.help.WhatsNewDialog { whatsNew = false }
-            NavRow(tr("Что нового"), tr("Сборка ${app.malachite.player.ui.help.appVersion()} — что появилось в последних обновлениях")) { whatsNew = true }
-            NavRow(tr("О приложении"), tr("Автор, лицензия, соглашение, исходный код")) { nav.push(Screen.About) }
-            NavRow(tr("Поддержать автора"), tr("Только по желанию — спасибо!")) { nav.push(Screen.Support) }
-        }
+        NavRow(tr("Поддержать автора"), tr("Только по желанию — спасибо!")) { nav.push(Screen.Support) }
         Hint(tr("Malachite • без рекламы, без аккаунтов, без слежки. Все данные — в главной папке."))
         Hint(tr("Установлена сборка ${app.malachite.player.ui.help.appVersion()}"))
     }
@@ -1125,5 +1126,33 @@ fun DeleteOriginalsControl(compact: Boolean = false) {
             },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { confirm = false }) { Text(tr("Отмена")) } },
         )
+    }
+}
+
+private class SettingTile(val icon: androidx.compose.ui.graphics.vector.ImageVector, val title: String, val subtitle: String, val open: () -> Unit)
+
+/** Two even columns of tiles; the tiles of a row are as tall as the tallest of them. */
+@Composable
+private fun TileGrid(tiles: List<SettingTile>) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        tiles.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { t ->
+                    androidx.compose.material3.Surface(
+                        onClick = t.open,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    ) {
+                        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            androidx.compose.material3.Icon(t.icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                            Text(t.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text(t.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
     }
 }

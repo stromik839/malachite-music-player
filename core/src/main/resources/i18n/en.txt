@@ -6237,3 +6237,9 @@ From where the song is now
 
 сразу
 at once
+
+Открыть: {}
+Open: {}
+
+Найдено на флешке или карте памяти. Пока носитель вставлен, песни читаются прямо с него; вынули — откройте снова свою папку на телефоне.
+Found on a USB drive or a memory card. While it is plugged in, the songs are read straight from it; once it is out, open your folder on the phone again.

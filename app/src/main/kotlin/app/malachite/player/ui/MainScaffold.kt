@@ -1,5 +1,6 @@
 package app.malachite.player.ui
 
+import kotlinx.coroutines.launch
 import app.malachite.core.i18n.tr
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
@@ -362,12 +363,12 @@ private data class Place(val key: String, val tab: Tab, val depth: Int, val scre
 private fun ScreenContent(screen: Screen) {
     when (screen) {
         is Screen.TabRoot -> when (screen.tab) {
-            Tab.SONGS -> SongsScreen()
-            Tab.ALBUMS -> AlbumsScreen()
-            Tab.ARTISTS -> ArtistsScreen()
-            Tab.PLAYLISTS -> PlaylistsScreen()
-            Tab.FAVORITES -> SmartPlaylistScreen(SmartKind.FAVORITES)
-            Tab.FOLDERS -> FolderScreen("")
+            Tab.SONGS -> PullToRead { SongsScreen() }
+            Tab.ALBUMS -> PullToRead { AlbumsScreen() }
+            Tab.ARTISTS -> PullToRead { ArtistsScreen() }
+            Tab.PLAYLISTS -> PullToRead { PlaylistsScreen() }
+            Tab.FAVORITES -> PullToRead { SmartPlaylistScreen(SmartKind.FAVORITES) }
+            Tab.FOLDERS -> PullToRead { FolderScreen("") }
             Tab.HEAL -> HealScreen()
             Tab.SEARCH -> SearchScreen()
             Tab.ONLINE -> app.malachite.player.ui.screens.OnlineScreen()
@@ -527,3 +528,22 @@ private fun MiniPlayer(style: PartStyle, frost: Bitmap?, animate: Boolean) {
 /** The mini player's line: a move larger than this between two looks is a jump (glided), not the music playing on. */
 private const val MINI_JUMP_MS = 2000L
 private const val MINI_GLIDE_MS = 450
+
+/** A pull down from the top of a list reads the main folder again (new, removed and changed songs). */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun PullToRead(content: @Composable () -> Unit) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var reading by remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = reading,
+        onRefresh = {
+            reading = true
+            scope.launch {
+                runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { MalachiteApp.graph.library.rescan() } }
+                reading = false
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+    ) { content() }
+}

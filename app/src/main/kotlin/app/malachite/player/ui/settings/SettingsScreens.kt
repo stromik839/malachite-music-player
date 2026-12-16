@@ -448,6 +448,17 @@ fun SettingsLibraryScreen() {
                     }
                 }) { Text(tr("Перенести сюда")) }
             }
+            // a main folder found on a USB drive or an SD card: opened with one tap
+            val found = remember { Storage.libraryRootsOnVolumes(context).filter { it.absolutePath != s.mainFolder } }
+            found.forEach { f ->
+                OutlinedButton(onClick = {
+                    val st = Storage.check(context, f.absolutePath)
+                    msg = if (st == Storage.FolderStatus.OK || st == Storage.FolderStatus.NOT_WRITABLE) {
+                        g.settings.restoreFrom(f); g.openLibrary(f); tr("Открыта ${f.absolutePath}")
+                    } else "${f.absolutePath}: ${st.message}"
+                }) { Text(tr("Открыть: ${f.absolutePath}")) }
+            }
+            if (found.isNotEmpty()) Hint(tr("Найдено на флешке или карте памяти. Пока носитель вставлен, песни читаются прямо с него; вынули — откройте снова свою папку на телефоне."))
             msg?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         }
         Group(tr("Новые песни на устройстве")) {

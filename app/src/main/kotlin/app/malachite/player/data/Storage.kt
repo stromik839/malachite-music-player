@@ -50,7 +50,16 @@ object Storage {
             val i = p.indexOf("/Android/data/")
             if (i > 0) out += File(p.substring(0, i))
         }
+        // USB drives and SD cards as Android lists them (a USB drive is not among the app's own dirs)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) runCatching {
+            context.getSystemService(android.os.storage.StorageManager::class.java).storageVolumes.mapNotNull { it.directory }.forEach { out += it }
+        }
         return out.filter { it.isDirectory }
+    }
+
+    /** Main folders of Malachite found at the top of every storage (a copy on a USB drive, an SD card). */
+    fun libraryRootsOnVolumes(context: Context): List<File> = roots(context).flatMap { r ->
+        (r.listFiles()?.filter { it.isDirectory } ?: emptyList()).filter { LibraryStore.isLibraryRoot(it) }
     }
 
     fun defaultMainFolder(): File = File(primaryRoot(), "Malachite")

@@ -154,18 +154,19 @@ fun TabBar(
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             // a tap or a scroll ends before the delay: it is left to the tabs and the panel
             // the pill is taken at once (a tap is a drag that did not move: it opens the tab under it)
-            val early = if (true) null else withTimeoutOrNull(slideDelayMs.toLong()) {
-                while (true) {
-                    val ev = awaitPointerEvent(PointerEventPass.Initial)
-                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
-                    if (!c.pressed || (c.position - down.position).getDistance() > viewConfiguration.touchSlop) break
-                }
-                true
-            }
-            if (early != null) return@awaitEachGesture
-            dragging = true
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            // the pill is taken as soon as the finger moves along the panel; a tap stays a tap
+            // (the pill then glides to the tab, with its jelly, instead of jumping under the finger)
             fun along(p: Offset) = if (vertical) p.y else p.x
+            var moved = false
+            while (true) {
+                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                if (!c.pressed) break
+                if (kotlin.math.abs(along(c.position) - along(down.position)) > viewConfiguration.touchSlop) { moved = true; break }
+            }
+            if (!moved) return@awaitEachGesture
+            dragging = true
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             hovered = nearest(along(down.position))
             scope.launch { pill.snapTo(onPanel(along(down.position))) }
             var lastAt = along(down.position)

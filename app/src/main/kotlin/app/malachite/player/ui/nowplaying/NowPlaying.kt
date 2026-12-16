@@ -129,8 +129,27 @@ fun rememberPlayerPositionState(): androidx.compose.runtime.LongState {
     val g = MalachiteApp.graph
     val pos = remember { mutableLongStateOf(g.player.positionMs()) }
     LaunchedEffect(Unit) {
+        // The player's position comes in steps (the sound is handed over in chunks): read as it is,
+        // the colouring of a line now stood still, now jumped a letter or two. Between the steps the
+        // position runs on by the clock and is drawn gently to the real one; a seek or a pause is
+        // taken at once.
+        var shown = pos.longValue.toDouble()
+        var lastT = -1L
         while (true) {
-            withFrameMillis { pos.longValue = g.player.positionMs() }
+            withFrameMillis { t ->
+                val raw = g.player.positionMs()
+                val player = app.malachite.player.playback.PlaybackService.instance?.player
+                val running = player?.isPlaying == true
+                val speed = player?.playbackParameters?.speed ?: 1f
+                if (!running || lastT < 0) shown = raw.toDouble()
+                else {
+                    shown += (t - lastT) * speed
+                    val off = raw - shown
+                    shown = if (kotlin.math.abs(off) > 120) raw.toDouble() else shown + off * 0.12
+                }
+                lastT = t
+                pos.longValue = shown.toLong()
+            }
         }
     }
     return pos

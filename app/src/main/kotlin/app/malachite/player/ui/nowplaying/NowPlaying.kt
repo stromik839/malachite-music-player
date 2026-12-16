@@ -1161,11 +1161,11 @@ private fun RecordDialog(t: TrackInfo, position: () -> Long, close: () -> Unit, 
     var choosingEnd by remember { mutableStateOf(false) }
     fun mmss(ms: Long) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
     // a moment before the first line, so it comes in by itself; to the end of the last chosen line
-    val fromMs = if (from < 0 || lines.isEmpty()) hereMs else (lines[from].startMs + offset - 1500).coerceAtLeast(0)
+    val fromMs = if (from < 0 || lines.isEmpty()) hereMs else (lines[from].startMs + offset - settings.recordLeadMs).coerceAtLeast(0)
     val toMs = if (to < 0 || lines.isEmpty()) t.durationMs else {
         val l = lines[to]
         val next = lines.getOrNull(to + 1)?.startMs
-        ((l.endMs ?: next ?: (l.startMs + 4000)) + offset + 800).coerceAtMost(if (t.durationMs > 0) t.durationMs else Long.MAX_VALUE)
+        ((l.endMs ?: next ?: (l.startMs + 4000)) + offset + settings.recordTailMs).coerceAtMost(if (t.durationMs > 0) t.durationMs else Long.MAX_VALUE)
     }
     val bad = toMs <= fromMs + 500
     androidx.compose.material3.AlertDialog(
@@ -1220,6 +1220,12 @@ private fun RecordDialog(t: TrackInfo, position: () -> Long, close: () -> Unit, 
                     tr("Слова начинаются только с ${mmss(firstWords)} — до этого в видео будет вступление с нотой"),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary,
                 )
+                // a little more of the song around the chosen lines
+                fun secs(ms: Int) = tr("%.1f с").format(ms / 1000f)
+                Text(tr("Запас до первой строки: ") + secs(settings.recordLeadMs), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
+                androidx.compose.material3.Slider(settings.recordLeadMs.toFloat(), { v -> g.settings.update { it.copy(recordLeadMs = (kotlin.math.round(v / 250f) * 250).toInt()) } }, valueRange = 0f..10_000f)
+                Text(tr("Запас после последней строки: ") + secs(settings.recordTailMs), style = MaterialTheme.typography.labelLarge)
+                androidx.compose.material3.Slider(settings.recordTailMs.toFloat(), { v -> g.settings.update { it.copy(recordTailMs = (kotlin.math.round(v / 250f) * 250).toInt()) } }, valueRange = 0f..10_000f)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("Плавно из черноты в начале"), Modifier.weight(1f))
                     androidx.compose.material3.Switch(settings.recordFadeIn, { v -> g.settings.update { it.copy(recordFadeIn = v) } })

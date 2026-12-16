@@ -6531,3 +6531,9 @@ Make in the background
 
 С экрана
 From the screen
+
+Запас до первой строки: 
+Extra before the first line: 
+
+Запас после последней строки: 
+Extra after the last line: 

@@ -124,8 +124,13 @@ fun TabBar(
     // held the pill up when it was let go with «Плавно»)
     val speedFeel = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val stretchShown = animateFloatAsState(speedFeel.floatValue, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow), label = "jelly")
-    LaunchedEffect(Unit) {
-        while (true) androidx.compose.runtime.withFrameMillis { if (speedFeel.floatValue > 0.001f) speedFeel.floatValue *= 0.86f else if (speedFeel.floatValue != 0f) speedFeel.floatValue = 0f }
+    // fades only while there is something to fade (a loop on every frame kept the app drawing for nothing)
+    var fading by remember { mutableStateOf(false) }
+    LaunchedEffect(fading) {
+        if (!fading) return@LaunchedEffect
+        while (speedFeel.floatValue > 0.001f) androidx.compose.runtime.withFrameMillis { speedFeel.floatValue *= 0.86f }
+        speedFeel.floatValue = 0f
+        fading = false
     }
     val stretch = object { val value get() = stretchShown.value }
     val feel = app.malachite.player.MalachiteApp.graph.settings.state.collectAsState().value
@@ -135,6 +140,7 @@ fun TabBar(
     fun feelSpeed(pxPerSec: Float) {
         val k = (kotlin.math.abs(pxPerSec) / 2600f).coerceIn(0f, 1f)
         if (k > speedFeel.floatValue) speedFeel.floatValue = k
+        if (k > 0.001f) fading = true
     }
     val spec: AnimationSpec<Float> = when (slideAnim) {
         TabSlideAnim.SPRING -> spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow)

@@ -344,6 +344,9 @@ data class AppSettings(
     /** A lyrics video comes out of black (picture and sound) / goes into it at the end. */
     val recordFadeIn: Boolean = true,
     val recordFadeOut: Boolean = false,
+    /** Extra song before the first chosen line and after the last one (ms). */
+    val recordLeadMs: Int = 1500,
+    val recordTailMs: Int = 1500,
     /** Offer the summary by itself at the end of a month / of the year. */
     val recapRemind: Boolean = true,
     /** The last summary offered ("2026" or "2026-12"). */

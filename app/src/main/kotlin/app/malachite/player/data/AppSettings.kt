@@ -16,7 +16,7 @@ enum class ThemeMode { DARK, AMOLED, LIGHT, SYSTEM }
 
 /** Colours flowing along a part of the screen. */
 @Serializable
-enum class ShimmerMode { OFF, HARMONY, RAINBOW }
+enum class ShimmerMode { OFF, HARMONY, RAINBOW, FLOW }
 
 /** Which colour of the cover becomes the accent. */
 @Serializable

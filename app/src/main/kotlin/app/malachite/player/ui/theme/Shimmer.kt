@@ -31,7 +31,7 @@ object Shimmer {
             Color(android.graphics.Color.HSVToColor(floatArrayOf((hsv[0] + dh + 360f) % 360f, ds, dv)))
         return when (mode) {
             ShimmerMode.RAINBOW -> List(7) { i -> at(i * 360f / 6f - hsv[0], 0.75f, 1f) }
-            else -> listOf(at(0f), at(32f), at(150f, s * 0.7f), at(-32f), at(0f))
+            else -> listOf(at(-30f), at(0f), at(30f), at(0f), at(-30f))
         }
     }
 
@@ -52,3 +52,50 @@ fun rememberShimmerPhase(periodMs: Int = 7000): State<Float> {
 
 @Composable
 fun rememberShimmerColors(accent: Color, mode: ShimmerMode): List<Color> = remember(accent, mode) { Shimmer.colors(accent, mode) }
+
+/**
+ * One colour for a whole part, gliding round: «Подобранные» – the accent's nearest hues on both sides
+ * (red: orange – red – pink; blue: light blue – blue – turquoise), «Радуга» – the whole wheel. A new
+ * song's accent is reached smoothly, never at once. Null when the part keeps its usual colour.
+ */
+@Composable
+fun rememberFlowColor(accent: Color, mode: ShimmerMode, periodMs: Int = 6000): State<Color>? {
+    if (mode != ShimmerMode.HARMONY && mode != ShimmerMode.RAINBOW) return null
+    val base = androidx.compose.animation.animateColorAsState(accent, tween(1200), label = "flowBase")
+    val t = rememberInfiniteTransition(label = "flow")
+    val phase = t.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(if (mode == ShimmerMode.RAINBOW) periodMs * 2 else periodMs, easing = LinearEasing), if (mode == ShimmerMode.RAINBOW) RepeatMode.Restart else RepeatMode.Reverse),
+        label = "flowPhase",
+    )
+    return remember(mode) {
+        androidx.compose.runtime.derivedStateOf {
+            val hsv = FloatArray(3)
+            android.graphics.Color.colorToHSV(base.value.toArgb(), hsv)
+            val p = phase.value
+            val (h, sat, v) = if (mode == ShimmerMode.RAINBOW) {
+                Triple(hsv[0] + p * 360f, hsv[1].coerceIn(0.6f, 0.9f), hsv[2].coerceIn(0.75f, 1f))
+            } else {
+                // a smooth swing from one neighbour to the other through the accent itself
+                val swing = kotlin.math.sin((p - 0.5f) * Math.PI.toFloat())
+                Triple(hsv[0] + 32f * swing, hsv[1].coerceIn(0.5f, 0.95f), (hsv[2] + 0.06f * swing).coerceIn(0.55f, 1f))
+            }
+            Color(android.graphics.Color.HSVToColor(floatArrayOf(((h % 360f) + 360f) % 360f, sat, v)))
+        }
+    }
+}
+
+/** [content] with the theme's accent replaced by the flowing colour (icons, buttons, bars inside take it). */
+@Composable
+fun FlowAccent(mode: ShimmerMode, content: @Composable () -> Unit) {
+    val scheme = androidx.compose.material3.MaterialTheme.colorScheme
+    val flow = rememberFlowColor(scheme.primary, mode)
+    if (flow == null) { content(); return }
+    val c = flow.value
+    androidx.compose.material3.MaterialTheme(
+        colorScheme = scheme.copy(primary = c, secondaryContainer = androidx.compose.ui.graphics.lerp(scheme.secondaryContainer, c, 0.35f)),
+        typography = androidx.compose.material3.MaterialTheme.typography,
+        shapes = androidx.compose.material3.MaterialTheme.shapes,
+        content = content,
+    )
+}

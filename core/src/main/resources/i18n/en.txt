@@ -6402,3 +6402,9 @@ Play button
 
 Таблетка вкладок
 Tab pill
+
+Поток
+Flow
+
+Весь элемент вместе со значками плавно меняет цвет. «Подобранные» — ближайшие к акценту оттенки: красный → оранжевый и розовый, синий → голубой и бирюзовый. «Радуга» — по всему кругу цветов. «Поток» — несколько цветов сразу текут по элементу.
+The whole part, icons too, slowly changes colour. «Matched» — the hues nearest the accent: red → orange and pink, blue → light blue and turquoise. «Rainbow» — round the whole colour wheel. «Flow» — several colours at once flow along the part.

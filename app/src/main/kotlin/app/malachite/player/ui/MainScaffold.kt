@@ -215,11 +215,11 @@ fun MainScaffold() {
     val navBar: @Composable () -> Unit = {
         // the "online" tab exists only while the online section is switched on
         val tabs = settings.tabs.filter { it != Tab.ONLINE || settings.onlineEnabled }
-        TabBar(
+        app.malachite.player.ui.theme.FlowAccent(settings.shimmerTabs) { TabBar(
             tabs, nav.currentTab, navPosition, settings.navStyle, settings.showTabLabels, frost,
             settings.navCompact, settings.tabLabelScale,
             settings.tabSlide, settings.tabSlideDelayMs, if (settings.animations) settings.tabSlideAnim else app.malachite.player.data.TabSlideAnim.NONE,
-        ) { nav.openTab(it) }
+        ) { nav.openTab(it) } }
     }
     val mini: @Composable () -> Unit = {
         if (current != null) Box(Modifier.tourTarget("mini")) { MiniPlayer(settings.miniPlayerStyle, frost, settings.animations) }

@@ -90,7 +90,7 @@ fun TabBar(
     val pillColor = MaterialTheme.colorScheme.secondaryContainer
     val pillMode = app.malachite.player.MalachiteApp.graph.settings.state.collectAsState().value.shimmerTabs
     val pillColors = app.malachite.player.ui.theme.rememberShimmerColors(MaterialTheme.colorScheme.primary, pillMode)
-    val pillPhase = if (pillMode != app.malachite.player.data.ShimmerMode.OFF) app.malachite.player.ui.theme.rememberShimmerPhase() else null
+    val pillPhase = if (pillMode == app.malachite.player.data.ShimmerMode.FLOW) app.malachite.player.ui.theme.rememberShimmerPhase() else null
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 

@@ -203,7 +203,7 @@ fun SettingsAppearanceScreen() {
             RadioRow(tr("Спокойный цвет"), s.coverPick, app.malachite.player.data.CoverPick.SOFT) { v -> up { it.copy(coverPick = v) } }
         }
         Group(tr("Переливание цветов")) {
-            Hint(tr("Цвета медленно текут по выбранным местам. «Подобранные» — соседние с акцентом оттенки и немного противоположного: красный переливается в коралловый, малиновый и чуть бирюзового, а не в светло- и тёмно-красный."))
+            Hint(tr("Весь элемент вместе со значками плавно меняет цвет. «Подобранные» — ближайшие к акценту оттенки: красный → оранжевый и розовый, синий → голубой и бирюзовый. «Радуга» — по всему кругу цветов. «Поток» — несколько цветов сразу текут по элементу."))
             @Composable
             fun ShimmerRow(title: String, mode: app.malachite.player.data.ShimmerMode, set: (app.malachite.player.data.ShimmerMode) -> Unit) {
                 Text(title, style = MaterialTheme.typography.bodyLarge)
@@ -212,6 +212,7 @@ fun SettingsAppearanceScreen() {
                         app.malachite.player.data.ShimmerMode.OFF to tr("Нет"),
                         app.malachite.player.data.ShimmerMode.HARMONY to tr("Подобранные"),
                         app.malachite.player.data.ShimmerMode.RAINBOW to tr("Радуга"),
+                        app.malachite.player.data.ShimmerMode.FLOW to tr("Поток"),
                     ).forEach { (m, label) -> androidx.compose.material3.FilterChip(mode == m, { set(m) }, label = { Text(label) }) }
                 }
             }

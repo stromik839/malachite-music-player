@@ -317,15 +317,17 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
     }
     val chorus = chorusState.value
     val seek: @Composable () -> Unit = {
-        SeekBar(t.path, { pos.longValue }, st.durationMs, best = marked ?: chorus, animate = settings.animations) { g.player.seekTo(it) }
+        app.malachite.player.ui.theme.FlowAccent(settings.shimmerSeek) {
+            SeekBar(t.path, { pos.longValue }, st.durationMs, best = marked ?: chorus, animate = settings.animations) { g.player.seekTo(it) }
+        }
     }
-    val transport: @Composable () -> Unit = {
+    val transport: @Composable () -> Unit = { app.malachite.player.ui.theme.FlowAccent(settings.shimmerPlay) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             ModeButton(st.shuffle, Icons.Filled.Shuffle, tr("Перемешать"), settings.animations) { g.player.setShuffle(!st.shuffle) }
             IconButton(onClick = { g.player.previous() }) { Icon(Icons.Filled.SkipPrevious, tr("Назад"), Modifier.size(36.dp)) }
             val playShimmer = settings.shimmerPlay
             val playColors = app.malachite.player.ui.theme.rememberShimmerColors(MaterialTheme.colorScheme.primary, playShimmer)
-            val playPhase = if (playShimmer != app.malachite.player.data.ShimmerMode.OFF) app.malachite.player.ui.theme.rememberShimmerPhase(5000) else null
+            val playPhase = if (playShimmer == app.malachite.player.data.ShimmerMode.FLOW) app.malachite.player.ui.theme.rememberShimmerPhase(5000) else null
             FilledIconButton(
                 onClick = { g.player.toggle() },
                 modifier = Modifier.size(72.dp).then(
@@ -352,8 +354,8 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                 settings.animations,
             ) { g.player.cycleRepeat() }
         }
-    }
-    val bottom: @Composable () -> Unit = {
+    } }
+    val bottom: @Composable () -> Unit = { app.malachite.player.ui.theme.FlowAccent(settings.shimmerPlay) {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             TextButton(onClick = { speedSheet = true }) {
                 Icon(Icons.Filled.Speed, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp))
@@ -363,7 +365,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
             ModeButton(st.sleepAtMs > 0 || st.sleepAfterTrack, Icons.Filled.Bedtime, tr("Таймер сна"), settings.animations) { sleepDialog = true }
             IconButton(onClick = { queueSheet = true }) { Icon(Icons.Filled.QueueMusic, tr("Очередь")) }
         }
-    }
+    } }
 
     androidx.compose.foundation.layout.BoxWithConstraints(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
@@ -719,7 +721,7 @@ private fun SeekTrack(
     val active = rememberGlidingColor(MaterialTheme.colorScheme.primary, animate)
     val shimmerMode = MalachiteApp.graph.settings.state.collectAsState().value.shimmerSeek
     val shimmerColors = app.malachite.player.ui.theme.rememberShimmerColors(MaterialTheme.colorScheme.primary, shimmerMode)
-    val shimmerPhase = if (shimmerMode != app.malachite.player.data.ShimmerMode.OFF) app.malachite.player.ui.theme.rememberShimmerPhase() else null
+    val shimmerPhase = if (shimmerMode == app.malachite.player.data.ShimmerMode.FLOW) app.malachite.player.ui.theme.rememberShimmerPhase() else null
     // the best moment: the accent mixed with the text colour – of the theme, yet unlike the progress
     val mark = rememberGlidingColor(androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onSurface, 0.6f), animate)
     val inactive = rememberGlidingColor(MaterialTheme.colorScheme.secondaryContainer, animate)

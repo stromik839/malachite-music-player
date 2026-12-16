@@ -47,6 +47,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import app.malachite.core.i18n.tr
 import app.malachite.player.MalachiteApp
 import app.malachite.player.data.AppLog
+import app.malachite.player.ui.theme.shade
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -192,7 +193,7 @@ class RenderService : LifecycleService(), SavedStateRegistryOwner, ViewModelStor
                 val scheme = app.malachite.player.ui.theme.rememberCoverScheme(track, settings.shade(true), settings.coverColorsInPlayer || settings.coverColorsEverywhere)
                 app.malachite.player.ui.theme.MalachiteTheme(settings, scheme) {
                     CompositionLocalProvider(
-                        app.malachite.player.ui.LocalNavigator provides remember { app.malachite.player.ui.Navigator(app.malachite.player.ui.Tab.SONGS) },
+                        app.malachite.player.ui.LocalNavigator provides remember { app.malachite.player.ui.Navigator(app.malachite.player.data.Tab.SONGS) },
                         app.malachite.player.ui.nowplaying.LyricsGuide.LocalRender provides true,
                     ) {
                         androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {

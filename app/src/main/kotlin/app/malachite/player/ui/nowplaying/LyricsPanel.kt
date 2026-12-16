@@ -206,6 +206,7 @@ private fun LyricsLines(
 ) {
     val g = MalachiteApp.graph
     val nav = LocalNavigator.current
+    val rendering = LyricsGuide.LocalRender.current
     val pos by rememberUpdatedState(position)
     val data by g.library.data.collectAsState()
     val user = data.user(t.path)

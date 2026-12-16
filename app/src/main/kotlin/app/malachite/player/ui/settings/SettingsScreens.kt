@@ -398,8 +398,18 @@ fun SettingsMenuScreen() {
                 tr("Задержите палец на панели вкладок — подсветка поднимется и поедет за пальцем; отпустите над нужной вкладкой. Обычное нажатие работает как раньше"),
             ) { v -> up { it.copy(tabSlide = v) } }
             if (s.tabSlide) {
-                SliderRow(tr("Сколько держать палец"), s.tabSlideDelayMs.toFloat(), 0f..1000f, { if (it < 25f) tr("сразу") else tr("${it.toInt()} мс") }, steps = 19) { v ->
-                    up { it.copy(tabSlideDelayMs = Math.round(v / 50f) * 50) }
+                // the pill is taken at once now; how it feels on its way instead
+                Text(tr("Желе таблетки"), style = MaterialTheme.typography.bodyLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        app.malachite.player.data.JellyStyle.STRETCH to tr("Тянется"),
+                        app.malachite.player.data.JellyStyle.SHRINK to tr("Сжимается в пути"),
+                        app.malachite.player.data.JellyStyle.OFF to tr("Без желе"),
+                    ).forEach { (j, label) -> FilterChip(s.tabJelly == j, { up { it.copy(tabJelly = j) } }, label = { Text(label) }) }
+                }
+                if (s.tabJelly != app.malachite.player.data.JellyStyle.OFF) {
+                    SliderRow(tr("Сила желе"), s.tabJellyStrength, 0.2f..2.5f, { tr("%d %%").format((it * 100).toInt()) }) { v -> up { it.copy(tabJellyStrength = (v * 10).toInt() / 10f) } }
+                    SwitchRow(tr("Панель тоже пружинит"), s.tabPanelGives, tr("Когда таблетку тянут за край или быстро ведут, сама панель чуть поддаётся и возвращается")) { v -> up { it.copy(tabPanelGives = v) } }
                 }
                 Hint(tr("Как подсветка доезжает до вкладки"))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -724,9 +734,23 @@ fun SettingsPlaybackScreen() {
                         tr("Вспышка на самом громком"), s.visualizerFlare,
                         tr("Когда звук доходит до самого сильного места песни, цвета становятся ярче и насыщеннее, а визуализатор чуть больше"),
                     ) { v -> up { it.copy(visualizerFlare = v) } }
-                    if (s.visualizerFlare) SliderRow(
-                        tr("Сила вспышки"), s.visualizerFlareStrength, 0.3f..2.5f, { tr("%d %%").format((it * 100).toInt()) },
-                    ) { v -> up { it.copy(visualizerFlareStrength = (v * 10).toInt() / 10f) } }
+                    if (s.visualizerFlare) {
+                        SliderRow(
+                            tr("Сила вспышки"), s.visualizerFlareStrength, 0.3f..2.5f, { tr("%d %%").format((it * 100).toInt()) },
+                        ) { v -> up { it.copy(visualizerFlareStrength = (v * 10).toInt() / 10f) } }
+                        Text(tr("Цвет на вспышке"), style = MaterialTheme.typography.bodyLarge)
+                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                app.malachite.player.data.FlareColor.OPPOSITE to tr("Противоположный"),
+                                app.malachite.player.data.FlareColor.WARM to tr("Теплее"),
+                                app.malachite.player.data.FlareColor.COLD to tr("Холоднее"),
+                                app.malachite.player.data.FlareColor.NONE to tr("Только ярче"),
+                            ).forEach { (m, label) -> androidx.compose.material3.FilterChip(s.visualizerFlareColor == m, { up { it.copy(visualizerFlareColor = m) } }, label = { Text(label) }) }
+                        }
+                        SwitchRow(tr("Увеличение"), s.visualizerFlareScale) { v -> up { it.copy(visualizerFlareScale = v) } }
+                        SwitchRow(tr("Свечение"), s.visualizerFlareGlow, tr("Мягкий свет вокруг полос")) { v -> up { it.copy(visualizerFlareGlow = v) } }
+                        SwitchRow(tr("Встряска"), s.visualizerFlareShake, tr("Визуализатор чуть дрожит на самых сильных ударах")) { v -> up { it.copy(visualizerFlareShake = v) } }
+                    }
                 }
                 SliderRow(
                     tr("Высота"), s.visualizerHeightDp.toFloat(), 64f..160f, { tr("${it.toInt()} dp") }, steps = 5,

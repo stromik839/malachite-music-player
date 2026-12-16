@@ -18,6 +18,14 @@ enum class ThemeMode { DARK, AMOLED, LIGHT, SYSTEM }
 @Serializable
 enum class ShimmerMode { OFF, HARMONY, RAINBOW, FLOW }
 
+/** Which way the visualizer's colours turn at the loudest moments. */
+@Serializable
+enum class FlareColor { OPPOSITE, WARM, COLD, NONE }
+
+/** How the tab pill feels on its way: stretched, shrinking, or plain. */
+@Serializable
+enum class JellyStyle { STRETCH, SHRINK, OFF }
+
 /** What a grey or white cover's colours lean to when they flow or flare. */
 @Serializable
 enum class GreyTint { COLD, WARM, NEUTRAL }
@@ -473,6 +481,14 @@ data class AppSettings(
     val visualizerFlare: Boolean = true,
     /** How strong that flare is (0.3 … 2.5). */
     val visualizerFlareStrength: Float = 1f,
+    val visualizerFlareColor: FlareColor = FlareColor.OPPOSITE,
+    val visualizerFlareScale: Boolean = true,
+    val visualizerFlareShake: Boolean = false,
+    val visualizerFlareGlow: Boolean = true,
+    val tabJelly: JellyStyle = JellyStyle.STRETCH,
+    val tabJellyStrength: Float = 1f,
+    /** The panel itself gives a little when the pill is pulled or flung. */
+    val tabPanelGives: Boolean = true,
     val shimmerSeek: ShimmerMode = ShimmerMode.OFF,
     val shimmerPlay: ShimmerMode = ShimmerMode.OFF,
     val shimmerTabs: ShimmerMode = ShimmerMode.OFF,

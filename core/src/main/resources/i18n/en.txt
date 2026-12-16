@@ -6423,3 +6423,54 @@ Warm
 
 Без оттенка
 No tint
+
+Желе таблетки
+Pill jelly
+
+Тянется
+Stretches
+
+Сжимается в пути
+Shrinks on the way
+
+Без желе
+No jelly
+
+Сила желе
+Jelly strength
+
+Панель тоже пружинит
+The panel gives too
+
+Когда таблетку тянут за край или быстро ведут, сама панель чуть поддаётся и возвращается
+When the pill is pulled past an end or moved fast, the panel itself gives a little and comes back
+
+Цвет на вспышке
+Colour at the flare
+
+Противоположный
+Opposite
+
+Теплее
+Warmer
+
+Холоднее
+Colder
+
+Только ярче
+Only brighter
+
+Увеличение
+Growing
+
+Свечение
+Glow
+
+Мягкий свет вокруг полос
+A soft light around the bars
+
+Встряска
+Shake
+
+Визуализатор чуть дрожит на самых сильных ударах
+The visualizer trembles a little on the strongest beats

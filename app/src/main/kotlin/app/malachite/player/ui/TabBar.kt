@@ -1,5 +1,6 @@
 package app.malachite.player.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.collectAsState
 import android.graphics.Bitmap
 import androidx.compose.animation.core.Animatable
@@ -107,7 +108,10 @@ fun TabBar(
     // Jelly: how fast the pill goes (0…1) stretches it along the way and squeezes it across, and it
     // springs back when it stops; past the first or the last tab it is pulled like rubber.
     val stretch = remember { Animatable(0f) }
-    var overPull by remember { mutableStateOf(0f) }
+    val feel = app.malachite.player.MalachiteApp.graph.settings.state.collectAsState().value
+    val jelly = feel.tabJelly
+    val jellyK = if (jelly == app.malachite.player.data.JellyStyle.OFF) 0f else feel.tabJellyStrength.coerceIn(0.2f, 2.5f)
+    val pullAnim = remember { Animatable(0f) }
     fun feelSpeed(pxPerSec: Float) {
         val k = (kotlin.math.abs(pxPerSec) / 2600f).coerceIn(0f, 1f)
         scope.launch { stretch.snapTo(maxOf(k, stretch.value * 0.85f)); stretch.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow)) }
@@ -177,7 +181,7 @@ fun TabBar(
                 val raw = along(last)
                 val held = onPanel(raw)
                 // past the ends the pill stretches after the finger instead of stopping dead
-                overPull = raw - held
+                scope.launch { pullAnim.snapTo(raw - held) }
                 scope.launch { pill.snapTo(held) }
                 val dt = (c.uptimeMillis - lastT).coerceAtLeast(1)
                 feelSpeed((raw - lastAt) * 1000f / dt)
@@ -193,7 +197,8 @@ fun TabBar(
             dragging = false
             hovered = -1
             if (chosen >= 0) {
-                overPull = 0f
+                // let go past an end: the rubber springs back
+                scope.launch { pullAnim.animateTo(0f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMediumLow)) }
                 center(chosen)?.let { c -> scope.launch { pill.animateTo(c, currentSpec) { feelSpeed(velocity) } } }
                 if (tabs[chosen] != selectedNow) onSelectNow(tabs[chosen])
             }
@@ -205,13 +210,16 @@ fun TabBar(
         val at = pill.value
         val any = icons[if (hovered >= 0) hovered else selectedIndex] ?: icons.values.firstOrNull() ?: return@drawBehind
         if (at.isNaN() || (selectedIndex < 0 && !dragging)) return@drawBehind
-        val st = stretch.value
+        val st = stretch.value * jellyK
         val along0 = (if (vertical) any.height else any.width) * lift
         val across0 = (if (vertical) any.width else any.height) * lift
         // stretched along the way it goes, squeezed across it; pulled past an end, longer towards the finger
-        val pull = overPull.coerceIn(-along0 * 0.8f, along0 * 0.8f) * 0.45f
-        val alongLen = along0 * (1f + 0.28f * st) + kotlin.math.abs(pull)
-        val acrossLen = across0 * (1f - 0.2f * st - 0.12f * (kotlin.math.abs(pull) / along0).coerceAtMost(1f))
+        val pull = if (jellyK == 0f) 0f else pullAnim.value.coerceIn(-along0 * 0.8f, along0 * 0.8f) * 0.45f * jellyK.coerceAtMost(1.5f)
+        val shrink = jelly == app.malachite.player.data.JellyStyle.SHRINK
+        // «stretch»: longer along the way, thinner across; «shrink»: smaller on the way, whole again at the tab
+        val alongLen = along0 * (if (shrink) 1f - 0.32f * st.coerceAtMost(1.6f) else 1f + 0.28f * st) + kotlin.math.abs(pull)
+        val acrossLen = across0 * (if (shrink) 1f - 0.32f * st.coerceAtMost(1.6f) else 1f - 0.2f * st.coerceAtMost(2f)) *
+            (1f - 0.12f * (kotlin.math.abs(pull) / along0).coerceAtMost(1f))
         val mid = at + pull / 2
         val w = if (vertical) acrossLen else alongLen
         val h = if (vertical) alongLen else acrossLen
@@ -258,7 +266,12 @@ fun TabBar(
     }
     if (vertical) {
         val sideIsland = if (compact) Modifier.padding(horizontal = 6.dp, vertical = 12.dp).clip(RoundedCornerShape(28.dp)) else Modifier
-        PartBackground(style, bg, frost, Modifier.fillMaxHeight().then(sideIsland).width(84.dp * scale).tourTarget("nav").then(app.malachite.player.ui.components.A11yGroup)) {
+        val gives = if (feel.tabPanelGives && jellyK > 0f) Modifier.graphicsLayer {
+            translationY = pullAnim.value.coerceIn(-120f, 120f) * 0.12f * jellyK
+            scaleX = 1f - 0.035f * (stretch.value * jellyK).coerceAtMost(1.5f)
+            scaleY = 1f + 0.012f * (stretch.value * jellyK).coerceAtMost(1.5f)
+        } else Modifier
+        PartBackground(style, bg, frost, Modifier.fillMaxHeight().then(sideIsland).then(gives).width(84.dp * scale).tourTarget("nav").then(app.malachite.player.ui.components.A11yGroup)) {
             // scrolls when the window is too low for all tabs (a phone on its side)
             Column(
                 Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).then(panelPlace).then(pillDraw).then(gesture).padding(vertical = 12.dp),
@@ -270,7 +283,13 @@ fun TabBar(
     } else {
         // the compact look: an island with round ends, a little away from the edges
         val island = if (compact) Modifier.padding(horizontal = 12.dp, vertical = 6.dp).clip(RoundedCornerShape(28.dp)) else Modifier
-        PartBackground(style, bg, frost, Modifier.fillMaxWidth().then(island).tourTarget("nav").then(app.malachite.player.ui.components.A11yGroup)) {
+        val gives = if (feel.tabPanelGives && jellyK > 0f) Modifier.graphicsLayer {
+            // pulled past an end or flung, the panel itself gives a little and comes back
+            translationX = pullAnim.value.coerceIn(-120f, 120f) * 0.12f * jellyK
+            scaleY = 1f - 0.035f * (stretch.value * jellyK).coerceAtMost(1.5f)
+            scaleX = 1f + 0.012f * (stretch.value * jellyK).coerceAtMost(1.5f)
+        } else Modifier
+        PartBackground(style, bg, frost, Modifier.fillMaxWidth().then(island).then(gives).tourTarget("nav").then(app.malachite.player.ui.components.A11yGroup)) {
             Row(Modifier.fillMaxWidth().then(panelPlace).then(pillDraw).then(gesture).padding(horizontal = 4.dp, vertical = 2.dp)) {
                 tabs.forEachIndexed { i, t -> item(i, t, Modifier.weight(1f)) }
             }

@@ -178,6 +178,7 @@ fun Visualizer(
     /** The loudest moments light the picture up. */
     flare: Boolean = true,
     flareStrength: Float = 1f,
+    flareLook: FlareLook = FlareLook(),
 ) {
     val n = Spectrum.BANDS
     val motion = remember { Motion(n) }
@@ -193,12 +194,14 @@ fun Visualizer(
     val flareK = androidx.compose.runtime.rememberUpdatedState(flareStrength.coerceIn(0.3f, 2.5f))
     // the colour the loudest moments lean to: white or grey bars got no brighter, now they take it on
     // and warmer: the colour turns towards a hot white-orange, so a loud moment reads at once
-    val flareTint = remember(high) {
+    val flareTint = remember(high, flareLook.color) {
         // the opposite side of the colour wheel: cold bars flare warm, warm bars flare cold
         val hsv = FloatArray(3)
         android.graphics.Color.colorToHSV(android.graphics.Color.argb(255, (high.red * 255).toInt(), (high.green * 255).toInt(), (high.blue * 255).toInt()), hsv)
         val grey = hsv[1] < 0.15f
-        if (grey) when (app.malachite.player.MalachiteApp.graph.settings.value.greyTint) {
+        if (flareLook.color == app.malachite.player.data.FlareColor.WARM) Color(0xFFFFB25E)
+        else if (flareLook.color == app.malachite.player.data.FlareColor.COLD) Color(0xFF7FD4FF)
+        else if (grey) when (app.malachite.player.MalachiteApp.graph.settings.value.greyTint) {
             app.malachite.player.data.GreyTint.COLD -> Color(0xFF7FD4FF)
             app.malachite.player.data.GreyTint.WARM -> Color(0xFFFFB25E)
             app.malachite.player.data.GreyTint.NEUTRAL -> Color.White
@@ -274,18 +277,37 @@ fun Visualizer(
         modifier.graphicsLayer {
             val k = flareK.value
             val h = hot.floatValue * k
-            // brighter and richer, a touch bigger and leaning to the theme's colour at the loudest moments
-            scaleX = 1f + 0.06f * h.coerceAtMost(1.5f)
-            scaleY = 1f + 0.06f * h.coerceAtMost(1.5f)
+            // the loudest moments: brighter and richer, and as chosen bigger, shaking, glowing, recoloured
+            if (flareLook.scale) {
+                scaleX = 1f + 0.06f * h.coerceAtMost(1.5f)
+                scaleY = 1f + 0.06f * h.coerceAtMost(1.5f)
+            }
+            if (flareLook.shake && h > 0.05f) {
+                val f = frame.intValue
+                translationX = kotlin.math.sin(f * 1.9f) * 3.dp.toPx() * h.coerceAtMost(1.5f)
+                translationY = kotlin.math.cos(f * 2.3f) * 2.dp.toPx() * h.coerceAtMost(1.5f)
+            } else { translationX = 0f; translationY = 0f }
             renderEffect = if (h > 0.02f && android.os.Build.VERSION.SDK_INT >= 31) {
                 val m = android.graphics.ColorMatrix().apply { setSaturation(1f + 0.8f * h) }
                 val lift = 1f + 0.25f * h
                 m.postConcat(android.graphics.ColorMatrix(floatArrayOf(lift, 0f, 0f, 0f, 0f, 0f, lift, 0f, 0f, 0f, 0f, 0f, lift, 0f, 0f, 0f, 0f, 0f, 1f, 0f)))
-                // mixed towards the tint colour: seen on white bars too
-                val a = (0.42f * h).coerceAtMost(0.8f)
+                // mixed towards the tint colour: seen on white bars too (not while the colours flow by
+                // themselves: the flare kept fighting the rainbow)
+                val recolour = flareLook.color != app.malachite.player.data.FlareColor.NONE && !(flareLook.flowing && flareLook.color == app.malachite.player.data.FlareColor.OPPOSITE)
+                val a = if (recolour) (0.42f * h).coerceAtMost(0.8f) else 0f
                 val r = flareTint.red * 255f * a; val gg = flareTint.green * 255f * a; val b = flareTint.blue * 255f * a
                 m.postConcat(android.graphics.ColorMatrix(floatArrayOf(1 - a, 0f, 0f, 0f, r, 0f, 1 - a, 0f, 0f, gg, 0f, 0f, 1 - a, 0f, b, 0f, 0f, 0f, 1f, 0f)))
-                android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(m)).asComposeRenderEffect()
+                val colour = android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(m))
+                if (flareLook.glow) {
+                    // a soft light of the same picture under it
+                    val r = (10.dp.toPx() * h.coerceAtMost(1.5f)).coerceAtLeast(0.5f)
+                    val glow = android.graphics.RenderEffect.createBlendModeEffect(
+                        android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.DECAL),
+                        android.graphics.RenderEffect.createOffsetEffect(0f, 0f),
+                        android.graphics.BlendMode.SRC_OVER,
+                    )
+                    android.graphics.RenderEffect.createChainEffect(colour, glow).asComposeRenderEffect()
+                } else colour.asComposeRenderEffect()
             } else null
         }.drawWithCache {
             val gap = 3.dp.toPx()
@@ -696,3 +718,13 @@ private fun Path.smooth(x: FloatArray, y: FloatArray, start: Boolean) {
     }
     lineTo(x[k - 1], y[k - 1])
 }
+
+/** What the loudest moments do to the visualizer. */
+data class FlareLook(
+    val color: app.malachite.player.data.FlareColor = app.malachite.player.data.FlareColor.OPPOSITE,
+    val scale: Boolean = true,
+    val shake: Boolean = false,
+    val glow: Boolean = true,
+    /** The visualizer's colours flow by themselves (then «opposite» only lights up, never recolours). */
+    val flowing: Boolean = false,
+)

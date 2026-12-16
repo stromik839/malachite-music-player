@@ -261,6 +261,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
             fall = settings.visualizerFall,
             flare = settings.visualizerFlare,
             flareStrength = settings.visualizerFlareStrength,
+            flareLook = FlareLook(settings.visualizerFlareColor, settings.visualizerFlareScale, settings.visualizerFlareShake, settings.visualizerFlareGlow, settings.shimmerVisualizer == app.malachite.player.data.ShimmerMode.HARMONY || settings.shimmerVisualizer == app.malachite.player.data.ShimmerMode.RAINBOW),
         )
     } }
     val stage: @Composable () -> Unit = {

@@ -16,6 +16,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -173,6 +175,8 @@ fun Visualizer(
     sensitivity: Float = 1f,
     /** How fast the bars fall (1: the usual). */
     fall: Float = 1f,
+    /** The loudest moments light the picture up. */
+    flare: Boolean = true,
 ) {
     val n = Spectrum.BANDS
     val motion = remember { Motion(n) }
@@ -182,6 +186,9 @@ fun Visualizer(
     val scope = remember { Scope() }
     val pulse = remember { Pulse() }
     val frame = remember { mutableIntStateOf(0) }
+    // 0…1: how close the sound is to the loudest this song has been (read only by the layer below)
+    val hot = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val flareOn = androidx.compose.runtime.rememberUpdatedState(flare)
     DisposableEffect(Unit) {
         Spectrum.startWatching()
         onDispose { Spectrum.stopWatching() }
@@ -201,6 +208,8 @@ fun Visualizer(
         val meter = FloatArray(4)
         var last = 0L
         var still = 0
+        var loudest = 0.25f
+        var heat = 0f
         while (true) {
             var moved = false
             withFrameMillis { t ->
@@ -222,6 +231,17 @@ fun Visualizer(
                     }
                 }
                 if (moved) frame.intValue++
+                // the loudest moments: the level against the loudest the song has reached (slowly forgotten)
+                if (flareOn.value) {
+                    var sum = 0f
+                    for (i in 0 until n) sum += motion.level[i]
+                    val now = sum / n
+                    loudest = max(now, loudest * 0.9995f).coerceAtLeast(0.12f)
+                    val want = ((now / loudest - 0.8f) / 0.2f).coerceIn(0f, 1f)
+                    // quick to light up, slower to calm down
+                    heat += (want - heat) * (if (want > heat) 0.35f else 0.06f)
+                    if (kotlin.math.abs(hot.floatValue - heat) > 0.01f) hot.floatValue = heat
+                } else if (hot.floatValue != 0f) hot.floatValue = 0f
             }
             // nothing playing: look for the music a few times a second instead of on every frame
             still = if (moved) 0 else still + 1
@@ -229,7 +249,18 @@ fun Visualizer(
         }
     }
     Spacer(
-        modifier.drawWithCache {
+        modifier.graphicsLayer {
+            val h = hot.floatValue
+            // brighter and richer, and a touch bigger, at the loudest moments
+            scaleX = 1f + 0.035f * h
+            scaleY = 1f + 0.035f * h
+            renderEffect = if (h > 0.02f && android.os.Build.VERSION.SDK_INT >= 31) {
+                val m = android.graphics.ColorMatrix().apply { setSaturation(1f + 0.8f * h) }
+                val lift = 1f + 0.25f * h
+                m.postConcat(android.graphics.ColorMatrix(floatArrayOf(lift, 0f, 0f, 0f, 0f, 0f, lift, 0f, 0f, 0f, 0f, 0f, lift, 0f, 0f, 0f, 0f, 0f, 1f, 0f)))
+                android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(m)).asComposeRenderEffect()
+            } else null
+        }.drawWithCache {
             val gap = 3.dp.toPx()
             val w = (size.width - gap * (n - 1)) / n
             when (style) {
@@ -435,9 +466,10 @@ fun Visualizer(
                     val cy = size.height / 2
                     // never below a pixel: a gradient with a radius of 0 throws while the area is tiny
                     val outer = max(4f, min(size.width, size.height) / 2 - 2.dp.toPx())
-                    val inner = if (ring) min(size.width, size.height) / 2 * RING_COVER + 6.dp.toPx() else outer * 0.42f
+                    val inner = if (ring) min(size.width, size.height) / 2 * RING_COVER + 6.dp.toPx() else outer * 0.3f
                     val room = max(0f, outer - inner - 3.dp.toPx())
-                    val count = n * 2
+                    // four rays a band (between two bands their height is shared): a full, dense crown
+                    val count = n * 4
                     val cosA = FloatArray(count)
                     val sinA = FloatArray(count)
                     for (s in 0 until count) {
@@ -445,7 +477,15 @@ fun Visualizer(
                         cosA[s] = kotlin.math.cos(angle).toFloat()
                         sinA[s] = kotlin.math.sin(angle).toFloat()
                     }
-                    val spokeW = max(1.5.dp.toPx(), (2 * Math.PI * inner / count * 0.6).toFloat())
+                    val spokeW = max(2.dp.toPx(), (2 * Math.PI * inner / count * 0.62).toFloat())
+                    val lens = FloatArray(count)
+                    val tipX = FloatArray(count + 1)
+                    val tipY = FloatArray(count + 1)
+                    val outline = Path()
+                    val crownFill = Brush.radialGradient(
+                        0f to low.copy(alpha = 0f), (inner / outer).coerceIn(0f, 0.99f) to low.copy(alpha = 0.35f), 1f to high.copy(alpha = 0.05f),
+                        center = Offset(cx, cy), radius = outer,
+                    )
                     val around = Brush.sweepGradient(listOf(low, high, low), Offset(cx, cy))
                     val disc = Brush.radialGradient(listOf(lerp(high, tip, 0.35f).copy(alpha = 0.55f), low.copy(alpha = 0.08f)), Offset(cx, cy), max(1f, inner))
                     val edgeLine = Stroke(1.5.dp.toPx())
@@ -473,9 +513,34 @@ fun Visualizer(
                             drawCircle(disc, r, Offset(cx, cy), alpha = a)
                             drawCircle(around, r, Offset(cx, cy), alpha = a * 0.7f, style = edgeLine)
                         }
+                        val half = count / 2
                         for (s in 0 until count) {
-                            val i = if (s < n) s else count - 1 - s
-                            val len = max(1.dp.toPx(), even[i] * a * room)
+                            // the right half from the bass at the top down to the highs, the left its mirror
+                            val h = if (s < half) s else count - 1 - s
+                            val f = h.toFloat() / (half - 1) * (n - 1)
+                            val i0 = f.toInt().coerceIn(0, n - 1)
+                            val i1 = (i0 + 1).coerceAtMost(n - 1)
+                            val t = f - i0
+                            lens[s] = max(1.dp.toPx(), (even[i0] * (1 - t) + even[i1] * t) * a * room)
+                            val r = inner + startGap + lens[s]
+                            tipX[s] = cx + cosA[s] * r
+                            tipY[s] = cy + sinA[s] * r
+                        }
+                        tipX[count] = tipX[0]; tipY[count] = tipY[0]
+                        // the outline through the tips of the rays, filled softly: the crown has a body
+                        outline.reset()
+                        outline.moveTo(tipX[0], tipY[0])
+                        for (s in 1..count) {
+                            val mx = (tipX[s - 1] + tipX[s]) / 2
+                            val my = (tipY[s - 1] + tipY[s]) / 2
+                            outline.quadraticTo(tipX[s - 1], tipY[s - 1], mx, my)
+                        }
+                        outline.close()
+                        drawPath(outline, crownFill, alpha = a)
+                        drawPath(outline, around, alpha = a * 0.5f, style = edgeLine)
+                        for (s in 0 until count) {
+                            val i = run { val h = if (s < half) s else count - 1 - s; (h.toFloat() / (half - 1) * (n - 1)).toInt().coerceIn(0, n - 1) }
+                            val len = lens[s]
                             val from = inner + startGap
                             drawLine(
                                 around,

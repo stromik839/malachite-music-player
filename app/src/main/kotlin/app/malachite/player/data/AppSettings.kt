@@ -461,6 +461,8 @@ data class AppSettings(
     val visualizerSensitivity: Float = 1f,
     /** How fast the bars fall back (1: like a dropped thing; less: slower, more: faster). */
     val visualizerFall: Float = 1f,
+    /** The loudest moments of a song light the visualizer up (brighter, richer colours, a little bigger). */
+    val visualizerFlare: Boolean = true,
     val visualizerHeightDp: Int = 96,
     /** The DJ mixer in front of the speaker (Equalizer screen) and where its knobs stand. */
     val mixerOn: Boolean = true,

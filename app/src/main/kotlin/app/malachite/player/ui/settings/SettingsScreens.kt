@@ -675,6 +675,10 @@ fun SettingsPlaybackScreen() {
                         tr("Скорость падения"), s.visualizerFall, 0.4f..2.5f,
                         { v -> when { v < 0.8f -> tr("медленно"); v > 1.4f -> tr("быстро"); else -> tr("обычно") } },
                     ) { v -> up { it.copy(visualizerFall = (v * 10).toInt() / 10f) } }
+                    SwitchRow(
+                        tr("Вспышка на самом громком"), s.visualizerFlare,
+                        tr("Когда звук доходит до самого сильного места песни, цвета становятся ярче и насыщеннее, а визуализатор чуть больше"),
+                    ) { v -> up { it.copy(visualizerFlare = v) } }
                 }
                 SliderRow(
                     tr("Высота"), s.visualizerHeightDp.toFloat(), 64f..160f, { tr("${it.toInt()} dp") }, steps = 5,

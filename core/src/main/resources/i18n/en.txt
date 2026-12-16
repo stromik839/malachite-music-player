@@ -6243,3 +6243,9 @@ Open: {}
 
 Найдено на флешке или карте памяти. Пока носитель вставлен, песни читаются прямо с него; вынули — откройте снова свою папку на телефоне.
 Found on a USB drive or a memory card. While it is plugged in, the songs are read straight from it; once it is out, open your folder on the phone again.
+
+Вспышка на самом громком
+Flare at the loudest
+
+Когда звук доходит до самого сильного места песни, цвета становятся ярче и насыщеннее, а визуализатор чуть больше
+When the sound reaches the strongest part of the song, the colours get brighter and richer and the visualizer a little bigger

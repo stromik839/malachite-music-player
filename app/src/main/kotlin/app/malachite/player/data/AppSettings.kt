@@ -398,7 +398,7 @@ data class AppSettings(
     /** Holding a finger on the tab panel lifts the pill; it follows the finger to another tab. */
     val tabSlide: Boolean = true,
     /** How long the finger is held before the pill lifts (a shorter touch is a tap). */
-    val tabSlideDelayMs: Int = 350,
+    val tabSlideDelayMs: Int = 0,
     /** How the pill glides to a tab. */
     val tabSlideAnim: TabSlideAnim = TabSlideAnim.SPRING,
     /** How the charts of the statistics are drawn. */

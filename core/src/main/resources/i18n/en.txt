@@ -6231,3 +6231,9 @@ Compact panel
 
 Панель снизу или сверху — небольшим закруглённым островком, а не полосой от края до края
 The panel below or above as a small rounded island, not a strip from edge to edge
+
+С того места, где песня сейчас
+From where the song is now
+
+сразу
+at once

@@ -750,7 +750,15 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.sweepLine(
                 val box = lay.getBoundingBox(edgeChar)
                 val rtl = lay.getBidiRunDirection(edgeChar) == androidx.compose.ui.text.style.ResolvedTextDirection.Rtl
                 // the middle of the soft edge, moving through the letter the edge is in
-                val x = if (rtl) box.right - box.width * frac else box.left + box.width * frac
+                var x = if (rtl) box.right - box.width * frac else box.left + box.width * frac
+                // in the gap after a word the soft edge stopped short of the next word: it used to
+                // light up its first letter or two while that word was not sung yet
+                val text = lay.layoutInput.text.text
+                if (!rtl && text[edgeChar].isWhitespace()) {
+                    var k = edgeChar
+                    while (k < to && text[k].isWhitespace()) k++
+                    if (k < to) x = minOf(x, lay.getBoundingBox(k).left - soft / 2)
+                }
                 val brush = if (rtl) {
                     androidx.compose.ui.graphics.Brush.horizontalGradient(0f to clear, 1f to sung, startX = x - soft / 2, endX = x + soft / 2)
                 } else {

@@ -137,7 +137,8 @@ fun TabBar(
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             // a tap or a scroll ends before the delay: it is left to the tabs and the panel
-            val early = withTimeoutOrNull(slideDelayMs.toLong()) {
+            // the pill is taken at once (a tap is a drag that did not move: it opens the tab under it)
+            val early = if (slideDelayMs <= 0) null else withTimeoutOrNull(slideDelayMs.toLong()) {
                 while (true) {
                     val ev = awaitPointerEvent(PointerEventPass.Initial)
                     val c = ev.changes.firstOrNull { it.id == down.id } ?: break
@@ -191,8 +192,13 @@ fun TabBar(
 
     val item: @Composable (Int, Tab, Modifier) -> Unit = { i, tab, m ->
         val lit = if (dragging) i == hovered else tab == selected
+        // the colours glide from tab to tab with the pill instead of jumping
+        val tint by androidx.compose.animation.animateColorAsState(
+            if (lit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            tween(220), label = "tabTint",
+        )
         Column(
-            m.tourTarget("tab_${tab.name}").clip(RoundedCornerShape(16.dp)).clickable { onSelect(tab) }.padding(vertical = 6.dp * scale, horizontal = 4.dp),
+            m.tourTarget("tab_${tab.name}").clip(RoundedCornerShape(if (compact) 50 else 30)).clickable { onSelect(tab) }.padding(vertical = 6.dp * scale, horizontal = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -204,7 +210,7 @@ fun TabBar(
                 Icon(
                     tab.icon(), tab.title,
                     Modifier.size(24.dp * scale),
-                    tint = if (lit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = tint,
                 )
             }
             if (labels) {
@@ -213,13 +219,14 @@ fun TabBar(
                     style = MaterialTheme.typography.labelSmall.let { t -> t.copy(fontSize = t.fontSize * labelScale.coerceIn(0.6f, 1.2f)) },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = if (lit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = tint,
                 )
             }
         }
     }
     if (vertical) {
-        PartBackground(style, bg, frost, Modifier.fillMaxHeight().width(84.dp * scale).tourTarget("nav").then(app.malachite.player.ui.components.A11yGroup)) {
+        val sideIsland = if (compact) Modifier.padding(horizontal = 6.dp, vertical = 12.dp).clip(RoundedCornerShape(28.dp)) else Modifier
+        PartBackground(style, bg, frost, Modifier.fillMaxHeight().then(sideIsland).width(84.dp * scale).tourTarget("nav").then(app.malachite.player.ui.components.A11yGroup)) {
             // scrolls when the window is too low for all tabs (a phone on its side)
             Column(
                 Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).then(panelPlace).then(pillDraw).then(gesture).padding(vertical = 12.dp),

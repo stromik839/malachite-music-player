@@ -353,7 +353,7 @@ fun SettingsMenuScreen() {
                 tr("Задержите палец на панели вкладок — подсветка поднимется и поедет за пальцем; отпустите над нужной вкладкой. Обычное нажатие работает как раньше"),
             ) { v -> up { it.copy(tabSlide = v) } }
             if (s.tabSlide) {
-                SliderRow(tr("Сколько держать палец"), s.tabSlideDelayMs.toFloat(), 150f..1000f, { tr("${it.toInt()} мс") }, steps = 16) { v ->
+                SliderRow(tr("Сколько держать палец"), s.tabSlideDelayMs.toFloat(), 0f..1000f, { if (it < 25f) tr("сразу") else tr("${it.toInt()} мс") }, steps = 19) { v ->
                     up { it.copy(tabSlideDelayMs = Math.round(v / 50f) * 50) }
                 }
                 Hint(tr("Как подсветка доезжает до вкладки"))

@@ -1,5 +1,7 @@
 package app.malachite.player.ui.nowplaying
 
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.progressSemantics
@@ -241,8 +243,17 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
         )
     }
     val stage: @Composable () -> Unit = {
+        androidx.compose.animation.AnimatedContent(
+            showLyrics,
+            transitionSpec = {
+                if (!settings.animations) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                else (androidx.compose.animation.fadeIn(tween(260)) + androidx.compose.animation.scaleIn(tween(260), initialScale = 0.96f)) togetherWith
+                    (androidx.compose.animation.fadeOut(tween(180)) + androidx.compose.animation.scaleOut(tween(180), targetScale = 0.96f))
+            },
+            label = "coverLyrics",
+        ) { lyricsNow ->
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            if (showLyrics) {
+            if (lyricsNow) {
                 LyricsPanel(t, st.speed) { pos.longValue }
             } else if (ring) {
                 visualizer(Modifier.fillMaxSize())
@@ -252,6 +263,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
             } else {
                 CoverArea(t) { showLyrics = true }
             }
+        }
         }
     }
     val bars: @Composable () -> Unit = {
@@ -1023,6 +1035,7 @@ private fun LyricsPositionPanel(modifier: Modifier) {
                 TextButton(onClick = {
                     // the grid goes first, the recording starts once it is gone
                     LyricsGuide.adjusting = false
+                    MalachiteApp.graph.player.resume()
                     android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                         app.malachite.player.record.LyricsRecorder.start(ctx)
                     }, 450)
@@ -1092,18 +1105,21 @@ private fun RecordDialog(t: TrackInfo, position: () -> Long, close: () -> Unit, 
     LaunchedEffect(t.path) { lyrics = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { g.library.loadLyrics(t) } }
     val offset = g.library.data.value.user(t.path).lyricsOffsetMs
     val lines = lyrics?.lines.orEmpty().filter { it.text.isNotBlank() }
-    var pick by remember(lines.size) {
-        val now = position() - offset
-        mutableStateOf(lines.indexOfLast { it.startMs <= now }.coerceAtLeast(0))
-    }
+    // -1: from where the song is now (a break, a note, any place), else from that line
+    var pick by remember(lines.size) { mutableStateOf(-1) }
+    val hereMs = remember { position() }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = close,
         title = { Text(tr("Видео с текстом")) },
         text = {
             Column {
                 Text(tr("С какой строки начать"), style = MaterialTheme.typography.labelLarge)
-                if (lines.isEmpty()) Text(tr("У песни нет текста по времени"), style = MaterialTheme.typography.bodySmall)
-                val list = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (pick - 2).coerceAtLeast(0))
+                Row(Modifier.fillMaxWidth().clickable { pick = -1 }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.RadioButton(pick == -1, { pick = -1 })
+                    Text(tr("С того места, где песня сейчас") + " · %d:%02d".format(hereMs / 60000, hereMs / 1000 % 60), style = MaterialTheme.typography.bodyMedium)
+                }
+                val nowLine = lines.indexOfLast { it.startMs <= hereMs - offset }.coerceAtLeast(0)
+                val list = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (nowLine - 2).coerceAtLeast(0))
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().height(220.dp), state = list) {
                     items(lines.size) { i ->
                         val l = lines[i]
@@ -1129,11 +1145,11 @@ private fun RecordDialog(t: TrackInfo, position: () -> Long, close: () -> Unit, 
             }
         },
         confirmButton = {
-            androidx.compose.material3.Button(enabled = lines.isNotEmpty(), onClick = {
+            androidx.compose.material3.Button(onClick = {
                 close()
                 showLyrics()
-                // a moment before the line, so it comes in by itself
-                g.player.seekTo((lines[pick].startMs + offset - 1500).coerceAtLeast(0))
+                // a moment before the line, so it comes in by itself; or right where the song is
+                g.player.seekTo(if (pick < 0) hereMs else (lines[pick].startMs + offset - 1500).coerceAtLeast(0))
                 g.player.resume()
                 android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                     app.malachite.player.record.LyricsRecorder.start(ctx)

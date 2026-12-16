@@ -62,6 +62,7 @@ fun rememberShimmerColors(accent: Color, mode: ShimmerMode): List<Color> = remem
 fun rememberFlowColor(accent: Color, mode: ShimmerMode, periodMs: Int = 6000): State<Color>? {
     if (mode != ShimmerMode.HARMONY && mode != ShimmerMode.RAINBOW) return null
     val base = androidx.compose.animation.animateColorAsState(accent, tween(1200), label = "flowBase")
+    val greyNow = androidx.compose.runtime.rememberUpdatedState(app.malachite.player.MalachiteApp.graph.settings.state.value.greyTint)
     val t = rememberInfiniteTransition(label = "flow")
     val phase = t.animateFloat(
         0f, 1f,
@@ -72,6 +73,12 @@ fun rememberFlowColor(accent: Color, mode: ShimmerMode, periodMs: Int = 6000): S
         androidx.compose.runtime.derivedStateOf {
             val hsv = FloatArray(3)
             android.graphics.Color.colorToHSV(base.value.toArgb(), hsv)
+            // a grey or white cover: turning its hue gave muddy colours; it leans as the settings say
+            if (hsv[1] < 0.18f) when (greyNow.value) {
+                app.malachite.player.data.GreyTint.COLD -> { hsv[0] = 200f; hsv[1] = 0.45f }
+                app.malachite.player.data.GreyTint.WARM -> { hsv[0] = 32f; hsv[1] = 0.45f }
+                app.malachite.player.data.GreyTint.NEUTRAL -> {}
+            }
             val p = phase.value
             val (h, sat, v) = if (mode == ShimmerMode.RAINBOW) {
                 Triple(hsv[0] + p * 360f, hsv[1].coerceIn(0.6f, 0.9f), hsv[2].coerceIn(0.75f, 1f))

@@ -718,13 +718,16 @@ private fun SeekTrack(
     notchAlpha: () -> Float = { 0f },
 ) {
     // the colours glide to the next song's ones together with the backgrounds
-    val active = rememberGlidingColor(MaterialTheme.colorScheme.primary, animate)
     val shimmerMode = MalachiteApp.graph.settings.state.collectAsState().value.shimmerSeek
+    // a flowing colour changes on every frame: a glide started anew each time never got anywhere
+    // (the bar stood in one colour); it follows the flow directly
+    val flowing = shimmerMode == app.malachite.player.data.ShimmerMode.HARMONY || shimmerMode == app.malachite.player.data.ShimmerMode.RAINBOW
+    val active = rememberGlidingColor(MaterialTheme.colorScheme.primary, animate && !flowing)
     val shimmerColors = app.malachite.player.ui.theme.rememberShimmerColors(MaterialTheme.colorScheme.primary, shimmerMode)
     val shimmerPhase = if (shimmerMode == app.malachite.player.data.ShimmerMode.FLOW) app.malachite.player.ui.theme.rememberShimmerPhase() else null
     // the best moment: the accent mixed with the text colour – of the theme, yet unlike the progress
-    val mark = rememberGlidingColor(androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onSurface, 0.6f), animate)
-    val inactive = rememberGlidingColor(MaterialTheme.colorScheme.secondaryContainer, animate)
+    val mark = rememberGlidingColor(androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onSurface, 0.6f), animate && !flowing)
+    val inactive = rememberGlidingColor(MaterialTheme.colorScheme.secondaryContainer, animate && !flowing)
     val bestNow by androidx.compose.runtime.rememberUpdatedState(best)
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val move by androidx.compose.runtime.rememberUpdatedState(onMove)

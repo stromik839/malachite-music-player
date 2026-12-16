@@ -18,6 +18,10 @@ enum class ThemeMode { DARK, AMOLED, LIGHT, SYSTEM }
 @Serializable
 enum class ShimmerMode { OFF, HARMONY, RAINBOW, FLOW }
 
+/** What a grey or white cover's colours lean to when they flow or flare. */
+@Serializable
+enum class GreyTint { COLD, WARM, NEUTRAL }
+
 /** Which colour of the cover becomes the accent. */
 @Serializable
 enum class CoverPick { MOST, VIVID, SOFT }
@@ -472,6 +476,7 @@ data class AppSettings(
     val shimmerSeek: ShimmerMode = ShimmerMode.OFF,
     val shimmerPlay: ShimmerMode = ShimmerMode.OFF,
     val shimmerTabs: ShimmerMode = ShimmerMode.OFF,
+    val greyTint: GreyTint = GreyTint.COLD,
     val visualizerHeightDp: Int = 96,
     /** The DJ mixer in front of the speaker (Equalizer screen) and where its knobs stand. */
     val mixerOn: Boolean = true,

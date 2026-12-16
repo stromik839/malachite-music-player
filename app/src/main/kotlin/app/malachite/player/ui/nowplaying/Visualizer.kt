@@ -198,7 +198,11 @@ fun Visualizer(
         val hsv = FloatArray(3)
         android.graphics.Color.colorToHSV(android.graphics.Color.argb(255, (high.red * 255).toInt(), (high.green * 255).toInt(), (high.blue * 255).toInt()), hsv)
         val grey = hsv[1] < 0.15f
-        if (grey) Color(0xFFFFB25E)
+        if (grey) when (app.malachite.player.MalachiteApp.graph.settings.value.greyTint) {
+            app.malachite.player.data.GreyTint.COLD -> Color(0xFF7FD4FF)
+            app.malachite.player.data.GreyTint.WARM -> Color(0xFFFFB25E)
+            app.malachite.player.data.GreyTint.NEUTRAL -> Color.White
+        }
         else Color(android.graphics.Color.HSVToColor(floatArrayOf((hsv[0] + 180f) % 360f, 0.8f, 1f)))
     }
     DisposableEffect(Unit) {

@@ -219,6 +219,15 @@ fun SettingsAppearanceScreen() {
             ShimmerRow(tr("Полоса перемотки"), s.shimmerSeek) { m -> up { it.copy(shimmerSeek = m) } }
             ShimmerRow(tr("Кнопка «играть»"), s.shimmerPlay) { m -> up { it.copy(shimmerPlay = m) } }
             ShimmerRow(tr("Таблетка вкладок"), s.shimmerTabs) { m -> up { it.copy(shimmerTabs = m) } }
+            Text(tr("Серые и белые обложки"), style = MaterialTheme.typography.bodyLarge)
+            Hint(tr("У чёрно-белой обложки своего цвета нет: переливание и вспышка визуализатора берут холодные или тёплые оттенки"))
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    app.malachite.player.data.GreyTint.COLD to tr("Холодные"),
+                    app.malachite.player.data.GreyTint.WARM to tr("Тёплые"),
+                    app.malachite.player.data.GreyTint.NEUTRAL to tr("Без оттенка"),
+                ).forEach { (m, label) -> androidx.compose.material3.FilterChip(s.greyTint == m, { up { it.copy(greyTint = m) } }, label = { Text(label) }) }
+            }
         }
         Group(tr("Тема меню")) {
             RadioRow(tr("Тёмная (по умолчанию)"), s.themeMode, ThemeMode.DARK) { v -> up { it.copy(themeMode = v) } }

@@ -138,7 +138,7 @@ fun TabBar(
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             // a tap or a scroll ends before the delay: it is left to the tabs and the panel
             // the pill is taken at once (a tap is a drag that did not move: it opens the tab under it)
-            val early = if (slideDelayMs <= 0) null else withTimeoutOrNull(slideDelayMs.toLong()) {
+            val early = if (true) null else withTimeoutOrNull(slideDelayMs.toLong()) {
                 while (true) {
                     val ev = awaitPointerEvent(PointerEventPass.Initial)
                     val c = ev.changes.firstOrNull { it.id == down.id } ?: break

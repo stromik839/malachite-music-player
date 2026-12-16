@@ -177,6 +177,7 @@ fun Visualizer(
     fall: Float = 1f,
     /** The loudest moments light the picture up. */
     flare: Boolean = true,
+    flareStrength: Float = 1f,
 ) {
     val n = Spectrum.BANDS
     val motion = remember { Motion(n) }
@@ -189,6 +190,9 @@ fun Visualizer(
     // 0…1: how close the sound is to the loudest this song has been (read only by the layer below)
     val hot = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val flareOn = androidx.compose.runtime.rememberUpdatedState(flare)
+    val flareK = androidx.compose.runtime.rememberUpdatedState(flareStrength.coerceIn(0.3f, 2.5f))
+    // the colour the loudest moments lean to: white or grey bars got no brighter, now they take it on
+    val flareTint = lerp(high, tip, 0.25f)
     DisposableEffect(Unit) {
         Spectrum.startWatching()
         onDispose { Spectrum.stopWatching() }
@@ -250,14 +254,19 @@ fun Visualizer(
     }
     Spacer(
         modifier.graphicsLayer {
-            val h = hot.floatValue
-            // brighter and richer, and a touch bigger, at the loudest moments
+            val k = flareK.value
+            val h = hot.floatValue * k
+            // brighter and richer, a touch bigger and leaning to the theme's colour at the loudest moments
             scaleX = 1f + 0.035f * h
             scaleY = 1f + 0.035f * h
             renderEffect = if (h > 0.02f && android.os.Build.VERSION.SDK_INT >= 31) {
                 val m = android.graphics.ColorMatrix().apply { setSaturation(1f + 0.8f * h) }
                 val lift = 1f + 0.25f * h
                 m.postConcat(android.graphics.ColorMatrix(floatArrayOf(lift, 0f, 0f, 0f, 0f, 0f, lift, 0f, 0f, 0f, 0f, 0f, lift, 0f, 0f, 0f, 0f, 0f, 1f, 0f)))
+                // mixed towards the tint colour: seen on white bars too
+                val a = (0.3f * h).coerceAtMost(0.75f)
+                val r = flareTint.red * 255f * a; val gg = flareTint.green * 255f * a; val b = flareTint.blue * 255f * a
+                m.postConcat(android.graphics.ColorMatrix(floatArrayOf(1 - a, 0f, 0f, 0f, r, 0f, 1 - a, 0f, 0f, gg, 0f, 0f, 1 - a, 0f, b, 0f, 0f, 0f, 1f, 0f)))
                 android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(m)).asComposeRenderEffect()
             } else null
         }.drawWithCache {

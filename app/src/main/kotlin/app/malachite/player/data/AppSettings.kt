@@ -463,6 +463,8 @@ data class AppSettings(
     val visualizerFall: Float = 1f,
     /** The loudest moments of a song light the visualizer up (brighter, richer colours, a little bigger). */
     val visualizerFlare: Boolean = true,
+    /** How strong that flare is (0.3 … 2.5). */
+    val visualizerFlareStrength: Float = 1f,
     val visualizerHeightDp: Int = 96,
     /** The DJ mixer in front of the speaker (Equalizer screen) and where its knobs stand. */
     val mixerOn: Boolean = true,

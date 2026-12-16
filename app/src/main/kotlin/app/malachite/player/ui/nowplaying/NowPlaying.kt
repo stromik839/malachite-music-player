@@ -260,6 +260,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
             sensitivity = settings.visualizerSensitivity,
             fall = settings.visualizerFall,
             flare = settings.visualizerFlare,
+            flareStrength = settings.visualizerFlareStrength,
         )
     }
     val stage: @Composable () -> Unit = {

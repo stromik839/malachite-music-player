@@ -6375,3 +6375,6 @@ Video: from {} to {}
 
 Слова начинаются только с {} — до этого в видео будет вступление с нотой
 The words begin only at {} — before that the video shows the intro with the note
+
+Сила вспышки
+Flare strength

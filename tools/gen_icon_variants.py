@@ -141,12 +141,15 @@ def hue_of(hue):
 
 
 def silhouette(view, size):
-    """One colour (themed icons, notifications): the cushion keeps its opening, no inner greys."""
+    """One colour (themed icons, notifications): the cushion keeps its opening, no inner greys.
+    The back of the ear cup (its grey side) is drawn too, with the same opening; without it a dark
+    gap showed between the yoke and the cushion."""
     body = ""
     for s, m, _ in HEADPHONES[:4]:
         body += p(path_data(s, m, view, size), "FFFFFF")
-    cushion = path_data(HEADPHONES[5][0], CUP, view, size) + " " + path_data(HEADPHONES[6][0], CUP, view, size)
-    body += p(cushion, "FFFFFF", ' android:fillType="evenOdd"')
+    hole = path_data(HEADPHONES[6][0], CUP, view, size)
+    for k in (4, 5):
+        body += p(path_data(HEADPHONES[k][0], CUP, view, size) + " " + hole, "FFFFFF", ' android:fillType="evenOdd"')
     body += notes(view, size, "FFFFFF")
     return body
 

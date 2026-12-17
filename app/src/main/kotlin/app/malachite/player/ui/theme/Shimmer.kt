@@ -98,7 +98,7 @@ fun rememberFlowColor(accent: Color, mode: ShimmerMode, periodMs: Int = 6000): S
         label = "flowPhase",
     )
     return remember(mode) {
-        androidx.compose.runtime.derivedStateOf {
+        androidx.compose.runtime.derivedStateOf(androidx.compose.runtime.structuralEqualityPolicy()) {
             val p = phase.value
             val (h, s, v) = if (mode == ShimmerMode.RAINBOW) {
                 Triple(hue.value + p * 360f, sat.value.coerceIn(0.6f, 0.9f), bri.value.coerceIn(0.75f, 1f))
@@ -107,7 +107,12 @@ fun rememberFlowColor(accent: Color, mode: ShimmerMode, periodMs: Int = 6000): S
                 val swing = kotlin.math.sin((p - 0.5f) * Math.PI.toFloat())
                 Triple(hue.value + 32f * swing, sat.value.coerceIn(0.4f, 0.95f), (bri.value + 0.06f * swing).coerceIn(0.55f, 1f))
             }
-            Color(android.graphics.Color.HSVToColor(floatArrayOf(((h % 360f) + 360f) % 360f, s, v)))
+            // rounded a little: the colour moves slowly, and a whole degree of hue is too small to see;
+            // the parts that follow it are drawn anew some ten times a second, not on every frame
+            val hq = kotlin.math.round(((h % 360f) + 360f) % 360f)
+            val sq = kotlin.math.round(s * 100f) / 100f
+            val vq = kotlin.math.round(v * 100f) / 100f
+            Color(android.graphics.Color.HSVToColor(floatArrayOf(hq, sq, vq)))
         }
     }
 }

@@ -150,6 +150,10 @@ fun rememberPlayerPositionState(): androidx.compose.runtime.LongState {
                 lastT = t
                 pos.longValue = shown.toLong()
             }
+            // paused: nothing moves, so no frame is asked for on every refresh of the screen –
+            // a look five times a second is enough to notice a seek or the play button
+            val player = app.malachite.player.playback.PlaybackService.instance?.player
+            if (player?.isPlaying != true) { kotlinx.coroutines.delay(200); lastT = -1L }
         }
     }
     return pos

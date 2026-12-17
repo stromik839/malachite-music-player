@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2000 2000" width="2000" height="2000">
+  <rect width="2000" height="2000" fill="#000"/>
+  <!-- headband: wide, grey on the outside, a white strip along its inner edge -->
+  <path d="M -40 -30 C 700 -40 1240 110 1390 520 L 1100 590 C 960 330 560 300 -40 320 Z" fill="#cfcfcf"/>
+  <path d="M -40 170 C 600 150 1020 230 1160 540 L 1100 590 C 960 330 560 300 -40 320 Z" fill="#f6f6f6"/>
+  <!-- the slider -->
+  <path d="M 1092 560 L 1366 512 C 1386 508 1400 520 1402 540 L 1412 640 C 1414 660 1402 674 1382 676 L 1124 712 C 1104 714 1092 702 1090 682 Z" fill="#e6e6e6"/>
+  <path d="M 1106 686 L 1400 646" stroke="#8f8f8f" stroke-width="10" stroke-linecap="round"/>
+  <!-- the yoke down the back of the cup -->
+  <path d="M 1126 712 L 1388 676 C 1440 820 1478 960 1496 1120 L 1418 1150 C 1370 990 1260 840 1126 712 Z" fill="#d6d6d6"/>
+  <g transform="rotate(22 1010 1290)">
+    <!-- the shell behind the cushion, seen from the side -->
+    <ellipse cx="1150" cy="1300" rx="330" ry="560" fill="#d2d2d2" stroke="#8c8c8c" stroke-width="10"/>
+    <!-- the control plate on the shell -->
+    <rect x="1280" y="900" width="120" height="380" rx="60" fill="#e9e9e9" stroke="#8c8c8c" stroke-width="8"/>
+    <!-- the cushion: its side (depth) and its face -->
+    <ellipse cx="1040" cy="1300" rx="340" ry="560" fill="#dedede" stroke="#9a9a9a" stroke-width="8"/>
+    <ellipse cx="980" cy="1290" rx="330" ry="545" fill="#f4f4f4" stroke="#a0a0a0" stroke-width="8"/>
+    <!-- the opening -->
+    <ellipse cx="950" cy="1290" rx="140" ry="330" fill="#3e3e3e" stroke="#c4c4c4" stroke-width="8"/>
+  </g>
+</svg>

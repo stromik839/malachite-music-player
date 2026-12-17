@@ -1,76 +1,181 @@
 #!/usr/bin/env python3
-"""Generates the colour variants of the launcher icon (one per accent preset).
+"""Generates the launcher icon, its colour variants and the in-app logo from one drawing.
 
-Android cannot recolour an app icon at run time, so every colour is a separate icon; the app
-switches between them (see AppIcon.kt). Run from the repository root after changing the
-drawing in ic_launcher_foreground.xml:  python3 tools/gen_icon_variants.py
+The drawing is brand/logo2/logo-min.svg (half of a pair of headphones and two notes on a dark
+circle), written out here as shapes. Android cannot recolour an app icon at run time, so every
+colour is a separate icon; the app switches between them (see AppIcon.kt). Only the notes change
+colour, the headphones stay white and grey.  Run from the repository root:
+python3 tools/gen_icon_variants.py
 """
 import colorsys
+import math
 import pathlib
 
 RES = pathlib.Path("app/src/main/res")
 
-# name -> (hue in degrees, lightness shift)
-VARIANTS = {
-    "red": (2, 0.0),
-    "orange": (28, 0.02),
-    "yellow": (47, 0.06),
-    "green": (123, 0.0),
-    "cyan": (192, 0.06),
-    "blue": (215, 0.0),
-    "violet": (285, 0.0),
-}
-
-# the parts of the malachite icon: role -> colour
-BASE = {
-    "gem": "1F7A4D",
-    "top": "2E9D63",
-    "side": "145236",
-    "vein": "7FE0AE",
-    "note": "EFFFF6",
-    "background": "0B1A12",
-}
+# name -> hue (degrees) of the notes; the default is the malachite green of the app
+VARIANTS = {"red": 2, "orange": 28, "yellow": 47, "green": 123, "cyan": 192, "blue": 215, "violet": 285}
+NOTE = "2E8B57"
+BACKGROUND = "313131"
 
 
-def shifted(hex_color: str, hue: float, lift: float) -> str:
-    r, g, b = (int(hex_color[i:i + 2], 16) / 255 for i in (0, 2, 4))
+def mul(a, b):
+    return [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3],
+            a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]]
+
+
+def tr(x, y):
+    return [1, 0, 0, 1, x, y]
+
+
+def sc(k):
+    return [k, 0, 0, k, 0, 0]
+
+
+def rot(deg, cx, cy):
+    r = math.radians(deg)
+    c, s = math.cos(r), math.sin(r)
+    return mul(tr(cx, cy), mul([c, s, -s, c, 0, 0], tr(-cx, -cy)))
+
+
+def ap(m, p):
+    return (m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3] * p[1] + m[5])
+
+
+K = 0.5523
+
+
+def ellipse(cx, cy, rx, ry):
+    return [("M", (cx + rx, cy)),
+            ("C", (cx + rx, cy + K * ry), (cx + K * rx, cy + ry), (cx, cy + ry)),
+            ("C", (cx - K * rx, cy + ry), (cx - rx, cy + K * ry), (cx - rx, cy)),
+            ("C", (cx - rx, cy - K * ry), (cx - K * rx, cy - ry), (cx, cy - ry)),
+            ("C", (cx + K * rx, cy - ry), (cx + rx, cy - K * ry), (cx + rx, cy)), ("Z",)]
+
+
+def rrect(x, y, w, h, r):
+    k = K * r
+    return [("M", (x + r, y)), ("L", (x + w - r, y)), ("C", (x + w - r + k, y), (x + w, y + r - k), (x + w, y + r)),
+            ("L", (x + w, y + h - r)), ("C", (x + w, y + h - r + k), (x + w - r + k, y + h), (x + w - r, y + h)),
+            ("L", (x + r, y + h)), ("C", (x + r - k, y + h), (x, y + h - r + k), (x, y + h - r)),
+            ("L", (x, y + r)), ("C", (x, y + r - k), (x + r - k, y), (x + r, y)), ("Z",)]
+
+
+def poly(*pts):
+    return [("M", pts[0])] + [("L", p) for p in pts[1:]] + [("Z",)]
+
+
+HP = mul(tr(-69, 0), sc(0.965))
+CUP = mul(HP, rot(22, 1010, 1290))
+N1 = mul(tr(-20, 0), rot(-8, 330, 960))
+N2 = mul(tr(-26, 0), rot(-6, 1690, 940))
+
+BAND_OUT = [("M", (-40, -30)), ("C", (700, -40), (1240, 110), (1390, 520)), ("L", (1100, 590)),
+            ("C", (960, 330), (560, 300), (-40, 320)), ("Z",)]
+BAND_IN = [("M", (-40, 170)), ("C", (600, 150), (1020, 230), (1160, 540)), ("L", (1100, 590)),
+           ("C", (960, 330), (560, 300), (-40, 320)), ("Z",)]
+YOKE = [("M", (1126, 712)), ("L", (1388, 676)), ("C", (1440, 820), (1478, 960), (1496, 1120)), ("L", (1418, 1150)),
+        ("C", (1370, 990), (1260, 840), (1126, 712)), ("Z",)]
+FLAG = [("M", (370, 740)), ("L", (404, 740)), ("C", (470, 800), (640, 840), (650, 990)),
+        ("C", (610, 900), (520, 880), (404, 860)), ("Z",)]
+
+HEADPHONES = [
+    (BAND_OUT, HP, "D6D6D6"),
+    (BAND_IN, HP, "F6F6F6"),
+    (rrect(1092, 530, 316, 170, 28), mul(HP, rot(-8, 1250, 615)), "E9E9E9"),
+    (YOKE, HP, "CFCFCF"),
+    (ellipse(1130, 1300, 330, 560), CUP, "CFCFCF"),
+    (ellipse(985, 1290, 335, 550), CUP, "F4F4F4"),
+    (ellipse(955, 1290, 140, 330), CUP, "3A3A3A"),
+]
+NOTES = [
+    (ellipse(270, 1190, 140, 104), mul(N1, rot(-24, 270, 1190))),
+    (rrect(370, 740, 34, 440, 10), N1),
+    (FLAG, N1),
+    (ellipse(1520, 1180, 118, 88), mul(N2, rot(-24, 1520, 1180))),
+    (ellipse(1760, 1110, 118, 88), mul(N2, rot(-24, 1760, 1110))),
+    (rrect(1606, 760, 30, 410, 9), N2),
+    (rrect(1846, 690, 30, 410, 9), N2),
+    (poly((1606, 760), (1876, 690), (1876, 780), (1606, 850)), N2),
+]
+
+
+def path_data(shape, m, view, size):
+    """The shape in a [view]-sized viewport, the drawing's circle [size] wide in its middle."""
+    k = size / 1954.0
+    full = mul([k, 0, 0, k, view / 2 - 1000 * k, view / 2 - 1000 * k], m)
+    out = []
+    for seg in shape:
+        if seg[0] == "Z":
+            out.append("Z")
+            continue
+        pts = [ap(full, q) for q in seg[1:]]
+        out.append(seg[0] + " ".join("%.2f,%.2f" % q for q in pts))
+    return " ".join(out)
+
+
+def vector(view, body, comment):
+    return ('<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+            f'    android:width="{view}dp" android:height="{view}dp"\n'
+            f'    android:viewportWidth="{view}" android:viewportHeight="{view}">\n'
+            f'    <!-- generated by tools/gen_icon_variants.py: {comment} -->\n' + body + "</vector>\n")
+
+
+def p(data, color, extra=""):
+    return f'    <path android:fillColor="#FF{color}"{extra} android:pathData="{data}" />\n'
+
+
+def headphones(view, size):
+    return "".join(p(path_data(s, m, view, size), c) for s, m, c in HEADPHONES)
+
+
+def notes(view, size, color):
+    return "".join(p(path_data(s, m, view, size), color) for s, m in NOTES)
+
+
+def hue_of(hue):
+    r, g, b = (int(NOTE[i:i + 2], 16) / 255 for i in (0, 2, 4))
     _, l, s = colorsys.rgb_to_hls(r, g, b)
-    # very light and very dark parts keep their lightness: the note stays white, the background dark
-    l2 = l if l > 0.9 or l < 0.1 else min(0.95, l + lift)
-    r2, g2, b2 = colorsys.hls_to_rgb(hue / 360, l2, s)
+    r2, g2, b2 = colorsys.hls_to_rgb(hue / 360, min(0.62, l + 0.06), min(1.0, s + 0.1))
     return "%02X%02X%02X" % (round(r2 * 255), round(g2 * 255), round(b2 * 255))
 
 
-FOREGROUND = """<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <!-- generated by tools/gen_icon_variants.py: the malachite gem in another colour -->
-    <path android:fillColor="#FF{gem}" android:pathData="M54,22 L80,37 L80,71 L54,86 L28,71 L28,37 Z" />
-    <path android:fillColor="#FF{top}" android:pathData="M54,22 L80,37 L54,52 L28,37 Z" />
-    <path android:fillColor="#FF{side}" android:pathData="M54,52 L80,37 L80,71 L54,86 Z" />
-    <path android:strokeColor="#FF{vein}" android:strokeWidth="1.6" android:fillColor="#00000000"
-        android:pathData="M36,42 Q54,50 72,42 M34,58 Q54,68 74,58" />
-    <path android:fillColor="#FF{note}" android:pathData="M56,36 L56,60.5 C54.9,59.9 53.6,59.5 52.2,59.5 C48.2,59.5 45,62.2 45,65.5 C45,68.8 48.2,71.5 52.2,71.5 C56.2,71.5 59.4,68.8 59.4,65.5 L59.4,45 L66,45 L66,36 Z" />
-</vector>
-"""
+def silhouette(view, size):
+    """One colour (themed icons, notifications): the cushion keeps its opening, no inner greys."""
+    body = ""
+    for s, m, _ in HEADPHONES[:4]:
+        body += p(path_data(s, m, view, size), "FFFFFF")
+    cushion = path_data(HEADPHONES[5][0], CUP, view, size) + " " + path_data(HEADPHONES[6][0], CUP, view, size)
+    body += p(cushion, "FFFFFF", ' android:fillType="evenOdd"')
+    body += notes(view, size, "FFFFFF")
+    return body
+
 
 ADAPTIVE = """<?xml version="1.0" encoding="utf-8"?>
 <!-- generated by tools/gen_icon_variants.py -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/icon_background_{name}" />
-    <foreground android:drawable="@drawable/ic_launcher_fg_{name}" />
+    <background android:drawable="@color/icon_background{suffix}" />
+    <foreground android:drawable="@drawable/{fg}" />
     <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
 </adaptive-icon>
 """
 
 
 def main() -> None:
+    d = RES / "drawable"
+    # the circle of the drawing fills the round mask (74 of 108 dp)
+    (d / "ic_launcher_foreground.xml").write_text(vector(108, headphones(108, 74) + notes(108, 74, NOTE), "headphones and notes"), encoding="utf-8")
+    (d / "ic_launcher_monochrome.xml").write_text(vector(108, silhouette(108, 62), "one-colour icon"), encoding="utf-8")
+    (d / "ic_notification.xml").write_text(vector(24, silhouette(24, 19), "notification icon"), encoding="utf-8")
+    # in the app: the headphones on their circle, and the notes apart (tinted with the accent)
+    circle = p(path_data(ellipse(1000, 1000, 977, 977), [1, 0, 0, 1, 0, 0], 108, 106), BACKGROUND)
+    (d / "logo_headphones.xml").write_text(vector(108, circle + headphones(108, 106), "the in-app logo without its notes"), encoding="utf-8")
+    (d / "logo_notes.xml").write_text(vector(108, notes(108, 106, "FFFFFF"), "the logo's notes, tinted in the app"), encoding="utf-8")
     colors = ['<?xml version="1.0" encoding="utf-8"?>', "<!-- generated by tools/gen_icon_variants.py -->", "<resources>"]
-    for name, (hue, lift) in VARIANTS.items():
-        parts = {role: shifted(value, hue, lift) for role, value in BASE.items()}
-        (RES / "drawable" / f"ic_launcher_fg_{name}.xml").write_text(FOREGROUND.format(**parts), encoding="utf-8")
-        (RES / "mipmap-anydpi-v26" / f"ic_launcher_{name}.xml").write_text(ADAPTIVE.format(name=name), encoding="utf-8")
-        colors.append(f'    <color name="icon_background_{name}">#FF{parts["background"]}</color>')
+    for name, hue in VARIANTS.items():
+        (d / f"ic_launcher_fg_{name}.xml").write_text(vector(108, headphones(108, 74) + notes(108, 74, hue_of(hue)), f"notes in {name}"), encoding="utf-8")
+        (RES / "mipmap-anydpi-v26" / f"ic_launcher_{name}.xml").write_text(ADAPTIVE.format(suffix="_" + name, fg=f"ic_launcher_fg_{name}"), encoding="utf-8")
+        colors.append(f'    <color name="icon_background_{name}">#FF{BACKGROUND}</color>')
     colors.append("</resources>")
     (RES / "values" / "icon_colors.xml").write_text("\n".join(colors) + "\n", encoding="utf-8")
     print("icons:", ", ".join(VARIANTS))

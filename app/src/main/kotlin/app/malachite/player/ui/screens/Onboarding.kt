@@ -124,7 +124,7 @@ fun OnboardingScreen() {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.LibraryMusic, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.primary)
+            app.malachite.player.ui.components.AppLogo(56.dp)
             Spacer(Modifier.size(12.dp))
             Column {
                 Text("Malachite", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)

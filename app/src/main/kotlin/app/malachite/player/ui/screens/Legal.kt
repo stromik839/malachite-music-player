@@ -298,6 +298,12 @@ fun AboutScreen() {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
     }
     SettingsPage {
+        // the logo with its notes in the accent colour, the name and the build
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            app.malachite.player.ui.components.AppLogo(120.dp)
+            Text("Malachite", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 8.dp))
+            if (version.isNotEmpty()) Text(version, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Group(tr("Создатель")) {
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { openLink(context, Credits.CREATOR_LINK) }.padding(vertical = 4.dp),

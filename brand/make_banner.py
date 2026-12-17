@@ -118,7 +118,7 @@ def build():
     icon = ""
     if os.path.isfile(ICON):
         b64 = base64.b64encode(open(ICON, "rb").read()).decode()
-        icon = f'<image x="150" y="250" width="150" height="150" href="data:image/png;base64,{b64}" clip-path="url(#iconclip)"/>'
+        icon = f'<image x="140" y="230" width="180" height="180" href="data:image/png;base64,{b64}"/>'
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">',
              '<defs>',
              f'<radialGradient id="bg" cx="0.78" cy="0.35" r="0.9"><stop offset="0" stop-color="#14241C"/><stop offset="1" stop-color="{BG}"/></radialGradient>',

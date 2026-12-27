@@ -227,6 +227,14 @@ class StandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStore
                 }
                 "$told | $seen"
             }
+            // how long the fonts take the first time (order it before "ui": later they are in memory)
+            "fonts" -> app.malachite.player.data.FontChoice.entries.filter { it.res != 0 }.joinToString(" ") { f ->
+                val t = System.nanoTime()
+                app.malachite.player.ui.theme.ownTypeface(this, f, false)
+                val a = System.nanoTime()
+                app.malachite.player.ui.theme.ownTypeface(this, f, true)
+                "${f.title} ${(a - t) / 1000}+${(System.nanoTime() - a) / 1000}"
+            } + " мкс"
             "run" -> { u!!.run(i.getIntExtra("ms", 1000).toLong()); "ran" }
             "shot" -> { val f = File(filesDir, "shots").also { it.mkdirs() }.resolve(i.getStringExtra("name") + ".png"); u!!.shot(f, i.getFloatExtra("scale", 1f)); f.path }
             // a series of pictures, one every [every] ms

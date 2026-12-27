@@ -244,7 +244,7 @@ fun fontFamily(choice: FontChoice, file: String?): FontFamily = when (choice) {
 private val ownFamilies = HashMap<FontChoice, FontFamily>()
 
 /** One file holds every weight of a font: the ones the app writes with are taken from it. */
-private fun familyOf(res: Int): FontFamily = FontFamily(listOf(400, 500, 600, 700).map { WeightOf(res, androidx.compose.ui.text.font.FontWeight(it)) })
+private fun familyOf(res: Int): FontFamily = FontFamily(WEIGHTS.map { WeightOf(res, androidx.compose.ui.text.font.FontWeight(it)) })
 
 /**
  * One weight of a font that has them all in one file. (The ready-made way asks for all of them through
@@ -263,10 +263,21 @@ private object WeightLoader : androidx.compose.ui.text.font.AndroidFont.Typeface
     override suspend fun awaitLoad(context: android.content.Context, font: androidx.compose.ui.text.font.AndroidFont): Typeface? = loadBlocking(context, font)
 }
 
-private fun weightOf(context: android.content.Context, res: Int, weight: Int): Typeface? = runCatching {
+/** The weights taken from the fonts so far. */
+private val weights = java.util.concurrent.ConcurrentHashMap<Pair<Int, Int>, Typeface>()
+private val WEIGHTS = intArrayOf(400, 500, 600, 700)
+
+private fun weightOf(context: android.content.Context, res: Int, weight: Int): Typeface? = weights[res to weight] ?: runCatching {
     val plain = androidx.core.content.res.ResourcesCompat.getFont(context, res) ?: return null
     android.graphics.Paint().apply { typeface = plain; fontVariationSettings = "'wght' $weight" }.typeface
-}.getOrNull()
+}.getOrNull()?.also { weights[res to weight] = it }
+
+/** Reads the fonts the app is written with on a thread of its own as it starts: the first screen does not wait 30 ms for them. */
+fun warmFonts(context: android.content.Context, settings: AppSettings) {
+    Thread({
+        FontPlace.entries.map { settings.fontOf(it).first }.distinct().filter { it.res != 0 }.forEach { f -> WEIGHTS.forEach { weightOf(context, f.res, it) } }
+    }, "malachite-fonts").start()
+}
 
 /** A font of the player for what is drawn without Compose (the widget's lines as pictures). */
 fun ownTypeface(context: android.content.Context, choice: FontChoice, bold: Boolean): Typeface? = weightOf(context, choice.res, if (bold) 700 else 500)

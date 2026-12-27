@@ -120,6 +120,7 @@ class MalachiteApp : Application() {
         app.malachite.player.data.Language.apply(this)
         TagIO.configure(android = true)
         graph = AppGraph(this)
+        app.malachite.player.ui.theme.warmFonts(this, graph.settings.value)
         // off unless the user switched it on; the crash handler only keeps a report when allowed
         AppLog.init(this, graph.settings.value)
         app.malachite.player.data.SoundIdKey.init(this)

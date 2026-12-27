@@ -939,10 +939,7 @@ fun SpeedPitchSheet(st: PlayerUiState, onDismiss: () -> Unit) {
             Text(tr("Скорость: %.2fx").format(speed), style = MaterialTheme.typography.titleMedium)
             Slider(speed, { speed = (Math.round(it * 20) / 20f); g.player.setSpeedPitch(speed, pitch) }, valueRange = 0.25f..3f)
             // Wrapping rows of equal chips: nothing gets squeezed on narrow screens.
-            androidx.compose.foundation.layout.FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+            app.malachite.player.ui.components.Chips {
                 listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { v ->
                     FilterChip(
                         selected = speed == v,
@@ -960,10 +957,7 @@ fun SpeedPitchSheet(st: PlayerUiState, onDismiss: () -> Unit) {
                 pitch, { pitch = (Math.round(it * 2) / 2f); g.player.setSpeedPitch(speed, pitch) },
                 valueRange = -12f..12f, enabled = !settings.linkPitchToSpeed,
             )
-            androidx.compose.foundation.layout.FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+            app.malachite.player.ui.components.Chips {
                 listOf(-3f, -2f, -1f, 0f, 1f, 2f, 3f).forEach { v ->
                     FilterChip(
                         selected = pitch == v, enabled = !settings.linkPitchToSpeed,
@@ -975,17 +969,13 @@ fun SpeedPitchSheet(st: PlayerUiState, onDismiss: () -> Unit) {
                     )
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(settings.linkPitchToSpeed, { v -> g.settings.update { it.copy(linkPitchToSpeed = v) }; g.player.setSpeedPitch(speed, pitch) })
-                Spacer(Modifier.width(10.dp))
-                Text(tr("Связать питч со скоростью (эффект «nightcore» / «slowed»)"))
+            app.malachite.player.ui.settings.SwitchRow(tr("Связать питч со скоростью (эффект «nightcore» / «slowed»)"), settings.linkPitchToSpeed) { v ->
+                g.settings.update { it.copy(linkPitchToSpeed = v) }; g.player.setSpeedPitch(speed, pitch)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(settings.rememberSpeedPerSong, { v -> g.settings.update { it.copy(rememberSpeedPerSong = v) } })
-                Spacer(Modifier.width(10.dp))
-                Text(tr("Запоминать скорость и питч для каждой песни"))
+            app.malachite.player.ui.settings.SwitchRow(tr("Запоминать скорость и питч для каждой песни"), settings.rememberSpeedPerSong) { v ->
+                g.settings.update { it.copy(rememberSpeedPerSong = v) }
             }
-            OutlinedButton(onClick = { speed = 1f; pitch = 0f; g.player.setSpeedPitch(1f, 0f) }) { Text(tr("Сбросить (1x, без питча)")) }
+            OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { speed = 1f; pitch = 0f; g.player.setSpeedPitch(1f, 0f) }) { Text(tr("Сбросить (1x, без питча)")) }
         }
     }
 }
@@ -1005,11 +995,11 @@ fun QueueSheet(st: PlayerUiState, onDismiss: () -> Unit) {
                 Row(
                     Modifier.fillMaxWidth().clickable { g.player.skipTo(i) }
                         .background(if (current) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface.copy(alpha = 0f))
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                        .padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(t?.displayTitle ?: path, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (current) FontWeight.Bold else FontWeight.Normal)
+                        Text(t?.displayTitle ?: path, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, fontWeight = if (current) FontWeight.Bold else FontWeight.Normal)
                         Text(t?.displayArtist.orEmpty(), maxLines = 1, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = { g.player.moveInQueue(i, i - 1) }, enabled = i > 0) { Icon(Icons.Filled.ArrowUpward, tr("Выше")) }
@@ -1035,10 +1025,14 @@ fun SleepDialog(st: PlayerUiState, onDismiss: () -> Unit) {
                     Text(tr("Остановка через ~$left мин"), color = MaterialTheme.colorScheme.primary)
                 }
                 if (st.sleepAfterTrack) Text(tr("Остановка после текущей песни"), color = MaterialTheme.colorScheme.primary)
-                listOf(10, 15, 30, 45, 60, 90, 120).forEach { m ->
-                    TextButton(onClick = { g.player.setSleepTimer(m); onDismiss() }) { Text(tr("Через $m минут")) }
+                app.malachite.player.ui.components.Buttons {
+                    listOf(10, 15, 20, 30, 45, 60, 90, 120).forEach { m ->
+                        androidx.compose.material3.FilledTonalButton(
+                            onClick = { g.player.setSleepTimer(m); onDismiss() }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
+                        ) { Text(tr("$m мин"), maxLines = 1) }
+                    }
                 }
-                TextButton(onClick = { g.player.sleepAfterCurrentTrack(); onDismiss() }) { Text(tr("После этой песни")) }
+                androidx.compose.material3.FilledTonalButton(modifier = Modifier.fillMaxWidth(), onClick = { g.player.sleepAfterCurrentTrack(); onDismiss() }) { Text(tr("После этой песни")) }
             }
         },
         confirmButton = { TextButton(onClick = { g.player.setSleepTimer(0); onDismiss() }) { Text(tr("Выключить таймер")) } },
@@ -1121,10 +1115,10 @@ private fun LyricsPositionPanel(modifier: Modifier, makeVideo: () -> Unit) {
                     Text(tr("Как в обычном тексте"))
                 }
             }
-            androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { g.settings.update { it.copy(lyricsAnchorShift = 0f) } }) { Text(tr("Посередине")) }
+            app.malachite.player.ui.components.Buttons {
+                OutlinedButton(onClick = { g.settings.update { it.copy(lyricsAnchorShift = 0f) } }) { Text(tr("Посередине")) }
                 // the grid goes, the window of the video opens with the look just set
-                TextButton(onClick = { LyricsGuide.adjusting = false; LyricsGuide.videoLook = false; makeVideo() }) { Text(tr("Сделать видео…")) }
+                OutlinedButton(onClick = { LyricsGuide.adjusting = false; LyricsGuide.videoLook = false; makeVideo() }) { Text(tr("Сделать видео…")) }
                 androidx.compose.material3.Button(onClick = { LyricsGuide.adjusting = false; LyricsGuide.videoLook = false }) { Text(tr("Готово")) }
             }
         }

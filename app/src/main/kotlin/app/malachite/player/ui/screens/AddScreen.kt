@@ -16,13 +16,12 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import app.malachite.player.ui.components.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -121,9 +120,11 @@ fun AddScreen() {
                 keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
             )
             // the usual places of this phone: a tap puts one into the field
-            Chips {
+            Buttons {
                 SongTools.knownPlaces(context).forEach { place ->
-                    SuggestionChip(onClick = { path = place }, label = { Text(place, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                    OutlinedButton(onClick = { path = place }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)) {
+                        app.malachite.player.ui.components.ButtonText(placeName(place))
+                    }
                 }
             }
             Buttons {
@@ -227,7 +228,7 @@ fun AddScreen() {
                 }, enabled = !working && (target != null || fix)) { Text(if (fix) tr("Исправить") else tr("Перевести")) }
             }
             if (working) {
-                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                app.malachite.player.ui.components.GlidingBar(progress)
                 // stops after the piece being converted; the original is never touched before the end
                 androidx.compose.material3.OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { stopConvert.set(true) }) { Text(tr("Остановить")) }
             }
@@ -237,5 +238,17 @@ fun AddScreen() {
                 if (picked != null) Hint(tr("Исходный файл не тронут."))
             }
         }
+    }
+}
+
+/** What a well-known folder is called: "Загрузки" for /storage/emulated/0/Download/. */
+private fun placeName(path: String): String {
+    val last = path.trimEnd('/').substringAfterLast('/')
+    return when {
+        path.trimEnd('/') == "/storage/emulated/0" -> tr("Память телефона")
+        last == "Download" -> tr("Загрузки")
+        last == "Music" -> tr("Музыка")
+        Regex("/storage/[0-9A-F]{4}-[0-9A-F]{4}/?").matches(path) -> tr("Карта памяти")
+        else -> last
     }
 }

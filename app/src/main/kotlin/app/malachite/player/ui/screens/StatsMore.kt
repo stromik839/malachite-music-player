@@ -1,5 +1,6 @@
 package app.malachite.player.ui.screens
 
+import app.malachite.player.ui.components.gliding
 import app.malachite.player.ui.components.songsCount
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
@@ -12,7 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.FilterChip
+import app.malachite.player.ui.components.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -99,6 +100,7 @@ fun StatsMoreScreen(startTab: Int) {
     }
     val q = query.trim()
     val shown = remember(entries, q) { if (q.isEmpty()) entries else entries.filter { it.title.contains(q, true) || it.subtitle.contains(q, true) } }
+    val keys = remember(shown) { app.malachite.player.ui.components.uniqueKeys(shown.map { "$tab|${it.title}|${it.subtitle}" }) }
     val max = shown.maxOfOrNull { it.plays } ?: 1
 
     // A list, not one long column: only the rows on the screen are made (a thousand songs laid
@@ -236,9 +238,9 @@ fun StatsMoreScreen(startTab: Int) {
                 }
             }
         }
-        items(shown.size, key = { "${tab}_$it" }) { i ->
+        items(shown.size, key = { keys[it] }) { i ->
             val e = shown[i]
-            Row(Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 4.dp)) {
+            Row(gliding().widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 4.dp)) {
                 Text(
                     "${i + 1}", style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

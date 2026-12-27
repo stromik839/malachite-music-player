@@ -56,6 +56,17 @@ object Credits {
     data class Font(val name: String, val by: String, val link: String)
 
     val FONTS: List<Font> = listOf(
+        Font("Sinistre", "Jules Durand, Collletttivo", "https://github.com/collletttivo/sinistre"),
+        Font("Lytkin", "The Lytkin Project Authors", "https://github.com/collectivetypeworks/Lytkin"),
+        Font("Ysabeau Office", "The Ysabeau Project Authors", "https://github.com/CatharsisFonts/Ysabeau"),
+        Font("FFWD Mono", "OK, Nice!", "https://github.com/oknicedev/ffwd"),
+        Font("Funever Sans Display", "The Funever Sans Project Authors", "https://github.com/AlloyDome/Funever-Sans"),
+        Font("Martian Grotesk", "The Martian Grotesk Project Authors", "https://github.com/evilmartians/grotesk"),
+        Font("Martian Mono", "The Martian Mono Project Authors", "https://github.com/evilmartians/mono"),
+        Font("Brygada 1918", "The Brygada 1918 Project Authors", "https://github.com/kosmynkab/Brygada-1918"),
+        Font("Tektur", "The Tektur Project Authors", "https://github.com/hyvyys/Tektur"),
+        Font("Shantell Sans", "The Shantell Sans Project Authors", "https://github.com/arrowtype/shantell-sans"),
+        Font("Akt", "The Akt Project Authors", "https://github.com/dimgrenev/akt"),
         Font("Unbounded", "The Unbounded Project Authors", "https://github.com/googlefonts/unbounded"),
         Font("Rubik", "The Rubik Project Authors", "https://github.com/googlefonts/rubik"),
         Font("Nunito", "The Nunito Project Authors", "https://github.com/googlefonts/nunito"),

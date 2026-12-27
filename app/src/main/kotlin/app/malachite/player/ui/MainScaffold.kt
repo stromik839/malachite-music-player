@@ -1,5 +1,7 @@
 package app.malachite.player.ui
 
+import app.malachite.player.ui.components.SideSlot
+import androidx.compose.ui.draw.clipToBounds
 import kotlinx.coroutines.launch
 import app.malachite.core.i18n.tr
 import android.graphics.Bitmap
@@ -82,6 +84,11 @@ import app.malachite.player.data.NavPosition
 import app.malachite.player.data.PartStyle
 import app.malachite.player.data.Tab
 import app.malachite.player.ui.components.CoverImage
+import app.malachite.player.ui.components.PlayPauseIcon
+import app.malachite.player.ui.components.Popping
+import app.malachite.player.ui.components.Swap
+import app.malachite.player.ui.components.Swapping
+import app.malachite.player.ui.components.rememberSongSwap
 import app.malachite.player.ui.dialogs.DialogHost
 import app.malachite.player.ui.heal.HealScreen
 import app.malachite.player.ui.nowplaying.NowPlayingScreen
@@ -343,9 +350,16 @@ fun MainScaffold() {
         NowPlayingScreen()
     }
     // above the song screen too: what was said from it ("best moment marked"…) used to stay hidden under it
-    nav.snackbar?.let { msg ->
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            Snackbar(Modifier.align(Alignment.BottomCenter).padding(16.dp).padding(bottom = 120.dp)) { Text(msg) }
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        // the last words stay while it goes; new ones roll in over the old ones
+        var words by remember { androidx.compose.runtime.mutableStateOf("") }
+        nav.snackbar?.let { words = it }
+        AnimatedVisibility(
+            nav.snackbar != null, Modifier.align(Alignment.BottomCenter),
+            enter = if (settings.animations) slideInVertically(androidx.compose.animation.core.spring(0.8f, 420f)) { it / 2 } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)) else androidx.compose.animation.EnterTransition.None,
+            exit = if (settings.animations) slideOutVertically(androidx.compose.animation.core.tween(220)) { it / 3 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180)) else androidx.compose.animation.ExitTransition.None,
+        ) {
+            Snackbar(Modifier.padding(16.dp).padding(bottom = 120.dp)) { Swapping(words, swap = Swap.RISE) { Text(it) } }
         }
     }
     DialogHost()
@@ -376,12 +390,12 @@ private data class Place(val key: String, val tab: Tab, val depth: Int, val scre
 private fun ScreenContent(screen: Screen) {
     when (screen) {
         is Screen.TabRoot -> when (screen.tab) {
-            Tab.SONGS -> PullToRead { SongsScreen() }
-            Tab.ALBUMS -> PullToRead { AlbumsScreen() }
-            Tab.ARTISTS -> PullToRead { ArtistsScreen() }
-            Tab.PLAYLISTS -> PullToRead { PlaylistsScreen() }
-            Tab.FAVORITES -> PullToRead { SmartPlaylistScreen(SmartKind.FAVORITES) }
-            Tab.FOLDERS -> PullToRead { FolderScreen("") }
+            Tab.SONGS -> PullToSearch { SongsScreen() }
+            Tab.ALBUMS -> PullToSearch { AlbumsScreen() }
+            Tab.ARTISTS -> PullToSearch { ArtistsScreen() }
+            Tab.PLAYLISTS -> PullToSearch { PlaylistsScreen() }
+            Tab.FAVORITES -> PullToSearch { SmartPlaylistScreen(SmartKind.FAVORITES) }
+            Tab.FOLDERS -> PullToSearch { FolderScreen("") }
             Tab.HEAL -> HealScreen()
             Tab.SEARCH -> SearchScreen()
             Tab.ONLINE -> app.malachite.player.ui.screens.OnlineScreen()
@@ -462,20 +476,25 @@ private fun TopBar(style: PartStyle, frost: Bitmap?) {
     val scale = style.scale.coerceIn(0.7f, 1.6f)
     PartBackground(style, MaterialTheme.colorScheme.background, frost, Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().then(app.malachite.player.ui.components.A11yGroup).height(56.dp * scale).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (nav.stack.size > 1) {
-                IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) }
-            } else Spacer(Modifier.width(8.dp))
+            val deep = nav.stack.size > 1
+            // the arrow comes out and the title glides aside; without it the title stands at its own margin
+            SideSlot(deep) { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } }
+            SideSlot(!deep) { Spacer(Modifier.width(8.dp)) }
             // a long name is written smaller or on two lines, not cut off ("Библиотека и г…")
             val style = if (scale > 1.15f) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge
-            app.malachite.player.ui.components.FitText(
-                titleOf(nav.current), remember(style) { style.copy(lineHeight = style.fontSize * 1.25f) }, Modifier.weight(1f), maxLines = 2, minSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
+            Swapping(
+                nav.currentKey to titleOf(nav.current), Modifier.weight(1f), swap = Swap.RISE, align = Alignment.CenterStart, resize = false,
+            ) { (_, title) ->
+                app.malachite.player.ui.components.FitText(
+                    title, remember(style) { style.copy(lineHeight = style.fontSize * 1.25f) }, Modifier.fillMaxWidth(), maxLines = 2, minSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
             // help is always one tap away; a screen does not offer to open itself, the settings are not offered from inside them
             val screen = nav.current
-            if (screen != Screen.Help) IconButton(onClick = { nav.push(Screen.Help) }, modifier = Modifier.tourTarget("help")) { Icon(Icons.Filled.QuestionMark, tr("Вопросы и ответы")) }
-            if (screen != Screen.Search) IconButton(onClick = { nav.push(Screen.Search) }, modifier = Modifier.tourTarget("search")) { Icon(Icons.Filled.Search, tr("Поиск")) }
-            if (Screen.Settings !in nav.stack) IconButton(onClick = { nav.push(Screen.Settings) }, modifier = Modifier.tourTarget("settings")) { Icon(Icons.Filled.Settings, tr("Настройки")) }
+            Popping(screen != Screen.Help) { IconButton(onClick = { nav.push(Screen.Help) }, modifier = Modifier.tourTarget("help")) { Icon(Icons.Filled.QuestionMark, tr("Вопросы и ответы")) } }
+            Popping(screen != Screen.Search) { IconButton(onClick = { nav.push(Screen.Search) }, modifier = Modifier.tourTarget("search")) { Icon(Icons.Filled.Search, tr("Поиск")) } }
+            Popping(Screen.Settings !in nav.stack) { IconButton(onClick = { nav.push(Screen.Settings) }, modifier = Modifier.tourTarget("settings")) { Icon(Icons.Filled.Settings, tr("Настройки")) } }
         }
     }
 }
@@ -526,15 +545,15 @@ private fun MiniPlayer(style: PartStyle, frost: Bitmap?, animate: Boolean) {
                 Modifier.fillMaxWidth().height(62.dp * scale).padding(start = app.malachite.player.ui.components.Edge.side, end = app.malachite.player.ui.components.Edge.icon),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                CoverImage(t, size = app.malachite.player.ui.components.Edge.cover * scale)
+                Swapping(t, key = { it.path }, resize = false) { CoverImage(it, size = app.malachite.player.ui.components.Edge.cover * scale) }
                 Spacer(Modifier.width(app.malachite.player.ui.components.Edge.gap))
-                Column(Modifier.weight(1f)) {
-                    Text(t.displayTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-                    Text(t.displayArtist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Swapping(t, Modifier.weight(1f).clipToBounds(), rememberSongSwap(st.index), key = { it.path }, resize = false) { song ->
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(song.displayTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                        Text(song.displayArtist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
-                IconButton(onClick = { graph.player.toggle() }) {
-                    Icon(if (st.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (st.isPlaying) tr("Пауза") else tr("Играть"), Modifier.size(30.dp * scale))
-                }
+                IconButton(onClick = { graph.player.toggle() }) { PlayPauseIcon(st.isPlaying, if (st.isPlaying) tr("Пауза") else tr("Играть"), 30.dp * scale) }
                 IconButton(onClick = { graph.player.next() }) { Icon(Icons.Filled.SkipNext, tr("Дальше")) }
             }
         }
@@ -544,62 +563,3 @@ private fun MiniPlayer(style: PartStyle, frost: Bitmap?, animate: Boolean) {
 /** The mini player's line: a move larger than this between two looks is a jump (glided), not the music playing on. */
 private const val MINI_JUMP_MS = 2000L
 private const val MINI_GLIDE_MS = 450
-
-/**
- * A pull down from the top of a list looks for new songs: the main folder is read again and the phone
- * is searched, as with "find now" in the settings. What it is doing is written under the circle.
- */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable
-private fun PullToRead(content: @Composable () -> Unit) {
-    val g = MalachiteApp.graph
-    val nav = LocalNavigator.current
-    // the search belongs to the app, not to the list: another tab may be looked at meanwhile
-    val doing by g.scanScheduler.searching.collectAsState()
-    val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
-    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
-        isRefreshing = doing != null,
-        state = pull,
-        // the circle follows the finger; once the search is on, its words stand in the circle's place
-        indicator = {
-            if (doing == null) androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(pull, false, Modifier.align(Alignment.TopCenter))
-        },
-        onRefresh = {
-            g.background.launch {
-                val r = runCatching { g.scanScheduler.searchNow() }.getOrElse { e ->
-                    app.malachite.player.data.AppLog.e("scan", "Поиск песен жестом не удался", e)
-                    nav.toast(tr("Поиск не удался: ${e.message ?: e.javaClass.simpleName}"))
-                    return@launch
-                } ?: return@launch
-                when {
-                    r.found == 0 -> nav.toast(tr("Новых песен нет"))
-                    r.added > 0 -> nav.toast(tr("Добавлено новых песен: ${r.added}"))
-                    r.failed > 0 -> nav.toast(tr("Не удалось добавить песен: ${r.failed}"))
-                    // adding by itself is switched off: what was found is shown to choose from
-                    else -> nav.push(Screen.ImportScreen)
-                }
-            }
-        },
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        content()
-        AnimatedVisibility(
-            doing != null, Modifier.align(Alignment.TopCenter).padding(top = 10.dp),
-            enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(),
-        ) {
-            // the last words stay while it fades away
-            var words by remember { androidx.compose.runtime.mutableStateOf("") }
-            doing?.let { words = it }
-            androidx.compose.material3.Surface(
-                shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                contentColor = MaterialTheme.colorScheme.onSurface, shadowElevation = 4.dp,
-            ) {
-                Row(Modifier.padding(start = 12.dp, end = 16.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text(words, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                }
-            }
-        }
-    }
-}

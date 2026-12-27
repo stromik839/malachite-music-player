@@ -1,5 +1,6 @@
 package app.malachite.player.ui.help
 
+import app.malachite.player.ui.components.growing
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -154,7 +155,7 @@ fun helpItems(): List<HelpItem> = listOf(
     ),
     HelpItem(
         tr("Почему не видно новых песен и как их добавить?"),
-        tr("Плеер показывает только песни из главной папки. Новые песни на телефоне он находит сам по расписанию; найти сразу — потяните список песен вниз. То же делает Настройки → «Главная папка и новые песни» → «Найти сейчас». Голосовые, записи и рингтоны не добавляются никогда."),
+        tr("Плеер показывает только песни из главной папки. Новые песни на телефоне он находит сам по расписанию; найти сразу — потяните список песен вниз, пока точки не закружатся, и отпустите. То же делает Настройки → «Главная папка и новые песни» → «Найти сейчас». Голосовые, записи и рингтоны не добавляются никогда."),
         screen(Screen.SettingsLibrary), tr("Открыть «Главная папка и новые песни»"),
     ),
     HelpItem(
@@ -421,13 +422,13 @@ private fun HelpCard(item: HelpItem, startOpen: Boolean = false) {
     val nav = LocalNavigator.current
     var open by rememberSaveable(item.question) { mutableStateOf(startOpen) }
     Card(
-        Modifier.fillMaxWidth().animateContentSize(),
+        Modifier.fillMaxWidth().growing(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Column(Modifier.clickable { open = !open }.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(item.question, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null)
+                app.malachite.player.ui.components.Chevron(open)
             }
             if (open) {
                 Text(item.answer, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

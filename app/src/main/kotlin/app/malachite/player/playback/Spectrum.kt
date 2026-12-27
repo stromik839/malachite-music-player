@@ -90,11 +90,14 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
     private const val HIT_FROM_DB = 1.5f
     private const val HIT_FALL_DB = 0.7f
     private const val HIT_LEAST_DB = 7f
-    /** For each [react]: the shares of the sound, of the band's hit and of the bass drum; the curve of the sound and of the whole. */
+    /**
+     * For each [react]: the shares of the sound, of the band's hit and of the bass drum; the curve of the sound and
+     * of the whole; how much a band's hit counts for less when the drum is silent (then everything moves with the beat).
+     */
     private val PARTS = arrayOf(
-        floatArrayOf(1.12f, 0.20f, 0.00f, 1.80f, 0.80f),
-        floatArrayOf(0.64f, 0.29f, 0.19f, 1.20f, 0.79f),
-        floatArrayOf(0.35f, 0.51f, 0.26f, 1.00f, 0.79f),
+        floatArrayOf(1.12f, 0.20f, 0.00f, 1.80f, 0.80f, 0.0f),
+        floatArrayOf(0.60f, 0.36f, 0.28f, 1.20f, 0.79f, 0.5f),
+        floatArrayOf(0.35f, 0.60f, 0.45f, 1.00f, 0.79f, 0.7f),
     )
     /** The bands of the bass (about 40–150 Hz): their hits kick all the bars. */
     private const val BASS_BANDS = 8
@@ -168,6 +171,7 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
      */
     private val shown = Any()
     private val newBands = FloatArray(BANDS)
+    private val newTosses = FloatArray(BANDS)
     private val newMeter = FloatArray(4)
     private val newWave = FloatArray(WAVE_POINTS)
 
@@ -175,6 +179,8 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
     // channel levels and the shape of the sound wave
     private val times = LongArray(KEEP)
     private val bands = Array(KEEP) { FloatArray(BANDS) }
+    /** Per window: how much higher than [bands] the hits of this moment throw each band. */
+    private val tosses = Array(KEEP) { FloatArray(BANDS) }
     /** Per window: RMS left, RMS right, peak left, peak right (0…1 of the meter). */
     private val meters = Array(KEEP) { FloatArray(4) }
     /** Per window: the sound wave of its newest part, [WAVE_POINTS] values -1…1. */
@@ -365,6 +371,7 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
         prepare()
         measure()
         val out = newBands
+        val toss = newTosses
         val secs = hop.toFloat() / rate
         val fallK = 1f - kotlin.math.exp(-secs / SMOOTH_S)
         var loudest = -120f
@@ -413,10 +420,12 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
         val part = PARTS[react.coerceIn(0, 2)]
         for (k in 0 until BANDS) {
             val sound = if (react == 0) whole[k] else body[k]
-            val sum = part[0] * Math.pow(sound.toDouble(), part[3].toDouble()).toFloat() + part[1] * hit[k] + part[2] * kick * (0.35f + 0.65f * body[k])
-            val value = if (level[k] < -70f) 0f else Math.pow(sum.coerceIn(0f, 1f).toDouble(), part[4].toDouble()).toFloat()
-            // broken samples must not turn into NaN bars
-            out[k] = if (value.isNaN()) 0f else value
+            val lasting = part[0] * Math.pow(sound.toDouble(), part[3].toDouble()).toFloat()
+            val sum = lasting + part[1] * hit[k] * (1f - part[5] + part[5] * kick) + part[2] * kick * (0.35f + 0.65f * body[k])
+            fun curve(x: Float) = if (level[k] < -70f) 0f else Math.pow(x.coerceIn(0f, 1f).toDouble(), part[4].toDouble()).toFloat().let { if (it.isNaN()) 0f else it }
+            // what lasts, and what the hits add to it for a moment (broken samples must not turn into NaN bars)
+            out[k] = curve(lasting)
+            toss[k] = curve(sum) - out[k]
         }
         fresh = false
         // the meter: -48 dB … 0 dB as 0 … 1, the RMS and the peak of each channel
@@ -437,6 +446,7 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
         synchronized(shown) {
             val slot = (written % KEEP).toInt()
             newBands.copyInto(bands[slot])
+            newTosses.copyInto(tosses[slot])
             newMeter.copyInto(meters[slot])
             newWave.copyInto(waves[slot])
             times[slot] = at
@@ -494,8 +504,11 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
         return if (best < 0 || nowUs - bestUs > 400_000) -1 else best
     }
 
-    /** The bands heard now (into [into]), between two pictures a mix of both; false when there is nothing fresh. */
-    fun now(into: FloatArray): Boolean = synchronized(shown) {
+    /**
+     * The bands heard now, between two pictures a mix of both: what lasts of the sound (into [into]) and
+     * how much higher the hits of this moment throw each band (into [thrown]); false when there is nothing fresh.
+     */
+    fun now(into: FloatArray, thrown: FloatArray): Boolean = synchronized(shown) {
         val best = heardNow(AHEAD_US)
         if (best < 0) return false
         val next = (best + 1) % KEEP
@@ -503,7 +516,11 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
         val b = times[next]
         // the next picture is there already when the sound of it was decoded
         val f = if (b > a && b - a < 40_000) ((placeUs - a).toFloat() / (b - a)).coerceIn(0f, 1f) else 0f
-        for (k in 0 until BANDS) into[k] = bands[best][k] * (1 - f) + bands[next][k] * f
+        for (k in 0 until BANDS) {
+            into[k] = bands[best][k] * (1 - f) + bands[next][k] * f
+            // the hit itself is not blurred between two pictures: the stronger of the two
+            thrown[k] = if (f > 0f) max(tosses[best][k], tosses[next][k] * f) else tosses[best][k]
+        }
         true
     }
 

@@ -327,7 +327,7 @@ fun MalachiteTheme(settings: AppSettings, scheme: ColorScheme? = null, content: 
         Typography().withFonts(settings.face(FontPlace.HEAD), settings.face(FontPlace.NAME), settings.face(FontPlace.TEXT), scale)
     }
     val numbers = remember(typography) { settings.face(FontPlace.TIME).let { Typography().withFonts(it, it, it, scale) } }
-    androidx.compose.runtime.CompositionLocalProvider(LocalNumbers provides numbers) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalNumbers provides numbers, app.malachite.player.ui.components.LocalMotion provides settings.animations) {
         MaterialTheme(colorScheme = colors, typography = typography, content = content)
     }
 }

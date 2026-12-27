@@ -1,6 +1,18 @@
-The fonts that come with Malachite. Unbounded, Rubik, Nunito, JetBrains Mono, Oswald and Caveat are
-cut down to the letters the player needs; Comfortaa and Lora are unchanged.
+The fonts that come with Malachite. All but Comfortaa and Lora, which are unchanged, are cut down to
+the letters and weights the player needs; in some of them single letters or distances were corrected
+(the letter "ґ" of Sinistre, the space before "Т" in Akt, the place of the line in Funever, Lytkin and Ysabeau).
 
+Copyright 2024 The Akt Project Authors (https://github.com/dimgrenev/akt)
+Copyright 2020 The Brygada 1918 Project Authors (https://github.com/kosmynkab/Brygada-1918)
+Copyright 2026 OK, Nice! (https://oknice.dev) – FFWD Mono
+Copyright 2023 The Funever Sans Project Authors (https://github.com/AlloyDome/Funever-Sans/)
+Copyright 2026 The Lytkin Project Authors (https://github.com/collectivetypeworks/Lytkin)
+Copyright 2021 The Martian Grotesk Project Authors (https://github.com/evilmartians/grotesk)
+Copyright 2021 The Martian Mono Project Authors (https://github.com/evilmartians/mono)
+Copyright 2022 The Shantell Sans Project Authors (https://github.com/arrowtype/shantell-sans)
+Copyright © 2023, Collletttivo (https://www.collletttivo.it/ | collletttivo@gmail.com) – Sinistre
+Copyright 2023 The Tektur Project Authors (https://www.github.com/hyvyys/Tektur)
+Copyright 2023 The Ysabeau Project Authors (https://github.com/CatharsisFonts/Ysabeau)
 Copyright 2014 The Caveat Project Authors (https://github.com/googlefonts/caveat)
 Copyright 2011 The Comfortaa Project Authors (https://github.com/alexeiva/comfortaa), with Reserved Font Name "Comfortaa".
 Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)

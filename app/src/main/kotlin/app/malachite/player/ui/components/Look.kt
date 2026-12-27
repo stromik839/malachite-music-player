@@ -1,6 +1,12 @@
 package app.malachite.player.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,30 +16,50 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 /** The distances every screen keeps, so that things stand under each other when one goes from screen to screen. */
 object Edge {
@@ -61,7 +87,9 @@ fun InfoPill(text: String, icon: ImageVector? = null, modifier: Modifier = Modif
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) { Icon(icon, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(6.dp)) }
-        Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+        // a count rolls over when a filter leaves fewer songs
+        if (maxLines == 1) RollingText(text, MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -160,6 +188,86 @@ fun Chips(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     // a chip is 32 dp high: with 40 dp to touch, 8 dp are left between two rows
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 40.dp) {
         FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+    }
+}
+
+/**
+ * Chips on one line that scrolls, with the same room between them; one that comes or goes (see
+ * [SideSlot]) takes its room along, so the others glide aside instead of jumping. Scrolled along, the
+ * chips one looks at stay where they are whatever changes before them: a tapped one ran from under the finger.
+ */
+@Composable
+fun ChipLine(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val scroll = rememberScrollState()
+    // where each chip stood the last time, and how wide it was
+    val before = remember { java.util.IdentityHashMap<androidx.compose.ui.layout.Measurable, androidx.compose.ui.unit.IntSize>() }
+    androidx.compose.ui.layout.Layout(content, modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = Edge.side, vertical = 4.dp)) { all, limits ->
+        val gap = 8.dp.roundToPx()
+        val chips = all.map { it.measure(Constraints(maxHeight = limits.maxHeight)) }
+        var width = 0
+        val at = chips.map { c -> width.also { width += c.width + minOf(gap, c.width) } }
+        chips.lastOrNull()?.let { width -= minOf(gap, it.width) }
+        val height = chips.maxOfOrNull { it.height } ?: 0
+        val gone = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { scroll.value }
+        // the first one in sight that is not itself just coming or going
+        if (gone > 0) all.indices.firstOrNull { i -> before[all[i]]?.let { it.width + Edge.side.roundToPx() >= gone && it.height == chips[i].width } == true }?.let { i ->
+            val by = at[i] - before.getValue(all[i]).width
+            if (by != 0) scroll.dispatchRawDelta(by.toFloat())
+        }
+        before.clear()
+        all.forEachIndexed { i, chip -> before[chip] = androidx.compose.ui.unit.IntSize(at[i], chips[i].width) }
+        layout(width.coerceAtLeast(limits.minWidth), height) { chips.forEachIndexed { i, c -> c.placeRelative(at[i], (height - c.height) / 2) } }
+    }
+}
+
+/**
+ * A chip to switch on and off. Switched on, its colour spreads from under the finger; switched off,
+ * it fades (in the standard chip it changed at once).
+ */
+@Composable
+fun FilterChip(
+    selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit, modifier: Modifier = Modifier,
+    enabled: Boolean = true, leadingIcon: (@Composable () -> Unit)? = null,
+) {
+    val motion = LocalMotion.current
+    val scheme = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    // where the finger was put down
+    val touch = remember { arrayOf(Offset.Unspecified) }
+    LaunchedEffect(source) { source.interactions.collect { if (it is PressInteraction.Press) touch[0] = it.pressPosition } }
+    val fill = remember { Animatable(if (selected) 1f else 0f) }
+    LaunchedEffect(selected) {
+        val to = if (selected) 1f else 0f
+        if (motion) fill.animateTo(to, tween(if (selected) 360 else 200, easing = FastOutSlowInEasing)) else fill.snapTo(to)
+    }
+    // the words go over in a few steps: they are composed at each of them
+    val tone by remember { derivedStateOf { (fill.value * 5f).roundToInt() / 5f } }
+    val shape = RoundedCornerShape(8.dp)
+    val fade = if (enabled) 1f else 0.38f
+    Row(
+        modifier.minimumInteractiveComponentSize().height(32.dp).clip(shape)
+            .drawBehind {
+                val k = fill.value
+                val line = 1.dp.toPx()
+                if (k < 1f) drawRoundRect(
+                    scheme.outline.copy(alpha = scheme.outline.alpha * (1f - k) * (if (enabled) 1f else 0.3f)), Offset(line / 2f, line / 2f),
+                    Size(size.width - line, size.height - line), CornerRadius(8.dp.toPx() - line / 2f), Stroke(line),
+                )
+                if (k <= 0f) return@drawBehind
+                val color = scheme.secondaryContainer.copy(alpha = scheme.secondaryContainer.alpha * fade)
+                if (k >= 1f || !selected) { drawRect(color.copy(alpha = color.alpha * k)); return@drawBehind }
+                val at = touch[0].takeIf { it.isSpecified } ?: center
+                drawCircle(color, k * hypot(maxOf(at.x, size.width - at.x), size.height), at)
+            }
+            .selectable(selected, source, ripple(), enabled, Role.Checkbox, onClick)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (leadingIcon != null) CompositionLocalProvider(LocalContentColor provides lerp(scheme.primary, scheme.onSecondaryContainer, tone).copy(alpha = fade), content = leadingIcon)
+        CompositionLocalProvider(
+            LocalContentColor provides lerp(scheme.onSurfaceVariant, scheme.onSecondaryContainer, tone).copy(alpha = fade),
+            LocalTextStyle provides MaterialTheme.typography.labelLarge,
+        ) { Box(Modifier.padding(horizontal = 8.dp)) { label() } }
     }
 }
 

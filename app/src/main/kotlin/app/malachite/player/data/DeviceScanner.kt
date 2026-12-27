@@ -10,6 +10,7 @@ import app.malachite.core.audio.TagIO
 import app.malachite.core.fs.SafeFiles
 import app.malachite.core.library.FolderHints
 import app.malachite.core.library.ImportFilter
+import app.malachite.core.library.KnownSongs
 import app.malachite.core.library.LibraryLayout
 import app.malachite.core.library.LibraryScanner
 import app.malachite.core.library.TrackInfo
@@ -81,6 +82,9 @@ class DeviceScanner(
         val m = seen ?: return
         runCatching { app.malachite.core.library.LibraryStore.writeAtomic(seenFile, m.entries.joinToString("\n") { it.key + "\t" + it.value }) }
     }
+
+    /** Files that turned out to be copies of songs of the library: their state (see [seenKey]) and that song. */
+    private val twins = HashMap<String, Pair<String, String>>()
 
     private fun seenKey(f: File, rulesHash: Int) = "${f.length()}|${f.lastModified()}|$rulesHash"
 
@@ -206,6 +210,7 @@ class DeviceScanner(
         }
         val music = ArrayList<Candidate>()
         val rejected = ArrayList<Candidate>()
+        val known = KnownSongs(root, library.tracks.value)
         for ((i, f) in files.withIndex()) {
             if (i % 10 == 0) onProgress(i, files.size)
             val pre = ImportFilter.checkPath(f.absolutePath, rules, root.absolutePath)
@@ -234,7 +239,13 @@ class DeviceScanner(
             val tags = TagIO.read(f, format)
             val v = ImportFilter.check(f, format, tags, rules, root.absolutePath)
             if (v == ImportFilter.Verdict.MUSIC) {
-                music += Candidate(f, describe(f, f.absolutePath, format, tags), v)
+                val t = describe(f, f.absolutePath, format, tags)
+                // a copy of a song that is here already (sent to a messenger, it comes back as a download)
+                val twin = twins[f.absolutePath]?.takeIf { it.first == key && library.track(it.second) != null }?.second ?: known.twinOf(f, t)?.path
+                if (twin != null) {
+                    twins[f.absolutePath] = key to twin
+                    rejected += Candidate(f, t, ImportFilter.Verdict.DUPLICATE)
+                } else music += Candidate(f, t, v)
             } else {
                 rejected += Candidate(f, TrackInfo(path = f.name, durationMs = tags?.durationMs ?: 0), v)
                 seenMap[f.absolutePath] = "$key|$v"
@@ -401,6 +412,8 @@ class DeviceScanner(
         val already = store.loadLibrary().importedSources.keys
         // Album years, singles and known artists are judged together with what is already in the library.
         val context = LibraryLayout.Context(library.tracks.value + candidates.map { it.track })
+        // what is here already, and what comes in with this very import (the same song from two folders)
+        val known = KnownSongs(root, library.tracks.value)
         for ((i, c0) in candidates.withIndex()) {
             if (stopped()) break
             onProgress(i, candidates.size, c0.file.name)
@@ -417,6 +430,15 @@ class DeviceScanner(
                 c0.copy(file = dest, track = describe(dest, c0.privilegedSource, format, TagIO.read(dest, format)))
             } else c0
             if (!c.file.isFile) { skipped++; continue }
+            // (a copy is taken only when the user ticked it by hand among the skipped ones)
+            val twin = if (c0.verdict == ImportFilter.Verdict.DUPLICATE) null else known.twinOf(c.file, c.track)
+            if (twin != null) {
+                skipped++
+                // not copied out of the closed folder again at every search
+                if (c0.privilegedSource != null) store.updateLibrary { it.copy(importedSources = it.importedSources + (c0.privilegedSource + "|" + c.file.length() to twin.path)) }
+                staged?.delete()
+                continue
+            }
             val title = c.track.title.ifBlank { FolderHints.titleFromFileName(c0.file.name, c.track.artist) }
             val rel = LibraryLayout.expectedPath(c.track.copy(path = c.file.name, title = title), opts, context)
             val sourceFile = c0.privilegedSource?.let { File(it) } ?: c.file
@@ -432,6 +454,7 @@ class DeviceScanner(
                             .update(newRel) { u -> u.copy(addedAt = System.currentTimeMillis(), importedFrom = sourceFile.absolutePath) }
                     }
                     touched += res.file
+                    known.add(c.track.copy(path = newRel, title = title))
                     if (c0.privilegedSource == null) copyAlbumCover(c.file.parentFile, res.file.parentFile, c.track.album)
                     // Read the switch for every file: turning it off stops deletions immediately, even mid-import.
                     if (settings.value.deleteOriginals) {

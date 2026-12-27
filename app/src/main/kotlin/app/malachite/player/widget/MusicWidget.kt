@@ -836,11 +836,11 @@ object WidgetUpdater {
         FontChoice.SANS -> "sans-serif"
         FontChoice.SERIF -> "serif"
         FontChoice.MONO -> "monospace"
-        FontChoice.CURSIVE, FontChoice.CAVEAT -> "cursive"
+        FontChoice.CURSIVE, FontChoice.CAVEAT, FontChoice.SHANTELL -> "cursive"
         // the fonts of the player itself are not known to a launcher: the nearest of the phone's own
-        FontChoice.JETBRAINS -> "monospace"
-        FontChoice.LORA -> "serif"
-        FontChoice.OSWALD -> "sans-serif-condensed"
+        FontChoice.JETBRAINS, FontChoice.MARTIAN_MONO, FontChoice.FFWD -> "monospace"
+        FontChoice.LORA, FontChoice.SINISTRE, FontChoice.BRYGADA -> "serif"
+        FontChoice.OSWALD, FontChoice.MARTIAN -> "sans-serif-condensed"
         else -> null
     }
 

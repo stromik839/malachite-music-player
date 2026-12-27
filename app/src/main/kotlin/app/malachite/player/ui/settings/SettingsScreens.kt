@@ -40,7 +40,7 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
+import app.malachite.player.ui.components.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -203,7 +203,7 @@ fun SettingsAppearanceScreen() {
                         app.malachite.player.data.ShimmerMode.HARMONY to tr("Подобранные"),
                         app.malachite.player.data.ShimmerMode.RAINBOW to tr("Радуга"),
                         app.malachite.player.data.ShimmerMode.FLOW to tr("Поток"),
-                    ).forEach { (m, label) -> androidx.compose.material3.FilterChip(mode == m, { set(m) }, label = { Text(label) }) }
+                    ).forEach { (m, label) -> app.malachite.player.ui.components.FilterChip(mode == m, { set(m) }, label = { Text(label) }) }
                 }
             }
             ShimmerRow(tr("Полоса перемотки"), s.shimmerSeek) { m -> up { it.copy(shimmerSeek = m) } }
@@ -218,7 +218,7 @@ fun SettingsAppearanceScreen() {
                     app.malachite.player.data.GreyTint.COLD to tr("Холодные"),
                     app.malachite.player.data.GreyTint.WARM to tr("Тёплые"),
                     app.malachite.player.data.GreyTint.NEUTRAL to tr("Без оттенка"),
-                ).forEach { (m, label) -> androidx.compose.material3.FilterChip(s.greyTint == m, { up { it.copy(greyTint = m) } }, label = { Text(label) }) }
+                ).forEach { (m, label) -> app.malachite.player.ui.components.FilterChip(s.greyTint == m, { up { it.copy(greyTint = m) } }, label = { Text(label) }) }
             }
         }
         Group(tr("Тема меню")) {
@@ -703,6 +703,19 @@ fun SettingsPlaybackScreen() {
                     SliderRow(
                         tr("Чувствительность"), s.visualizerSensitivity, 0.5f..2f, { tr("%d %%").format((it * 100).toInt()) },
                     ) { v -> up { it.copy(visualizerSensitivity = (v * 20).toInt() / 20f) } }
+                    Text(tr("Движение"), style = MaterialTheme.typography.bodyLarge)
+                    Chips {
+                        app.malachite.player.data.VisualizerMotion.entries.forEach { m ->
+                            FilterChip(s.visualizerMotion == m, { up { it.copy(visualizerMotion = m) } }, label = { Text(m.title) })
+                        }
+                    }
+                    Hint(tr("Подпрыгивает — каждый удар подбрасывает полосы тем выше, чем он сильнее: они взлетают, зависают, падают и подскакивают ещё раз, а толчок расходится по соседям. Взлетает и падает — как раньше: сразу вверх, потом вниз."))
+                    if (s.visualizerMotion == app.malachite.player.data.VisualizerMotion.JUMP) {
+                        fun share(v: Float) = tr("%d %%").format((v * 100).toInt())
+                        SliderRow(tr("Прыгучесть"), s.visualizerBounce, 0f..1f, { share(it) }) { v -> up { it.copy(visualizerBounce = (v * 20).toInt() / 20f) } }
+                        SliderRow(tr("Рябь по соседям"), s.visualizerRipple, 0f..1f, { share(it) }) { v -> up { it.copy(visualizerRipple = (v * 20).toInt() / 20f) } }
+                        SwitchRow(tr("Мягкие"), s.visualizerSquash, tr("В полёте полосы вытягиваются, при приземлении чуть сплющиваются")) { v -> up { it.copy(visualizerSquash = v) } }
+                    }
                     SliderRow(
                         tr("Скорость падения"), s.visualizerFall, 0.4f..2.5f,
                         { v -> when { v < 0.8f -> tr("медленно"); v > 1.4f -> tr("быстро"); else -> tr("обычно") } },
@@ -722,7 +735,7 @@ fun SettingsPlaybackScreen() {
                                 app.malachite.player.data.FlareColor.WARM to tr("Теплее"),
                                 app.malachite.player.data.FlareColor.COLD to tr("Холоднее"),
                                 app.malachite.player.data.FlareColor.NONE to tr("Только ярче"),
-                            ).forEach { (m, label) -> androidx.compose.material3.FilterChip(s.visualizerFlareColor == m, { up { it.copy(visualizerFlareColor = m) } }, label = { Text(label) }) }
+                            ).forEach { (m, label) -> app.malachite.player.ui.components.FilterChip(s.visualizerFlareColor == m, { up { it.copy(visualizerFlareColor = m) } }, label = { Text(label) }) }
                         }
                         fun pct(v: Float) = tr("%d %%").format((v * 100).toInt())
                         SliderRow(
@@ -1031,7 +1044,7 @@ fun SettingsBackupScreen() {
             ) { withFavorites = it }
             Button(modifier = Modifier.fillMaxWidth(), enabled = !busy && g.library.root != null, onClick = { exportLauncher.launch((g.library.root?.name ?: "Malachite") + ".zip") }) { Text(tr("Экспорт в ZIP")) }
             OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = { importLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*")) }) { Text(tr("Импорт ZIP (распаковать во внутреннюю память)")) }
-            if (busy) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            if (busy) app.malachite.player.ui.components.GlidingBar(progress)
             msg?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         }
         Group(tr("Папка «Избранное»")) { app.malachite.player.ui.components.FavoritesTransferControls() }

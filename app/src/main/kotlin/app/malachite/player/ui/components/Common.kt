@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material3.DropdownMenu
@@ -212,13 +211,21 @@ fun TrackRow(
     onLongPressChoosing: () -> Unit = {},
     /** The menu made only when it opens (the actions for all chosen songs); replaces [actions]. */
     menuActions: (() -> List<MenuAction>)? = null,
+    modifier: Modifier = Modifier,
+    /** How far the list has turned to choosing (its dots into boxes), and how many rows above this one are shown. */
+    turn: ChooseTurn? = null,
+    place: Int = 0,
+    /** Whether the song playing sounds just now (the little bars beside it jump). */
+    sounding: Boolean = false,
 ) {
     var menu by remember { mutableStateOf(false) }
+    // when this row came: a heart given later swells out, one that was there just stands
+    val born = remember(track.path) { android.os.SystemClock.uptimeMillis() }
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .then(A11yGroup)
-            .then(if (selected == true) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)) else Modifier)
+            .then(if (selected != null || turn?.boxes == true) Modifier.chosenTint(selected == true) else Modifier)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = if (selected != null) null else onLongClick ?: { menu = true },
@@ -254,12 +261,12 @@ fun TrackRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (playing) Icon(Icons.Filled.GraphicEq, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-        if (favorite) Icon(Icons.Filled.Favorite, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp).size(16.dp))
-        Box {
-            if (selected != null) androidx.compose.material3.Checkbox(selected, { onClick() })
-            else IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, tr("Ещё")) }
-        }
+        if (playing) PlayingBars(sounding, Modifier.poppingIn(born))
+        if (favorite) Icon(Icons.Filled.Favorite, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp).size(16.dp).poppingIn(born))
+        val dots = @Composable { IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, tr("Ещё")) } }
+        if (turn != null) RowEnd(turn, place, selected == true, onTick = onClick, dots = dots)
+        else if (selected != null) androidx.compose.material3.Checkbox(selected, { onClick() })
+        else dots()
     }
     // composed only while open (its texts and menu are not made for every row of a list)
     if (menu) ActionSheet(

@@ -116,6 +116,14 @@ import app.malachite.player.ui.components.SectionTitle
 import app.malachite.player.ui.components.SideButton
 import app.malachite.player.ui.components.TrackRow
 import app.malachite.player.ui.components.formatTime
+import app.malachite.player.ui.components.Heart
+import app.malachite.player.ui.components.RowEnd
+import app.malachite.player.ui.components.SideSlot
+import app.malachite.player.ui.components.WhileChoosing
+import app.malachite.player.ui.components.chosenTint
+import app.malachite.player.ui.components.gliding
+import app.malachite.player.ui.components.placeOf
+import app.malachite.player.ui.components.rememberChooseTurn
 import java.io.File
 
 /** "Share": the files of [tracks] to another app; [done] – what was chosen for it is let go. */
@@ -174,6 +182,8 @@ fun TrackList(
     extraActions: (List<TrackInfo>) -> List<MenuAction> = { emptyList() },
     /** The list's name within its screen: its scroll position is kept under it (see Places). */
     place: String = "songs",
+    /** Other rows shown in place of the songs (an artist's albums): the top of the page stays as it is, the rows change softly. */
+    instead: (androidx.compose.foundation.lazy.LazyListScope.() -> Unit)? = null,
 ) {
     val g = MalachiteApp.graph
     val nav = LocalNavigator.current
@@ -186,28 +196,38 @@ fun TrackList(
     val sel = app.malachite.player.ui.components.rememberSelection("songs")
     val keys = remember(tracks) { tracks.map { it.path } }
     androidx.compose.runtime.LaunchedEffect(keys) { sel.retain(keys) }
+    androidx.compose.runtime.LaunchedEffect(instead != null) { if (instead != null) sel.close() }
     val chosen = { tracks.filter { it.path in sel } }
     val batch = { songsActions(nav, chosen(), done = { sel.close() }, extra = extraActions(chosen())) }
     Column(Modifier.fillMaxSize()) {
         val byPath = remember(tracks) { tracks.associateBy { it.path } }
-        if (sel.active) app.malachite.player.ui.components.SelectionBar(
-            sel, keys, remember(tracks) { songPicks(tracks) }, remember(byPath) { songsByName { byPath[it] } }, batch,
-            groups = remember(tracks) { songGroups(tracks) },
-        )
+        WhileChoosing(sel) {
+            app.malachite.player.ui.components.SelectionBar(
+                sel, keys, remember(tracks) { songPicks(tracks) }, remember(byPath) { songsByName { byPath[it] } }, batch,
+                groups = remember(tracks) { songGroups(tracks) },
+            )
+        }
+        val turn = rememberChooseTurn(sel.active)
+        val sounding = remember { androidx.compose.runtime.derivedStateOf { playerState.value.isPlaying } }
         val listState = app.malachite.player.ui.rememberPlaceListState(place)
         var menuFor by remember { mutableStateOf<String?>(null) }
         app.malachite.player.ui.components.SelectionMenu(menuFor != null, { menuFor = null }, tr("Выбрано: ${sel.size}"), batch)
-        androidx.compose.runtime.CompositionLocalProvider(app.malachite.player.ui.components.LocalListSelection provides sel) {
+        androidx.compose.runtime.CompositionLocalProvider(app.malachite.player.ui.components.LocalListSelection provides sel.takeIf { instead == null }) {
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth().dragToChoose(sel, keys, { listState.keyAt(it) }, { listState.scrollBy(it) }) { menuFor = it },
                 state = listState, contentPadding = contentPadding,
             ) {
-                if (header != null) item { header() }
-                itemsIndexed(tracks, key = { _, t -> t.path }) { i, t ->
+                if (header != null) item(key = "\u0000header") { header() }
+                if (instead != null) instead()
+                else itemsIndexed(tracks, key = { _, t -> t.path }) { i, t ->
                     val choosing = sel.active
                     val playing by remember(t.path) { androidx.compose.runtime.derivedStateOf { playingPath.value == t.path } }
                     val favorite by remember(t.path) { androidx.compose.runtime.derivedStateOf { dataState.value.user(t.path).favorite } }
                     TrackRow(
+                        modifier = gliding(),
+                        turn = turn,
+                        place = remember(choosing) { listState.placeOf(i + if (header != null) 1 else 0) },
+                        sounding = playing && sounding.value,
                         track = t,
                         playing = playing,
                         favorite = favorite,
@@ -226,26 +246,27 @@ fun TrackList(
 }
 
 @Composable
-fun PlayButtons(tracks: List<TrackInfo>, extra: (@Composable () -> Unit)? = null) {
+fun PlayButtons(tracks: List<TrackInfo>, /** More small buttons, each in a [SideSlot] with 8 dp before it. */ extra: (@Composable () -> Unit)? = null) {
     val g = MalachiteApp.graph
     // On a narrow screen (a phone with the tab panel at the side) the icons step aside, so the
     // words stay on one line ("Вперемешку" used to break into "Вперем / ешку").
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Edge.side, vertical = 8.dp)) {
         val narrow = maxWidth < 300.dp
         val pad = PaddingValues(horizontal = 12.dp)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = { g.player.play(tracks, 0) }, enabled = tracks.isNotEmpty(), modifier = Modifier.weight(1f), contentPadding = pad) {
                 if (!narrow) { Icon(Icons.Filled.PlayArrow, null, Modifier.size(22.dp)); Spacer(Modifier.width(6.dp)) }
                 ButtonText(tr("Слушать"))
             }
+            Spacer(Modifier.width(8.dp))
             FilledTonalButton(onClick = { g.player.play(tracks, 0, shuffle = true) }, enabled = tracks.isNotEmpty(), modifier = Modifier.weight(1f), contentPadding = pad) {
                 if (!narrow) { Icon(Icons.Filled.Shuffle, null, Modifier.size(22.dp)); Spacer(Modifier.width(6.dp)) }
                 ButtonText(tr("Вперемешку"))
             }
             // choosing several songs of this list
             val sel = app.malachite.player.ui.components.LocalListSelection.current
-            if (sel != null && !sel.active && tracks.size > 1) {
-                SideButton(Icons.Filled.CheckBox, tr("Выбрать несколько")) { sel.start() }
+            SideSlot(sel != null && !sel.active && tracks.size > 1, before = 8.dp) {
+                SideButton(Icons.Filled.CheckBox, tr("Выбрать несколько")) { sel?.start() }
             }
             extra?.invoke()
         }
@@ -287,6 +308,7 @@ fun SongsScreen() {
                         Icons.Filled.MusicNote,
                     )
                 }
+                if (sorted.isEmpty()) NothingMatches()
             }
         })
     }
@@ -331,10 +353,13 @@ fun ArtistsScreen() {
     val batch = { songsActions(nav, artists.filter { it.key in sel }.flatMap { it.tracks }, done = { sel.close() }) }
     Column(Modifier.fillMaxSize()) {
         val byKey = remember(artists) { artists.associateBy { it.key } }
-        if (sel.active) app.malachite.player.ui.components.SelectionBar(
-            sel, keys, remember(artists) { groupPicks(artists, { it.key }, { it.tracks }) },
-            remember(byKey) { app.malachite.player.ui.components.ByName(listOf(tr("Исполнитель") to { k: String -> listOfNotNull(byKey[k]?.name) })) }, batch,
-        )
+        WhileChoosing(sel) {
+            app.malachite.player.ui.components.SelectionBar(
+                sel, keys, remember(artists) { groupPicks(artists, { it.key }, { it.tracks }) },
+                remember(byKey) { app.malachite.player.ui.components.ByName(listOf(tr("Исполнитель") to { k: String -> listOfNotNull(byKey[k]?.name) })) }, batch,
+            )
+        }
+        val turn = rememberChooseTurn(sel.active)
         val listState = app.malachite.player.ui.rememberPlaceListState("artists")
         var menuFor by remember { mutableStateOf<String?>(null) }
         app.malachite.player.ui.components.SelectionMenu(menuFor != null, { menuFor = null }, tr("Выбрано: ${sel.size}"), batch)
@@ -343,15 +368,18 @@ fun ArtistsScreen() {
             state = listState,
         ) {
             // the same row of order and filters as every other list (kept while a filter leaves nobody)
-            if (!sel.active && all.size > 1) item {
+            if (all.size > 1) item {
                 ListViewBar(app.malachite.player.data.ListKind.ARTISTS, view) {
-                    if (artists.size > 1) androidx.compose.material3.AssistChip(onClick = { sel.start() }, label = { Text(tr("Выбрать")) },
-                        leadingIcon = { Icon(androidx.compose.material.icons.Icons.Filled.CheckBox, null, Modifier.size(18.dp)) })
+                    SideSlot(artists.size > 1 && !sel.active) {
+                        androidx.compose.material3.AssistChip(onClick = { sel.start() }, label = { Text(tr("Выбрать")) },
+                            leadingIcon = { Icon(androidx.compose.material.icons.Icons.Filled.CheckBox, null, Modifier.size(18.dp)) })
+                    }
                 }
             }
-            if (artists.isEmpty()) item { NothingMatches() }
-            items(artists, key = { it.key }) { a ->
+            if (artists.isEmpty()) item { NothingMatches(gliding()) }
+            itemsIndexed(artists, key = { _, a -> a.key }) { i, a ->
                 ChoosableItem(
+                    modifier = gliding(), turn = turn, place = remember(sel.active) { listState.placeOf(i + 1) },
                     chosen = if (sel.active) a.key in sel else null,
                     onClick = { if (sel.active) sel.toggle(a.key) else nav.push(Screen.ArtistDetail(a.key)) },
                     onChoose = { sel.start(a.key) }, batch = batch,
@@ -395,20 +423,25 @@ fun ChoosableItem(
     trailing: (@Composable () -> Unit)? = null,
     /** What the item is, on top of its menu. */
     title: String = "",
+    modifier: Modifier = Modifier,
+    /** How far the list has turned to choosing, and how many rows above this one are shown. */
+    turn: app.malachite.player.ui.components.ChooseTurn,
+    place: Int,
     content: @Composable () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
-    Box {
+    Box(modifier) {
         Row(
             Modifier.fillMaxWidth()
                 .then(app.malachite.player.ui.components.A11yGroup)
-                .then(if (chosen == true) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)) else Modifier)
+                .then(if (chosen != null || turn.boxes) Modifier.chosenTint(chosen == true) else Modifier)
                 .combinedClickable(onClick = onClick, onLongClick = if (chosen != null) null else ({ menu = true })),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f)) { content() }
-            if (chosen != null) androidx.compose.material3.Checkbox(chosen, { onClick() }, Modifier.padding(end = Edge.icon))
-            else if (trailing != null) Row(Modifier.padding(end = Edge.icon), verticalAlignment = Alignment.CenterVertically) { trailing() }
+            if (trailing != null) Row(Modifier.padding(end = Edge.icon), verticalAlignment = Alignment.CenterVertically) {
+                RowEnd(turn, place, chosen == true, onTick = onClick) { Row(verticalAlignment = Alignment.CenterVertically) { trailing() } }
+            } else if (turn.boxes) Box(Modifier.padding(end = Edge.icon)) { RowEnd(turn, place, chosen == true, onTick = onClick) {} }
         }
         // while choosing, holding and sliding is handled by the list (and its menu is for all chosen)
         if (chosen == null) app.malachite.player.ui.components.SelectionMenu(menu, { menu = false }, title) { listOf(MenuAction(tr("Выбрать несколько"), app.malachite.player.ui.components.ActionIcons.choose, action = onChoose)) + ownMenu() }
@@ -448,16 +481,13 @@ fun ArtistDetailScreen(key: String) {
             )
             val fav = a.key in shelf.favoriteArtists
             IconButton(onClick = { app.malachite.player.data.Shelf.toggleFavoriteArtist(a.key) }) {
-                Icon(
-                    if (fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    if (fav) tr("Убрать из избранного") else tr("В избранное"),
-                    tint = if (fav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Heart(fav, if (fav) tr("Убрать из избранного") else tr("В избранное"), offTint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         val data by g.library.data.collectAsState()
         val disliked = data.artistDisliked(a.name)
         PlayButtons(a.tracks) {
+            Spacer(Modifier.width(8.dp))
             SideButton(
                 if (disliked) app.malachite.player.ui.components.ActionIcons.dislike else app.malachite.player.ui.components.ActionIcons.dislikeOff,
                 if (disliked) tr("Снова нравится") else tr("Не нравится"),
@@ -475,28 +505,26 @@ fun ArtistDetailScreen(key: String) {
             if (songs) app.malachite.player.data.ListKind.ARTIST_SONGS else app.malachite.player.data.ListKind.ARTIST_ALBUMS,
             if (songs) songView else albumView,
         ) {
-            androidx.compose.material3.FilterChip(!songs, { songs = false }, label = { Text(tr("Альбомы: ${a.albums.size}")) })
-            androidx.compose.material3.FilterChip(songs, { songs = true }, label = { Text(tr("Все песни: ${a.tracks.size}")) })
+            app.malachite.player.ui.components.FilterChip(!songs, { songs = false }, label = { Text(tr("Альбомы: ${a.albums.size}")) })
+            app.malachite.player.ui.components.FilterChip(songs, { songs = true }, label = { Text(tr("Все песни: ${a.tracks.size}")) })
         }
     }
-    if (songs) {
-        val songKey by remember(songView) { androidx.compose.runtime.derivedStateOf { viewDataKey(dataState.value, songView) } }
-        val ranks = remember(library) { titleRanks(library) }
-        val sorted = remember(a.tracks, songView, songKey, ranks) { viewSongs(a.tracks, songView, dataState.value, ranks) }
-        TrackList(sorted, header = { Column { header(); if (sorted.isEmpty()) NothingMatches() } })
-        return
-    }
-    LazyColumn(Modifier.fillMaxSize(), state = app.malachite.player.ui.rememberPlaceListState("albums")) {
-        item { header() }
-        if (albums.isEmpty()) item { NothingMatches() }
-        items(albums, key = { it.key }) { al ->
-            ItemRow(
-                al.title, listOf(al.year, songsCount(al.tracks.size)).filter { it.isNotBlank() }.joinToString(" • "),
-                Modifier.then(app.malachite.player.ui.components.A11yGroup).clickable { nav.push(Screen.AlbumDetail(al.key)) },
-                trailing = if (al.key in shelf.favoriteAlbums) ({ RowMark(Icons.Filled.Favorite, tr("В избранном")) }) else null,
-            ) { CoverImage(al.cover, size = Edge.cover) }
-        }
-    }
+    // the albums and the songs change places in one list: the top of the page stays as it is
+    val songKey by remember(songView) { androidx.compose.runtime.derivedStateOf { viewDataKey(dataState.value, songView) } }
+    val ranks = remember(library) { titleRanks(library) }
+    val sorted = remember(a.tracks, songView, songKey, ranks) { viewSongs(a.tracks, songView, dataState.value, ranks) }
+    TrackList(
+        sorted, header = { Column { header(); if (if (songs) sorted.isEmpty() else albums.isEmpty()) NothingMatches() } },
+        instead = if (songs) null else ({
+            items(albums, key = { "album|" + it.key }) { al ->
+                ItemRow(
+                    al.title, listOf(al.year, songsCount(al.tracks.size)).filter { it.isNotBlank() }.joinToString(" • "),
+                    gliding().then(app.malachite.player.ui.components.A11yGroup).clickable { nav.push(Screen.AlbumDetail(al.key)) },
+                    trailing = if (al.key in shelf.favoriteAlbums) ({ RowMark(Icons.Filled.Favorite, tr("В избранном")) }) else null,
+                ) { CoverImage(al.cover, size = Edge.cover) }
+            }
+        }),
+    )
 }
 
 @Composable
@@ -541,8 +569,7 @@ fun AlbumDetailScreen(key: String) {
                             tint = if (a.key in shelf.pinnedAlbums) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = { app.malachite.player.data.Shelf.toggleFavoriteAlbum(a.key) }) {
-                        Icon(if (a.key in shelf.favoriteAlbums) androidx.compose.material.icons.Icons.Filled.Favorite else androidx.compose.material.icons.Icons.Filled.FavoriteBorder,
-                            tr("В избранное"), tint = if (a.key in shelf.favoriteAlbums) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Heart(a.key in shelf.favoriteAlbums, tr("В избранное"), offTint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Filled.Edit, tr("Изменить")) }
@@ -633,10 +660,13 @@ fun PlaylistsScreen() {
     val batch = { playlistsActions(nav, ordered.filter { it.name in sel }, done = { sel.close() }, delete = { deleting = it }) }
     val songsOf = { pl: app.malachite.core.library.Playlist -> pl.entries.mapNotNull { e -> g.library.track(e.relativePath) } }
     Column(Modifier.fillMaxSize()) {
-    if (sel.active) app.malachite.player.ui.components.SelectionBar(
-        sel, keys, remember(ordered) { groupPicks(ordered, { it.name }, songsOf) },
-        app.malachite.player.ui.components.ByName(listOf(tr("Название") to { k: String -> listOf(k) })), batch,
-    )
+    WhileChoosing(sel) {
+        app.malachite.player.ui.components.SelectionBar(
+            sel, keys, remember(ordered) { groupPicks(ordered, { it.name }, songsOf) },
+            app.malachite.player.ui.components.ByName(listOf(tr("Название") to { k: String -> listOf(k) })), batch, shares = false,
+        )
+    }
+    val turn = rememberChooseTurn(sel.active)
     val listState = app.malachite.player.ui.rememberPlaceListState("playlists")
     var menuFor by remember { mutableStateOf<String?>(null) }
     app.malachite.player.ui.components.SelectionMenu(menuFor != null, { menuFor = null }, tr("Выбрано: ${sel.size}"), batch)
@@ -659,14 +689,17 @@ fun PlaylistsScreen() {
         }
         if (playlists.size > 1) item {
             ListViewBar(app.malachite.player.data.ListKind.PLAYLISTS, view) {
-                if (!sel.active && ordered.size > 1) androidx.compose.material3.AssistChip(onClick = { sel.start() }, label = { Text(tr("Выбрать")) },
-                    leadingIcon = { Icon(androidx.compose.material.icons.Icons.Filled.CheckBox, null, Modifier.size(18.dp)) })
+                SideSlot(!sel.active && ordered.size > 1) {
+                    androidx.compose.material3.AssistChip(onClick = { sel.start() }, label = { Text(tr("Выбрать")) },
+                        leadingIcon = { Icon(androidx.compose.material.icons.Icons.Filled.CheckBox, null, Modifier.size(18.dp)) })
+                }
             }
         }
-        if (playlists.isNotEmpty() && ordered.isEmpty()) item { NothingMatches() }
-        items(ordered, key = { it.name }) { p ->
+        if (playlists.isNotEmpty() && ordered.isEmpty()) item { NothingMatches(gliding()) }
+        itemsIndexed(ordered, key = { _, p -> p.name }) { i, p ->
             val pinned = p.name in shelf.pinnedPlaylists
             ChoosableItem(
+                modifier = gliding(), turn = turn, place = remember(sel.active) { listState.placeOf(i + 4) },
                 chosen = if (sel.active) p.name in sel else null,
                 onClick = { if (sel.active) sel.toggle(p.name) else nav.push(Screen.PlaylistDetail(p.name)) },
                 onChoose = { sel.start(p.name) }, batch = batch,
@@ -818,11 +851,15 @@ fun PlaylistDetailScreen(name: String) {
         ))
     }
     Column(Modifier.fillMaxSize()) {
-    if (sel.active) app.malachite.player.ui.components.SelectionBar(
-        sel, keys, remember(shown, shownTracks) { songPicks(shownTracks) { pos, t -> "${shown[pos]}|${t.path}" } },
-        remember(list) { songsByName { k -> list.getOrNull(k.substringBefore('|').toIntOrNull() ?: -1) } }, batch,
-        groups = remember(shown, shownTracks) { songGroups(shownTracks) { pos, t -> "${shown[pos]}|${t.path}" } },
-    )
+    WhileChoosing(sel) {
+        app.malachite.player.ui.components.SelectionBar(
+            sel, keys, remember(shown, shownTracks) { songPicks(shownTracks) { pos, t -> "${shown[pos]}|${t.path}" } },
+            remember(list) { songsByName { k -> list.getOrNull(k.substringBefore('|').toIntOrNull() ?: -1) } }, batch,
+            groups = remember(shown, shownTracks) { songGroups(shownTracks) { pos, t -> "${shown[pos]}|${t.path}" } },
+        )
+    }
+    val turn = rememberChooseTurn(sel.active)
+    val sounding = remember { androidx.compose.runtime.derivedStateOf { playerState.value.isPlaying } }
     val listState = app.malachite.player.ui.rememberPlaceListState("playlist")
     var menuFor by remember { mutableStateOf<String?>(null) }
     app.malachite.player.ui.components.SelectionMenu(menuFor != null, { menuFor = null }, tr("Выбрано: ${sel.size}"), batch)
@@ -842,6 +879,11 @@ fun PlaylistDetailScreen(name: String) {
         ) { rowActions(holdMenu, t) }
     }
     val reorder = app.malachite.player.ui.components.rememberReorderState()
+    // The rows glide when the page is sorted or filtered. A song carried by the finger has its own
+    // movement, and once it is put down the rows are already where they belong.
+    var dropped by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(dropped) { if (dropped) { kotlinx.coroutines.delay(250); dropped = false } }
+    val resting = reorder.from < 0 && !dropped
     // sorting the playlist: the new order is written into it; the order before can be brought back
     var sortSheet by remember { mutableStateOf(false) }
     var beforeSort by remember(p.name) { mutableStateOf<List<String>?>(null) }
@@ -906,6 +948,7 @@ fun PlaylistDetailScreen(name: String) {
                 indexOf = { k -> (k as? String)?.substringBefore('|')?.toIntOrNull()?.takeIf { it in list.indices } ?: -1 },
                 onMove = { from, to ->
                     val now = list.toMutableList().apply { add(to, removeAt(from)) }
+                    dropped = true
                     moved = now
                     scope.launch(kotlinx.coroutines.Dispatchers.IO) { g.library.savePlaylistOrder(p, now.map { it.path }) }
                 },
@@ -950,8 +993,7 @@ fun PlaylistDetailScreen(name: String) {
                     val pinned = p.name in shelfNow.pinnedPlaylists
                     Row(Modifier.offset(x = (-12).dp)) {
                         IconButton(onClick = { app.malachite.player.data.Shelf.toggleFavoritePlaylist(p.name) }) {
-                            Icon(if (fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, if (fav) tr("Убрать из избранного") else tr("В избранное"),
-                                tint = if (fav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                            Heart(fav, if (fav) tr("Убрать из избранного") else tr("В избранное"), offTint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         IconButton(onClick = { app.malachite.player.data.Shelf.togglePinnedPlaylist(p.name) }) {
                             Icon(androidx.compose.material.icons.Icons.Filled.PushPin, if (pinned) tr("Открепить") else tr("Закрепить вверху"),
@@ -964,7 +1006,7 @@ fun PlaylistDetailScreen(name: String) {
             }
             // "listen" plays what is shown, in the order it is shown
             PlayButtons(shownTracks) {
-                if (list.size > 1 && !sel.active) SideButton(Icons.Filled.Sort, tr("Сортировать плейлист")) { sortSheet = true }
+                SideSlot(list.size > 1 && !sel.active, before = 8.dp) { SideButton(Icons.Filled.Sort, tr("Сортировать плейлист")) { sortSheet = true } }
             }
             if (list.size > 1 && !sel.active) InfoPill(
                 if (plain) tr("Зажмите песню и перенесите её выше или ниже, чтобы поменять порядок")
@@ -983,7 +1025,7 @@ fun PlaylistDetailScreen(name: String) {
             val carried = reorder.from == i
             val shift by androidx.compose.animation.core.animateFloatAsState(reorder.shiftOf(i), label = "rowShift")
             Box(
-                Modifier.graphicsLayer {
+                gliding(resting).graphicsLayer {
                     translationY = if (carried) 0f else shift
                     alpha = if (carried) 0f else 1f
                 },
@@ -991,6 +1033,7 @@ fun PlaylistDetailScreen(name: String) {
             val playing by remember(t.path) { androidx.compose.runtime.derivedStateOf { playingPath.value == t.path } }
             val favorite by remember(t.path) { androidx.compose.runtime.derivedStateOf { dataState.value.user(t.path).favorite } }
             TrackRow(
+                turn = turn, place = remember(choosing) { listState.placeOf(pos + 1) }, sounding = playing && sounding.value,
                 track = t, playing = playing, favorite = favorite,
                 onClick = if (choosing) ({ sel.toggle(key) }) else ({ g.player.play(shownTracks, pos) }),
                 selected = if (choosing) key in sel else null,
@@ -1245,7 +1288,7 @@ fun SearchScreen() {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SearchScope.entries.forEach { sc ->
-                androidx.compose.material3.FilterChip(selected = scope == sc, onClick = { scope = sc }, label = { Text(sc.title) })
+                app.malachite.player.ui.components.FilterChip(selected = scope == sc, onClick = { scope = sc }, label = { Text(sc.title) })
             }
         }
         if (showSongs) ListViewBar(app.malachite.player.data.ListKind.SEARCH, view)

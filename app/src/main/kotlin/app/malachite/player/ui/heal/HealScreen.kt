@@ -1,5 +1,8 @@
 package app.malachite.player.ui.heal
 
+import androidx.compose.foundation.layout.Box
+import app.malachite.player.ui.components.growing
+import app.malachite.player.ui.components.gliding
 import app.malachite.player.ui.components.Buttons
 import app.malachite.core.i18n.tr
 import androidx.compose.foundation.clickable
@@ -155,7 +158,7 @@ fun HealScreen() {
         Modifier.fillMaxSize(), state = app.malachite.player.ui.rememberPlaceListState("heal"),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item {
+        item(key = "top") {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -177,26 +180,26 @@ fun HealScreen() {
             }
         }
         // closed or updated in the middle of healing: it goes on from where it stopped
-        if (st.interrupted.isNotEmpty()) item { InterruptedHealCard(st.interrupted) }
-        if (st.running != null || st.queued.isNotEmpty()) item {
-            Card {
+        if (st.interrupted.isNotEmpty()) item(key = "interrupted") { Box(gliding()) { InterruptedHealCard(st.interrupted) } }
+        if (st.running != null || st.queued.isNotEmpty()) item(key = "running") {
+            Card(gliding()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(tr("Выполняется: ${st.running?.let { HealingEngine.title(it) } ?: "…"}"), fontWeight = FontWeight.SemiBold)
                     val p = st.progress
-                    LinearProgressIndicator(progress = { if (p != null && p.total > 0) p.done.toFloat() / p.total else 0f }, modifier = Modifier.fillMaxWidth())
+                    app.malachite.player.ui.components.GlidingBar(if (p != null && p.total > 0) p.done.toFloat() / p.total else 0f)
                     p?.let { Text("${it.done} / ${it.total}: ${it.message}", style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                     if (st.queued.isNotEmpty()) Text(tr("В очереди: ") + st.queued.joinToString { HealingEngine.title(it) }, style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = { g.healing.cancel() }) { Text(tr("Остановить после текущего файла")) }
                 }
             }
         }
-        items(KINDS) { k ->
-            KindCard(k, open == k.kind.name, onToggle = { open = if (open == k.kind.name) null else k.kind.name })
+        items(KINDS, key = { it.kind.name }) { k ->
+            KindCard(gliding(), k, open == k.kind.name, onToggle = { open = if (open == k.kind.name) null else k.kind.name })
         }
-        if (st.coverReview.isNotEmpty()) item { CoverReview() }
-        if (undoable.isNotEmpty()) item { UndoCard(undoable, busy = st.running != null || st.queued.isNotEmpty()) }
-        if (st.reports.isNotEmpty()) item {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        if (st.coverReview.isNotEmpty()) item(key = "covers") { Box(gliding()) { CoverReview() } }
+        if (undoable.isNotEmpty()) item(key = "undo") { Box(gliding()) { UndoCard(undoable, busy = st.running != null || st.queued.isNotEmpty()) } }
+        if (st.reports.isNotEmpty()) item(key = "reports") {
+            Card(gliding(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.padding(14.dp)) {
                     Text(tr("Журнал"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     st.reports.take(6).forEach { r ->
@@ -224,12 +227,12 @@ object HealFocus {
 }
 
 @Composable
-private fun KindCard(k: KindInfo, expanded: Boolean, onToggle: () -> Unit) {
+private fun KindCard(modifier: Modifier, k: KindInfo, expanded: Boolean, onToggle: () -> Unit) {
     val g = MalachiteApp.graph
     val st by g.healing.state.collectAsState()
     val busy = st.analyzing == k.kind
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+        Column(Modifier.fillMaxWidth().growing().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             // a small tile: the name and its button in one row, the description in two lines under them
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(

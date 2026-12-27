@@ -45,41 +45,142 @@ private const val GRAVITY = 1.25e-5f
 private const val PEAK_HOLD_MS = 450f
 private const val PEAK_GRAVITY = 2.5e-6f
 
+/** Jumping: what pulls the picture down (heights a second, a second); thrown half the height up, it is there in 0.1 s. */
+private const val PULL = 100f
+
 /**
- * How every band moves: up at once with the music, down with gravity; a cap marks where the band
- * was highest a moment ago. A loud band lifts its neighbours a little, so the picture flows like a
- * range of hills instead of flickering bar by bar.
+ * How the picture moves. Its height has two parts: the ground – what lasts of the sound, it swells and
+ * sinks – and the jump. With [jump] every beat throws the band up just as high as the beat is strong,
+ * and from there it goes as things do: slower and slower to the top of its flight, down faster and
+ * faster, landing it hops once more, lower ([bounce]). The bands are tied to each other like points of
+ * a rope, so a hit runs along the neighbours ([ripple]). A cap lies on every band: thrown up it leaves
+ * the band, flies on by itself and comes back down on it. Without [jump] a band is up at once and falls.
  */
 private class Motion(val n: Int) {
-    /** How fast the bars fall: 1 like a dropped thing, less slower, more faster (a setting). */
+    /** How fast everything falls: 1 like a dropped thing, less slower, more faster (a setting). */
     var fall = 1f
+    var jump = true
+    var bounce = 0.6f
+    var ripple = 0.5f
+    /** What lasts of the sound, and how much higher the hits of this moment throw. */
     val target = FloatArray(n)
-    private val spread = FloatArray(n)
+    val toss = FloatArray(n)
     val level = FloatArray(n)
-    private val falling = FloatArray(n)
     val peak = FloatArray(n)
+    /** How the whole picture is stretched by its flight (above 0) or squashed by its landing (below 0), about -1…1. */
+    var stretch = 0f
+        private set
+    private val spread = FloatArray(n)
+    private val thrown = FloatArray(n)
+    private val falling = FloatArray(n)
     private val hold = FloatArray(n)
     private val peakFalling = FloatArray(n)
+    private val ground = FloatArray(n)
+    private val height = FloatArray(n)
+    private val before = FloatArray(n)
+    private val speed = FloatArray(n)
+    private var landed = 0f
+    private var seconds = 0f
 
     /** One frame [dt] ms long; [width]: how much a band lifts its neighbours (0…1). Returns whether anything moved. */
     fun step(fresh: Boolean, dt: Float, width: Float): Boolean {
-        if (!fresh) target.fill(0f)
+        if (!fresh) { target.fill(0f); toss.fill(0f) }
+        return if (jump) fly(fresh, dt, width) else drop(dt, width)
+    }
+
+    /** A loud band lifts its neighbours a little: hills instead of single bars flickering. */
+    private fun lift(from: FloatArray, into: FloatArray, width: Float) {
         for (i in 0 until n) {
-            var v = target[i]
+            var v = from[i]
             var f = width
             var d = 1
             while (f > 0.03f && d < n) {
-                val a = if (i - d >= 0) target[i - d] else 0f
-                val b = if (i + d < n) target[i + d] else 0f
+                val a = if (i - d >= 0) from[i - d] else 0f
+                val b = if (i + d < n) from[i + d] else 0f
                 v = max(v, max(a, b) * f)
                 f *= width
                 d++
             }
-            spread[i] = v
+            into[i] = if (v.isNaN()) 0f else v.coerceIn(0f, 1f)
         }
+    }
+
+    private fun fly(fresh: Boolean, dt: Float, width: Float): Boolean {
+        lift(target, spread, width)
+        lift(toss, thrown, width)
+        // the ground lower and the throws higher than the sound says: the jumps are what is looked at
+        for (i in 0 until n) {
+            thrown[i] = thrown[i] * 1.25f + 0.3f * spread[i] * min(1f, thrown[i] / 0.15f)
+            spread[i] *= 0.7f
+        }
+        val pull = PULL * fall
+        val steps = ceil(dt / 4f).toInt().coerceIn(1, 25)
+        val h = dt / 1000f / steps
+        val swell = 1f - kotlin.math.exp(-h / 0.045f)
+        val sink = 1f - kotlin.math.exp(-h / (0.16f / fall))
+        val back = 0.12f + 0.55f * bounce
+        val rope = 2600f * ripple
+        val capPull = pull * 0.42f
+        var moved = 0f
+        var fast = 0f
+        for (i in 0 until n) if (fresh) {
+            // a hit throws the band just as high as it is strong, from wherever the band is now
+            val top = height[i] + if (speed[i] > 0f) speed[i] * speed[i] / (2f * pull) else 0f
+            if (thrown[i] > top + 0.1f) speed[i] = kotlin.math.sqrt(2f * pull * (thrown[i] - height[i]))
+        }
+        repeat(steps) {
+            height.copyInto(before)
+            for (i in 0 until n) {
+                ground[i] += (spread[i] - ground[i]) * (if (spread[i] > ground[i]) swell else sink)
+                val sides = before[if (i > 0) i - 1 else i] + before[if (i < n - 1) i + 1 else i] - 2f * before[i]
+                val push = -pull + rope * sides - 2f * speed[i]
+                // lying on the ground it is not pulled any lower
+                speed[i] = if (height[i] <= 0f && speed[i] <= 0f && push < 0f) 0f else speed[i] + push * h
+                height[i] += speed[i] * h
+                if (height[i] < 0f) {
+                    val hard = -speed[i]
+                    height[i] = 0f
+                    speed[i] = if (hard > 0.8f) hard * back else 0f
+                    landed += hard / n
+                }
+                // the cap: carried by the band, thrown off by its speed, landing on it with a hop of its own
+                val y = ground[i] + height[i]
+                peakFalling[i] -= capPull * h
+                var c = hold[i] + peakFalling[i] * h
+                if (c <= y) {
+                    c = y
+                    peakFalling[i] = max(speed[i] * 0.8f, -peakFalling[i] * 0.3f * bounce)
+                }
+                hold[i] = c
+            }
+            landed *= 1f - h / 0.08f
+        }
+        seconds += dt / 1000f
+        for (i in 0 until n) {
+            // even a quiet place is not dead still while the music plays: the rope sways a little
+            val x = i.toFloat() / n
+            val sway = if (!fresh) 0f else 0.012f * ripple * (2f + kotlin.math.sin(6.283f * (1.6f * x - 0.4f * seconds)) + kotlin.math.sin(6.283f * (2.7f * x + 0.27f * seconds)))
+            val l = ground[i] + height[i] + sway
+            moved = max(moved, kotlin.math.abs(l - level[i]))
+            moved = max(moved, kotlin.math.abs(hold[i] - peak[i]))
+            level[i] = if (l.isNaN()) 0f else l
+            peak[i] = hold[i]
+            fast += kotlin.math.abs(speed[i]) / n
+        }
+        val usual = kotlin.math.sqrt(2f * pull * 0.3f)
+        stretch += ((0.9f * fast - 1.6f * landed) / usual - stretch).coerceIn(-1.5f, 1.5f) * per(0.6f, dt)
+        // lying still, the last thousandths are not worth drawing
+        return moved > 0.0004f
+    }
+
+    /** Up at once with the music, down with gravity; a cap marks where the band was highest a moment ago. */
+    private fun drop(dt: Float, width: Float): Boolean {
+        for (i in 0 until n) thrown[i] = target[i] + toss[i]
+        lift(thrown, spread, width)
+        stretch = 0f
         var moving = false
         for (i in 0 until n) {
-            val t = spread[i].let { if (it.isNaN()) 0f else it.coerceIn(0f, 1f) }
+            val t = spread[i]
             var l = level[i]
             if (t >= l) {
                 l += (t - l) * min(1f, dt / 18f)
@@ -105,6 +206,13 @@ private class Motion(val n: Int) {
             peak[i] = p
         }
         return moving
+    }
+
+    /** The way of moving was changed: nothing of the other one is left over. */
+    fun rest() {
+        listOf(falling, hold, peakFalling, ground, height, speed).forEach { it.fill(0f) }
+        landed = 0f
+        stretch = 0f
     }
 }
 
@@ -211,6 +319,11 @@ fun Visualizer(
     sensitivity: Float = 1f,
     /** How fast the bars fall (1: the usual). */
     fall: Float = 1f,
+    /** How the picture moves (see [Motion]). */
+    move: app.malachite.player.data.VisualizerMotion = app.malachite.player.data.VisualizerMotion.JUMP,
+    bounce: Float = 0.6f,
+    ripple: Float = 0.5f,
+    squash: Boolean = true,
     /** The loudest moments light the picture up. */
     flare: Boolean = true,
     flareStrength: Float = 1f,
@@ -219,6 +332,9 @@ fun Visualizer(
     val n = Spectrum.BANDS
     val motion = remember { Motion(n) }
     motion.fall = fall.coerceIn(0.2f, 4f)
+    motion.bounce = bounce.coerceIn(0f, 1f)
+    motion.ripple = ripple.coerceIn(0f, 1f)
+    androidx.compose.runtime.remember(move) { motion.rest(); motion.jump = move == app.malachite.player.data.VisualizerMotion.JUMP; move }
     LaunchedEffect(react) { Spectrum.react = react.ordinal }
     val gain = androidx.compose.runtime.rememberUpdatedState(sensitivity.coerceIn(0.25f, 4f))
     val scope = remember { Scope() }
@@ -228,6 +344,8 @@ fun Visualizer(
     val view = androidx.compose.ui.platform.LocalView.current
     val leastGap = remember(view) { if ((view.display?.refreshRate ?: 60f) > 100f) 15L else 0L }
     val light = remember { android.graphics.ColorMatrix() }
+    // round pictures, the wave of the sound and the pulse are not hills standing on a floor
+    val standsAlone = style == VisualizerStyle.CIRCLE || style == VisualizerStyle.RING || style == VisualizerStyle.SCOPE || style == VisualizerStyle.PULSE
     /** The time of the picture, for what swings by itself (the shaking of loud moments). */
     val clock = remember { LongArray(1) }
     // 0…1: how close the sound is to the loudest this song has been (read only by the layer below)
@@ -264,6 +382,7 @@ fun Visualizer(
             else -> 0.42f
         }
         val heard = FloatArray(n)
+        val thrown = FloatArray(n)
         val sorted = FloatArray(n)
         // around a circle "the strongest in the middle" is the middle of every petal: with one middle the
         // whole crown was pulled out to the left and to the right, like an eye
@@ -288,11 +407,15 @@ fun Visualizer(
                     VisualizerStyle.SCOPE -> scope.step(Spectrum.wave(waveIn), waveIn, dt)
                     VisualizerStyle.PULSE -> pulse.step(Spectrum.meter(meter), meter, t, dt)
                     else -> {
-                        val fresh = Spectrum.now(heard)
+                        val fresh = Spectrum.now(heard, thrown)
                         if (fresh) {
                             val k = gain.value
-                            if (k != 1f) for (i in 0 until n) heard[i] = (heard[i] * k).coerceIn(0f, 1f)
+                            if (k != 1f) for (i in 0 until n) {
+                                heard[i] = (heard[i] * k).coerceIn(0f, 1f)
+                                thrown[i] = (thrown[i] * k).coerceIn(0f, 1.05f - heard[i])
+                            }
                             arrange(heard, motion.target, order, sorted, fromCentre)
+                            arrange(thrown, motion.toss, order, sorted, fromCentre)
                         }
                         motion.step(fresh, dt, width)
                     }
@@ -361,15 +484,22 @@ fun Visualizer(
         }).drawWithContent {
             // the loudest moments: a little bigger, and shaking as chosen
             val h = (hot.floatValue * flareK.value).coerceAtMost(1.5f)
-            if (h <= 0.02f || !(flareLook.scale || flareLook.shake)) { drawContent(); return@drawWithContent }
             @Suppress("UNUSED_EXPRESSION") frame.intValue
+            // in flight the hills are longer and narrower, landing lower and wider: what is thrown is soft
+            val soft = if (!squash || standsAlone) 0f else motion.stretch
+            if ((h <= 0.02f || !(flareLook.scale || flareLook.shake)) && kotlin.math.abs(soft) < 0.01f) { drawContent(); return@drawWithContent }
             val f = (clock[0] % 1_000_000L) / 22.2f
             val speed = flareLook.shakeSpeed.coerceIn(0.1f, 2f)
             val far = if (flareLook.shake && h > 0.05f) flareLook.shakeAmount.coerceIn(0.1f, 2f) * h else 0f
             val size = if (flareLook.scale) 1f + 0.06f * h else 1f
             val dx = kotlin.math.sin(f * 1.9f * speed) * 3.dp.toPx() * far
             val dy = kotlin.math.cos(f * 2.3f * speed) * 2.dp.toPx() * far
-            withTransform({ translate(dx, dy); scale(size, size) }) { this@drawWithContent.drawContent() }
+            withTransform({
+                translate(dx, dy)
+                scale(size, size)
+                // (standing on the floor they stand on: the wave has its floor in the middle)
+                scale(1f - 0.05f * soft, 1f + 0.07f * soft, Offset(this.size.width / 2, if (style == VisualizerStyle.WAVE) this.size.height / 2 else this.size.height))
+            }) { this@drawWithContent.drawContent() }
         }.drawWithCache {
             val gap = 3.dp.toPx()
             val w = (size.width - gap * (n - 1)) / n

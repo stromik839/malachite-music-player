@@ -1,5 +1,6 @@
 package app.malachite.player.ui.components
 
+import androidx.compose.ui.unit.sp
 import app.malachite.core.i18n.tr
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -17,7 +18,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -130,7 +130,15 @@ class ByName(val fields: List<Pair<String, (String) -> List<String>>>)
  */
 data class GroupChoice(val title: String, val values: () -> List<Pair<String, List<String>>>)
 
-/** The panel above a list while things are being chosen: how many, quick choices, what to do with them. */
+/**
+ * The panel above a list while things are being chosen: how many, quick choices, what to do with them.
+ * It rolls out when the choosing starts and back when it ends (put into the list's column always,
+ * [content] is made only while it is seen).
+ */
+@Composable
+fun WhileChoosing(sel: Selection, content: @Composable () -> Unit) = RollOut(sel.active, content)
+
+/** See [WhileChoosing]. [shares]: the files of what is chosen here can be handed to another app. */
 @Composable
 fun SelectionBar(
     sel: Selection,
@@ -139,8 +147,13 @@ fun SelectionBar(
     byName: ByName? = null,
     actions: () -> List<MenuAction>,
     groups: List<GroupChoice> = emptyList(),
+    shares: Boolean = true,
 ) {
     val nav = LocalNavigator.current
+    // while the panel rolls back nothing is chosen any more: it keeps what it said last
+    val last = remember { intArrayOf(sel.size) }
+    if (sel.active) last[0] = sel.size
+    val size = last[0]
     BackHandler(enabled = sel.active && !nav.playerOpen && nav.dialog == null) { sel.close() }
     var menu by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
@@ -149,26 +162,24 @@ fun SelectionBar(
     grouping?.let { g -> ChooseGroupDialog(g, sel) { grouping = null } }
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
         Column(Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = Edge.icon), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { sel.close() }) { Icon(Icons.Filled.Close, tr("Закончить выбор")) }
-                Text(
-                    tr("Выбрано: ${sel.size} из ${all.size}"), Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                // As big as the room between the buttons allows, in the middle of it. Measured by the
+                // longest it can say, so it keeps one size while the number counts.
+                FitText(
+                    tr("Выбрано: $size из ${all.size}"), MaterialTheme.typography.titleMedium, Modifier.weight(1f).padding(horizontal = 6.dp),
+                    maxLines = 1, minSize = 11.sp, maxSize = 24.sp, measureAs = tr("Выбрано: ${all.size} из ${all.size}"),
+                    fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center, rolling = true,
                 )
-                // the most asked for of what can be done with them, at hand
-                val shares = remember(sel.size > 0) { sel.size > 0 && actions().any { it.icon == ActionIcons.share } }
-                if (shares) IconButton(onClick = { actions().firstOrNull { it.icon == ActionIcons.share }?.action?.invoke() }) { Icon(ActionIcons.share, tr("Поделиться")) }
+                // the most asked for of what can be done with them, at hand (its place is kept while nothing is chosen)
+                if (shares) IconButton(onClick = { actions().firstOrNull { it.icon == ActionIcons.share }?.action?.invoke() }, enabled = sel.size > 0) { Icon(ActionIcons.share, tr("Поделиться")) }
                 IconButton(onClick = { menu = true }, enabled = sel.size > 0) { Icon(Icons.Filled.MoreVert, tr("Что сделать с выбранным")) }
                 SelectionMenu(menu, { menu = false }, tr("Выбрано: ${sel.size}"), actions)
             }
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (sel.size < all.size) AssistChip(onClick = { sel.select(all) }, label = { Text(tr("Выбрать все")) })
-                if (sel.size > 0) AssistChip(onClick = { sel.clear() }, label = { Text(tr("Снять все")) })
-                if (sel.size > 0 && sel.size < all.size) AssistChip(onClick = { sel.select(all.filter { it !in sel }) }, label = { Text(tr("Наоборот")) })
+            ChipLine(Modifier.padding(bottom = 2.dp)) {
+                SideSlot(size < all.size) { AssistChip(onClick = { sel.select(all) }, label = { Text(tr("Выбрать все")) }) }
+                SideSlot(size > 0) { AssistChip(onClick = { sel.clear() }, label = { Text(tr("Снять все")) }) }
+                SideSlot(size > 0 && size < all.size) { AssistChip(onClick = { sel.select(all.filter { it !in sel }) }, label = { Text(tr("Наоборот")) }) }
                 groups.forEach { g ->
                     AssistChip(onClick = { grouping = g }, label = { Text(g.title + "…") }, leadingIcon = { Icon(Icons.Filled.Search, null, Modifier.size(18.dp)) })
                 }
@@ -381,7 +392,7 @@ private fun ChooseByNameDialog(by: ByName, all: List<String>, sel: Selection, on
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (by.fields.size > 1) Chips {
-                    by.fields.forEachIndexed { i, f -> androidx.compose.material3.FilterChip(field == i, { field = i }, label = { Text(f.first) }) }
+                    by.fields.forEachIndexed { i, f -> app.malachite.player.ui.components.FilterChip(field == i, { field = i }, label = { Text(f.first) }) }
                 }
                 androidx.compose.material3.OutlinedTextField(
                     query, { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -396,8 +407,8 @@ private fun ChooseByNameDialog(by: ByName, all: List<String>, sel: Selection, on
                     }
                 }
                 Chips {
-                    androidx.compose.material3.FilterChip(!except, { except = false }, label = { Text(tr("Только они")) })
-                    androidx.compose.material3.FilterChip(except, { except = true }, label = { Text(tr("Все, кроме них")) })
+                    app.malachite.player.ui.components.FilterChip(!except, { except = false }, label = { Text(tr("Только они")) })
+                    app.malachite.player.ui.components.FilterChip(except, { except = true }, label = { Text(tr("Все, кроме них")) })
                 }
                 if (sel.size > 0) Row(verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.Checkbox(keep, { keep = it })

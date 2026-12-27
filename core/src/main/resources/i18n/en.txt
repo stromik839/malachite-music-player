@@ -6714,3 +6714,84 @@ Adding songs: {} of {}
 
 По одной строке. Пометки [Припев], (Куплет), «Текст песни…» удаляются автоматически.
 One line each. Marks such as [Chorus], (Verse), «Lyrics of…» are removed by themselves.
+
+Подпрыгивает
+Bounces
+
+Взлетает и падает
+Rises and falls
+
+Отпустите — поищу новые песни
+Let go to look for new songs
+
+Плеер показывает только песни из главной папки. Новые песни на телефоне он находит сам по расписанию; найти сразу — потяните список песен вниз, пока точки не закружатся, и отпустите. То же делает Настройки → «Главная папка и новые песни» → «Найти сейчас». Голосовые, записи и рингтоны не добавляются никогда.
+The player shows only the songs in the main folder. It finds new songs on the phone by itself on a schedule; to find them right away, pull the list of songs down until the dots whirl and let go. Settings → «Main folder and new songs» → «Find now» does the same. Voice messages, recordings and ringtones are never added.
+
+Визуализатор подпрыгивает
+The visualizer bounces
+
+Каждый удар подбрасывает полосы: они взлетают, падают и ещё раз подскакивают, соседние тянутся следом, как волна. Прыгучесть, рябь и мягкость настраиваются в Настройки → «Воспроизведение»; там же можно вернуть прежнее движение.
+Every beat throws the bars up: they fly, fall and hop once more, and the ones beside them follow like a wave. Bounce, ripple and softness are set in Settings → «Playback»; the movement as it was is there too.
+
+Точки вместо стрелки
+Dots instead of the arrow
+
+Потяните список вниз подальше: одна за другой вылетят точки и закружатся друг вокруг друга. Отпустите — плеер поищет новые песни. Случайный рывок списка поиск больше не запускает.
+Pull a list well down: dots fly out one after another and whirl round each other. Let go, and the player looks for new songs. An accidental flick of the list no longer starts the search.
+
+Редкие шрифты вместо известных
+Rare fonts instead of the well-known
+
+Заголовки — Sinistre, песни и кнопки — Lytkin, подписи — Ysabeau Office, время — FFWD Mono: внутри его нуля спрятан значок «Играть». В Настройки → «Вид» → «Шрифты» есть ещё семь редких; известные остались там же, за кнопкой «Известные шрифты…».
+Headings are in Sinistre, songs and buttons in Lytkin, captions in Ysabeau Office, time in FFWD Mono: a «play» sign hides inside its zero. Settings → «Look» → «Fonts» has seven more rare ones; the well-known are still there, behind «Well-known fonts…».
+
+Больше ничего не меняется рывком
+Nothing changes with a jerk any more
+
+Выбор нескольких песен, фильтры и сортировка, плейлисты, очередь, счётчики, кнопка «Играть», сердечко, название следующей песни — всё переходит плавно. Выключается в Настройки → «Вид» → «Анимации интерфейса».
+Choosing several songs, filters and sorting, playlists, the queue, counters, the «Play» button, the heart, the name of the next song: everything goes over smoothly. It is switched off in Settings → «Look» → «Interface animations».
+
+Копии не добавляются
+No copies are added
+
+Песня, которая уже есть в плеере, — например, её скачал мессенджер, — второй раз не добавляется, даже если файл назван иначе. Копии, которые успели накопиться, находит Исцеление → «Клоны песен».
+A song the player already has, for example one a messenger downloaded, is not added a second time, even if its file is named differently. Copies that have already piled up are found by Healing → «Duplicate songs».
+
+Память телефона
+Phone memory
+
+Загрузки
+Downloads
+
+Карта памяти
+Memory card
+
+Пропущено: 
+Skipped: 
+
+уже есть в плеере
+already in the player
+
+Известные шрифты…
+Well-known fonts…
+
+Движение
+Movement
+
+Подпрыгивает — каждый удар подбрасывает полосы тем выше, чем он сильнее: они взлетают, зависают, падают и подскакивают ещё раз, а толчок расходится по соседям. Взлетает и падает — как раньше: сразу вверх, потом вниз.
+Bounces: every beat throws the bars up, the stronger the higher; they fly, hang for a moment, fall and hop once more, and the push spreads to their neighbours. Rises and falls: as before, up at once and then down.
+
+Прыгучесть
+Bounce
+
+Рябь по соседям
+Ripple to the neighbours
+
+Мягкие
+Soft
+
+В полёте полосы вытягиваются, при приземлении чуть сплющиваются
+The bars stretch in flight and flatten a little as they land
+
+Нашлись новые песни: {}
+New songs found: {}

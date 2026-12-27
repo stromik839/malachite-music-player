@@ -47,7 +47,7 @@ fun DeleteManyDialog(tracks: List<TrackInfo>, close: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(tr("Файлы перемещаются в корзину плеера (.malachite/trash) — их можно вернуть, пока корзина не очищена."))
                 if (busy) {
-                    LinearProgressIndicator(progress = { done.toFloat() / tracks.size.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
+                    app.malachite.player.ui.components.GlidingBar(done.toFloat() / tracks.size.coerceAtLeast(1))
                     Text("$done / ${tracks.size}", style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -159,7 +159,7 @@ fun EditTagsManyDialog(tracks: List<TrackInfo>, close: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (busy) {
-                    LinearProgressIndicator(progress = { done.toFloat() / tracks.size.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
+                    app.malachite.player.ui.components.GlidingBar(done.toFloat() / tracks.size.coerceAtLeast(1))
                     Text("$done / ${tracks.size}", style = MaterialTheme.typography.bodySmall)
                 }
             }

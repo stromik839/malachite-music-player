@@ -165,9 +165,9 @@ fun LyricsPanel(t: TrackInfo, speed: Float = 1f, pos: () -> Long) {
             val demoLyrics = remember { LyricsGuide.demo() }
             LyricsLines(t, demoLyrics, speed, pos, settings, family, demo = true)
         }
-        loading -> CircularProgressIndicator()
+        loading -> app.malachite.player.ui.components.BusyDots()
         searching -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator()
+            app.malachite.player.ui.components.BusyDots()
             Spacer(Modifier.height(8.dp))
             Text(if (offline) tr("Нет интернета. Поиск начнётся сам, как только появится связь.") else tr("Ищу текст «${t.displayTitle}»…"), textAlign = TextAlign.Center)
             // opened by mistake or simply too slow: the search can be dropped at any moment

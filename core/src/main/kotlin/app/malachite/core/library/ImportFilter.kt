@@ -27,7 +27,7 @@ object ImportFilter {
         val importFromMessengers: Boolean = false,
     )
 
-    enum class Verdict { MUSIC, VOICE_MESSAGE, RECORDING, SYSTEM_SOUND, TOO_SHORT, EXCLUDED_FOLDER, NOT_AUDIO, PODCAST, VIDEO, MESSENGER }
+    enum class Verdict { MUSIC, VOICE_MESSAGE, RECORDING, SYSTEM_SOUND, TOO_SHORT, EXCLUDED_FOLDER, NOT_AUDIO, PODCAST, VIDEO, MESSENGER, DUPLICATE }
 
     /** Folder fragments (lower-case, '/'-separated) that never contain music. */
     private val VOICE_DIRS = listOf(

@@ -242,7 +242,7 @@ fun ImportPanel(doneLabel: String = tr("Готово"), atOnce: Boolean = false,
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (busy) {
-            LinearProgressIndicator(progress = { progress.first }, modifier = Modifier.fillMaxWidth())
+            app.malachite.player.ui.components.GlidingBar(progress.first)
             Text(progress.second, style = MaterialTheme.typography.bodySmall, maxLines = 2)
         }
         val f = found
@@ -296,7 +296,7 @@ fun ImportPanel(doneLabel: String = tr("Готово"), atOnce: Boolean = false,
             val reasons = f.rejectedByReason
             if (reasons.isNotEmpty()) {
                 Text(
-                    tr("Не музыка (пропущено): ") + reasons.entries.joinToString(", ") { (k, v) -> "${verdictTitle(k)} — $v" },
+                    tr("Пропущено: ") + reasons.entries.joinToString(", ") { (k, v) -> "${verdictTitle(k)} — $v" },
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 TextButton(onClick = { showRejected = !showRejected }) { Text(if (showRejected) tr("Скрыть пропущенные") else tr("Показать пропущенные (можно добавить вручную)")) }
@@ -401,6 +401,7 @@ fun verdictTitle(v: ImportFilter.Verdict) = when (v) {
     ImportFilter.Verdict.PODCAST -> tr("подкасты/книги")
     ImportFilter.Verdict.VIDEO -> tr("видео")
     ImportFilter.Verdict.MESSENGER -> tr("из мессенджеров / кэш")
+    ImportFilter.Verdict.DUPLICATE -> tr("уже есть в плеере")
 }
 
 @Composable

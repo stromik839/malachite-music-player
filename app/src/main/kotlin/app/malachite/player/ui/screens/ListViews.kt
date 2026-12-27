@@ -1,13 +1,8 @@
 package app.malachite.player.ui.screens
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -17,7 +12,6 @@ import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -26,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -40,6 +33,11 @@ import app.malachite.player.data.ListView
 import app.malachite.player.data.Narrow
 import app.malachite.player.data.Order
 import app.malachite.player.data.setView
+import app.malachite.player.ui.components.ChipLine
+import app.malachite.player.ui.components.FilterChip
+import app.malachite.player.ui.components.SideSlot
+import app.malachite.player.ui.components.Swap
+import app.malachite.player.ui.components.Swapping
 
 /**
  * One row for every list: the order (a chip that opens the choice), "favourites first", and the
@@ -52,16 +50,12 @@ fun ListViewBar(kind: ListKind, view: ListView, modifier: Modifier = Modifier, l
     // remembered after the app is closed, or only while it is open – as set for this list
     fun set(v: ListView) = g.settings.setView(kind, v)
     var open by remember { mutableStateOf(false) }
-    Row(
-        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    ChipLine(modifier) {
         leading()
         Box {
             AssistChip(
                 onClick = { open = true },
-                label = { Text(kind.titleOf(view.order)) },
+                label = { Swapping(kind.titleOf(view.order), swap = Swap.RISE) { Text(it) } },
                 leadingIcon = { Icon(Icons.Filled.Sort, tr("Сортировка"), Modifier.size(18.dp)) },
             )
             DropdownMenu(open, { open = false }) {
@@ -93,10 +87,9 @@ fun ListViewBar(kind: ListKind, view: ListView, modifier: Modifier = Modifier, l
             }
         }
         // back to the usual order without filters, in one tap: a small cross right after the order
-        if (view != kind.default) AssistChip(
-            onClick = { set(kind.default) },
-            label = { Icon(Icons.Filled.Close, tr("Сбросить"), Modifier.size(18.dp)) },
-        )
+        SideSlot(view != kind.default) {
+            AssistChip(onClick = { set(kind.default) }, label = { Icon(Icons.Filled.Close, tr("Сбросить"), Modifier.size(18.dp)) })
+        }
         if (kind.favoritesFirst) FilterChip(
             view.favoritesFirst, { set(view.copy(favoritesFirst = !view.favoritesFirst)) },
             label = { Text(tr("Сначала избранные")) },
@@ -304,8 +297,10 @@ fun titleRanks(library: List<TrackInfo>): Map<String, Int> {
 /** Shown when the filters leave nothing: the row of filters stays above it, so they can be undone. */
 @Composable
 fun NothingMatches(modifier: Modifier = Modifier) {
-    app.malachite.player.ui.components.NoteCard(
-        tr("Ничего не подходит под выбранные фильтры"),
-        modifier.padding(horizontal = app.malachite.player.ui.components.Edge.side, vertical = 8.dp),
-    )
+    app.malachite.player.ui.components.Arriving {
+        app.malachite.player.ui.components.NoteCard(
+            tr("Ничего не подходит под выбранные фильтры"),
+            modifier.padding(horizontal = app.malachite.player.ui.components.Edge.side, vertical = 8.dp),
+        )
+    }
 }

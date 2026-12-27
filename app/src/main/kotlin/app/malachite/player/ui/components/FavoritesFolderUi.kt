@@ -171,7 +171,7 @@ fun FavoritesFolderState(st: FavoritesFolder.Status) {
                     tr("Копирую ${minOf(st.done + 1, st.total)} из ${st.total}: ${st.now}"),
                     style = small, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-                LinearProgressIndicator(progress = { if (st.total > 0) st.done.toFloat() / st.total else 0f }, modifier = Modifier.fillMaxWidth())
+                app.malachite.player.ui.components.GlidingBar(if (st.total > 0) st.done.toFloat() / st.total else 0f)
             }
             st.folder.isNotEmpty() -> Text(tr("В папке ${st.copies} песен • ${sizeText(st.bytes)}"), style = small)
             else -> Text(tr("Готовлю папку…"), style = small, color = dim)
@@ -252,7 +252,7 @@ fun FavoritesTransferProgress(t: FavoritesTransfer.State) {
         if (t.zip) tr("Упаковываю ${t.done} из ${t.total}: ${t.now}") else tr("Переношу ${minOf(t.done + 1, t.total)} из ${t.total}: ${t.now}"),
         style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
-    LinearProgressIndicator(progress = { if (t.total > 0) t.done.toFloat() / t.total else 0f }, modifier = Modifier.fillMaxWidth())
+    app.malachite.player.ui.components.GlidingBar(if (t.total > 0) t.done.toFloat() / t.total else 0f)
     OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { g.favoritesTransfer.stop() }) { Text(tr("Остановить")) }
 }
 

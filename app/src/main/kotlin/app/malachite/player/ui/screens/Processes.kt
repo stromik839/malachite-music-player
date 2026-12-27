@@ -57,7 +57,7 @@ fun ProcessesScreen() {
             if (heal.running != null || heal.queued.isNotEmpty()) {
                 Text(tr("Выполняется: ${heal.running?.let { HealingEngine.title(it) } ?: "…"}"), fontWeight = FontWeight.SemiBold)
                 val p = heal.progress
-                LinearProgressIndicator(progress = { if (p != null && p.total > 0) p.done.toFloat() / p.total else 0f }, modifier = Modifier.fillMaxWidth())
+                app.malachite.player.ui.components.GlidingBar(if (p != null && p.total > 0) p.done.toFloat() / p.total else 0f)
                 p?.let { Text("${it.done} / ${it.total}: ${it.message}", style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 if (heal.queued.isNotEmpty()) Text(tr("В очереди: ") + heal.queued.joinToString { HealingEngine.title(it) }, style = MaterialTheme.typography.bodySmall)
                 Buttons {
@@ -79,7 +79,7 @@ fun ProcessesScreen() {
         Group(tr("Поиск и добавление музыки")) {
             if (scan.running) {
                 Text(scan.message.ifBlank { tr("Работаю…") }, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                LinearProgressIndicator(progress = { if (scan.total > 0) scan.done.toFloat() / scan.total else 0f }, modifier = Modifier.fillMaxWidth())
+                app.malachite.player.ui.components.GlidingBar(if (scan.total > 0) scan.done.toFloat() / scan.total else 0f)
                 if (scan.total > 0) Text("${scan.done} / ${scan.total}", style = MaterialTheme.typography.bodySmall)
             } else Hint(tr("Главная папка сейчас не перечитывается."))
         }
@@ -94,7 +94,7 @@ fun ProcessesScreen() {
             if (downloads.isEmpty()) Hint(tr("Сейчас ничего не скачивается."))
             downloads.forEach { (id, title, progress) ->
                 Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (progress >= 0f) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                if (progress >= 0f) app.malachite.player.ui.components.GlidingBar(progress)
                 else LinearProgressIndicator(Modifier.fillMaxWidth())
                 androidx.compose.material3.OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { stopDownload(id) }) { Text(tr("Остановить")) }
             }
@@ -112,7 +112,7 @@ private fun DraftRow(d: SyncDraft) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(d.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (d.artist.isNotBlank()) Text(d.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        LinearProgressIndicator(progress = { d.fraction }, modifier = Modifier.fillMaxWidth())
+        app.malachite.player.ui.components.GlidingBar(d.fraction)
         Text(
             when {
                 d.cursor >= d.total -> tr("Всё отмечено — осталось проверить и сохранить")

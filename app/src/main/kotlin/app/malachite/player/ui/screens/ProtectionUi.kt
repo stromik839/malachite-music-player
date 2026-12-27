@@ -147,7 +147,7 @@ fun UnlockScreen() {
             PasswordField(password, { password = it; wrong = false }, tr("Пароль"), ::submit)
             if (wrong) Text(tr("Пароль не подходит"), color = MaterialTheme.colorScheme.error)
             Button(onClick = ::submit, enabled = !busy && password.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
-                if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text(tr("Открыть"))
+                if (busy) app.malachite.player.ui.components.BusyDots(size = 24.dp) else Text(tr("Открыть"))
             }
             if (fingerprint) {
                 OutlinedButton(onClick = ::useFingerprint, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
@@ -200,7 +200,7 @@ fun ProtectionGroupContent() {
     )
     work?.let { w ->
         Text(w.title, fontWeight = FontWeight.SemiBold)
-        LinearProgressIndicator(progress = { if (w.total > 0) w.done.toFloat() / w.total else 0f }, modifier = Modifier.fillMaxWidth())
+        app.malachite.player.ui.components.GlidingBar(if (w.total > 0) w.done.toFloat() / w.total else 0f)
         Text("${w.done} / ${w.total}  ${w.item}", style = MaterialTheme.typography.bodySmall)
     }
     when (state) {

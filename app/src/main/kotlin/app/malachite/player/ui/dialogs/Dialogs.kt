@@ -408,7 +408,7 @@ private fun LyricsSearchDialog(t: TrackInfo, close: () -> Unit) {
                     TextButton(onClick = { own = true }) { Text(tr("Вставить свой")) }
                 }
                 if (offline) Text(tr("Нет интернета. Поиск начнётся сам, как только появится связь."), style = MaterialTheme.typography.bodySmall)
-                if (busy) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                if (busy) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { app.malachite.player.ui.components.BusyDots() }
                 val list = results.orEmpty()
                 if (!busy && results != null && list.isEmpty()) Text(tr("Не найдено. Можно вставить текст вручную и синхронизировать его кнопкой."))
                 LazyColumn(Modifier.heightIn(max = 320.dp)) {

@@ -273,7 +273,7 @@ internal fun Ranked(cover: TrackInfo?, title: String, subtitle: String, count: I
                 Text(count.toString(), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.End, modifier = Modifier.width(48.dp))
             }
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            LinearProgressIndicator(progress = { count.toFloat() / max }, modifier = Modifier.fillMaxWidth())
+            app.malachite.player.ui.components.GlidingBar(count.toFloat() / max, grow = true)
         }
     }
 }
@@ -286,6 +286,6 @@ private fun Meter(label: String, value: String, fraction: Float) {
             Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        LinearProgressIndicator(progress = { fraction.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+        app.malachite.player.ui.components.GlidingBar(fraction.coerceIn(0f, 1f), grow = true)
     }
 }

@@ -1,5 +1,11 @@
 package app.malachite.player.ui.nowplaying
 
+import app.malachite.player.ui.components.rememberSongSwap
+import app.malachite.player.ui.components.gliding
+import app.malachite.player.ui.components.Swapping
+import app.malachite.player.ui.components.PlayPauseIcon
+import app.malachite.player.ui.components.LocalMotion
+import app.malachite.player.ui.components.Heart
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.contentDescription
@@ -69,7 +75,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilterChip
+import app.malachite.player.ui.components.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -271,6 +277,10 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
             react = settings.visualizerReact,
             sensitivity = settings.visualizerSensitivity,
             fall = settings.visualizerFall,
+            move = settings.visualizerMotion,
+            bounce = settings.visualizerBounce,
+            ripple = settings.visualizerRipple,
+            squash = settings.visualizerSquash,
             flare = settings.visualizerFlare,
             flareStrength = settings.visualizerFlareStrength,
             flareLook = FlareLook(
@@ -311,14 +321,18 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
     // the artist's name and the heart flow with the buttons below (they stood in one colour among them)
     val title: @Composable (Int) -> Unit = { lines -> app.malachite.player.ui.theme.FlowAccent(settings.shimmerTitle ?: settings.shimmerPlay) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp).flowing(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(t.displayTitle, style = if (lines > 1) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold, maxLines = lines, overflow = TextOverflow.Ellipsis)
-                Text(t.displayArtist, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable { nav.push(Screen.ArtistDetail(TextFold.strictKey(t.groupArtist))) })
+            // the next song's name comes from the side it lies on in the queue
+            Swapping(t, Modifier.weight(1f), rememberSongSwap(st.index), key = { it.path }, resize = false) { song ->
+                Column(Modifier.fillMaxWidth()) {
+                    Text(song.displayTitle, style = if (lines > 1) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold, maxLines = lines, overflow = TextOverflow.Ellipsis)
+                    Text(song.displayArtist, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickable { nav.push(Screen.ArtistDetail(TextFold.strictKey(song.groupArtist))) })
+                }
             }
             if (online == null) IconButton(onClick = { g.library.toggleFavorite(t.path) }, Modifier.offset(x = ICON_MARGIN)) {
-                Icon(if (fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, tr("Избранное"), tint = MaterialTheme.colorScheme.primary)
+                // each song has its own heart: another song's one is simply there, only a tap makes it beat
+                androidx.compose.runtime.key(t.path) { Heart(fav, tr("Избранное")) }
             }
         }
     } }
@@ -359,7 +373,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 ),
             ) {
-                Icon(if (st.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (st.isPlaying) tr("Пауза") else tr("Играть"), Modifier.size(40.dp))
+                PlayPauseIcon(st.isPlaying, if (st.isPlaying) tr("Пауза") else tr("Играть"), 40.dp)
             }
             IconButton(onClick = { g.player.next() }) { Icon(Icons.Filled.SkipNext, tr("Дальше"), Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary) }
             ModeButton(
@@ -987,15 +1001,21 @@ private fun speedLabel(v: Float): String = (if (v == v.toInt().toFloat()) v.toIn
 fun QueueSheet(st: PlayerUiState, onDismiss: () -> Unit) {
     val g = MalachiteApp.graph
     val state = rememberLazyListState(initialFirstVisibleItemIndex = (st.index - 2).coerceAtLeast(0))
+    // a song may be in the queue twice: its rows are told apart by which one it is
+    val rows = remember(st.queue) { app.malachite.player.ui.components.uniqueKeys(st.queue) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Text(tr("Очередь • ${st.queue.size}"), Modifier.padding(horizontal = 20.dp, vertical = 6.dp), style = MaterialTheme.typography.titleMedium)
+        app.malachite.player.ui.components.RollingText(tr("Очередь • ${st.queue.size}"), MaterialTheme.typography.titleMedium, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
         LazyColumn(Modifier.fillMaxWidth().height(480.dp), state = state) {
-            itemsIndexed(st.queue) { i, path ->
+            itemsIndexed(st.queue, key = { i, _ -> rows[i] }) { i, path ->
                 val t = g.library.track(path)
                 val current = i == st.index
+                val mark = MaterialTheme.colorScheme.secondaryContainer
+                val lit = androidx.compose.animation.core.animateFloatAsState(
+                    if (current) 1f else 0f, if (LocalMotion.current) tween(260) else androidx.compose.animation.core.snap(), label = "current",
+                )
                 Row(
-                    Modifier.fillMaxWidth().clickable { g.player.skipTo(i) }
-                        .background(if (current) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface.copy(alpha = 0f))
+                    gliding().fillMaxWidth().clickable { g.player.skipTo(i) }
+                        .drawBehind { if (lit.value > 0f) drawRect(mark.copy(alpha = mark.alpha * lit.value)) }
                         .padding(start = 20.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -1160,7 +1180,7 @@ private fun ModeButton(
                     .clip(CircleShape)
                     .background(accent.copy(alpha = 0.2f)),
             )
-            Icon(icon, label, tint = androidx.compose.ui.graphics.lerp(dim, accent, k))
+            Swapping(icon, resize = false) { Icon(it, label, tint = androidx.compose.ui.graphics.lerp(dim, accent, k)) }
             Box(
                 Modifier.align(Alignment.BottomCenter)
                     .padding(bottom = 3.dp)
@@ -1208,8 +1228,8 @@ private fun RecordDialog(t: TrackInfo, position: () -> Long, close: () -> Unit, 
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 // which end is being chosen in the list below
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.FilterChip(!choosingEnd, { choosingEnd = false }, label = { Text(tr("Начало: ") + if (from < 0) tr("сейчас") else mmss(lines[from].startMs)) })
-                    androidx.compose.material3.FilterChip(choosingEnd, { choosingEnd = true }, label = { Text(tr("Конец: ") + if (to < 0) tr("конец песни") else mmss(lines[to].startMs)) })
+                    app.malachite.player.ui.components.FilterChip(!choosingEnd, { choosingEnd = false }, label = { Text(tr("Начало: ") + if (from < 0) tr("сейчас") else mmss(lines[from].startMs)) })
+                    app.malachite.player.ui.components.FilterChip(choosingEnd, { choosingEnd = true }, label = { Text(tr("Конец: ") + if (to < 0) tr("конец песни") else mmss(lines[to].startMs)) })
                 }
                 Row(
                     Modifier.fillMaxWidth().clickable { if (choosingEnd) to = -1 else from = -1 }.padding(vertical = 6.dp),
@@ -1270,7 +1290,7 @@ private fun RecordDialog(t: TrackInfo, position: () -> Long, close: () -> Unit, 
                 TextButton(onClick = { close(); showLyrics(); LyricsGuide.adjusting = true }) { Text(tr("Размер текста, место строки, сдвиг звука…")) }
                 Text(tr("Кадров в секунду"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (f in listOf(30, 60, 90)) androidx.compose.material3.FilterChip(settings.recordFps == f, { g.settings.update { it.copy(recordFps = f) } }, label = { Text("$f") })
+                    for (f in listOf(30, 60, 90)) app.malachite.player.ui.components.FilterChip(settings.recordFps == f, { g.settings.update { it.copy(recordFps = f) } }, label = { Text("$f") })
                 }
                 Text(tr("Видео рисуется кадр за кадром в фоне, телефоном можно пользоваться; в конце придёт уведомление. 90 — самое плавное, 60 и 30 — меньше файл, их охотнее берут мессенджеры."), style = MaterialTheme.typography.bodySmall)
             }

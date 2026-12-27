@@ -90,21 +90,25 @@ enum class IconColor(val title: String) {
  * [size]: by how much a font is drawn bigger or smaller, so that all look about the same size.
  */
 @Serializable
-enum class FontChoice(val title: String, val res: Int = 0, val size: Float = 1f) {
+enum class FontChoice(val title: String, val res: Int = 0, val size: Float = 1f, /** Met everywhere: offered after the others, on request. */ val known: Boolean = false) {
+    SINISTRE("Sinistre", R.font.sinistre, 1.10f), FUNEVER("Funever", R.font.funever, 1.04f), MARTIAN("Martian Grotesk", R.font.martian_grotesk, 0.94f),
+    BRYGADA("Brygada 1918", R.font.brygada, 1.12f), TEKTUR("Tektur", R.font.tektur, 0.97f), SHANTELL("Shantell Sans", R.font.shantell),
+    LYTKIN("Lytkin", R.font.lytkin, 0.97f), AKT("Akt", R.font.akt, 1.04f), YSABEAU("Ysabeau Office", R.font.ysabeau_office, 1.15f),
+    FFWD("FFWD Mono", R.font.ffwd_mono, 0.97f), MARTIAN_MONO("Martian Mono", R.font.martian_mono, 0.86f),
     SYSTEM(tr("Системный")), SANS(tr("Без засечек")), SERIF(tr("С засечками")), MONO(tr("Моноширинный")), CURSIVE(tr("Рукописный")),
-    UNBOUNDED("Unbounded", R.font.unbounded, 0.84f), RUBIK("Rubik", R.font.rubik), NUNITO("Nunito", R.font.nunito, 1.05f),
-    COMFORTAA("Comfortaa", R.font.comfortaa, 0.94f), OSWALD("Oswald", R.font.oswald, 0.97f), LORA("Lora", R.font.lora, 1.03f),
-    JETBRAINS("JetBrains Mono", R.font.jetbrains_mono, 0.94f), CAVEAT("Caveat", R.font.caveat, 1.25f),
+    UNBOUNDED("Unbounded", R.font.unbounded, 0.84f, true), RUBIK("Rubik", R.font.rubik, 1f, true), NUNITO("Nunito", R.font.nunito, 1.05f, true),
+    COMFORTAA("Comfortaa", R.font.comfortaa, 0.94f, true), OSWALD("Oswald", R.font.oswald, 0.97f, true), LORA("Lora", R.font.lora, 1.03f, true),
+    JETBRAINS("JetBrains Mono", R.font.jetbrains_mono, 0.94f, true), CAVEAT("Caveat", R.font.caveat, 1.25f, true),
     CUSTOM(tr("Свой файл шрифта")),
 }
 
 /** The places of the app that have a font of their own; [picked]: the one chosen for them together with the others. */
 @Serializable
 enum class FontPlace(val title: String, val about: String, val picked: FontChoice) {
-    HEAD(tr("Заголовки"), tr("Названия экранов, разделов, исполнителей и альбомов"), FontChoice.UNBOUNDED),
-    NAME(tr("Песни и кнопки"), tr("Названия песен и настроек, надписи на кнопках"), FontChoice.RUBIK),
-    TEXT(tr("Подписи"), tr("Исполнитель под песней, пояснения, ответы в помощи"), FontChoice.NUNITO),
-    TIME(tr("Время и числа"), tr("Минуты под полосой перемотки, скорость, номера песен"), FontChoice.JETBRAINS),
+    HEAD(tr("Заголовки"), tr("Названия экранов, разделов, исполнителей и альбомов"), FontChoice.SINISTRE),
+    NAME(tr("Песни и кнопки"), tr("Названия песен и настроек, надписи на кнопках"), FontChoice.LYTKIN),
+    TEXT(tr("Подписи"), tr("Исполнитель под песней, пояснения, ответы в помощи"), FontChoice.YSABEAU),
+    TIME(tr("Время и числа"), tr("Минуты под полосой перемотки, скорость, номера песен"), FontChoice.FFWD),
 }
 
 @Serializable
@@ -182,6 +186,10 @@ enum class VisualizerStyle(val title: String) {
     /** No bars: the line being sung and the next one, in the visualizer's place. */
     LYRICS(tr("Строки песни")),
 }
+
+/** How the visualizer moves. */
+@Serializable
+enum class VisualizerMotion(val title: String) { JUMP(tr("Подпрыгивает")), FALL(tr("Взлетает и падает")) }
 
 /** What the visualizer follows. */
 @Serializable
@@ -515,6 +523,13 @@ data class AppSettings(
     /** How high the bars go for the same sound (1: as measured). */
     val visualizerSensitivity: Float = 1f,
     /** How fast the bars fall back (1: like a dropped thing; less: slower, more: faster). */
+    /** How the bars move: thrown up by every beat like a ball, or up at once and falling. */
+    val visualizerMotion: VisualizerMotion = VisualizerMotion.JUMP,
+    /** How much they hop again when they land (0…1), and how far a hit runs along the neighbours (0…1). */
+    val visualizerBounce: Float = 0.6f,
+    val visualizerRipple: Float = 0.5f,
+    /** Thrown up they stretch and get narrower, landing they squash and spread. */
+    val visualizerSquash: Boolean = true,
     val visualizerFall: Float = 1f,
     /** The loudest moments of a song light the visualizer up (brighter, richer colours, a little bigger). */
     val visualizerFlare: Boolean = true,

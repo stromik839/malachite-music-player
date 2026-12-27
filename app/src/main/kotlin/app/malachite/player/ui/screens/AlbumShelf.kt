@@ -1,5 +1,6 @@
 package app.malachite.player.ui.screens
 
+import androidx.compose.ui.draw.drawBehind
 import app.malachite.player.ui.components.songsCount
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
@@ -38,7 +39,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
+import app.malachite.player.ui.components.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -76,6 +77,14 @@ import app.malachite.player.ui.LocalNavigator
 import app.malachite.player.ui.Screen
 import app.malachite.player.ui.components.CoverImage
 import app.malachite.player.ui.components.EmptyState
+import app.malachite.player.ui.components.LocalMotion
+import app.malachite.player.ui.components.Popping
+import app.malachite.player.ui.components.SideSlot
+import app.malachite.player.ui.components.TurnedMark
+import app.malachite.player.ui.components.WhileChoosing
+import app.malachite.player.ui.components.gliding
+import app.malachite.player.ui.components.placeOf
+import app.malachite.player.ui.components.rememberChooseTurn
 import kotlinx.coroutines.launch
 
 /** Songs without an album of their own: kept out of the grid of albums, behind one tile. */
@@ -121,33 +130,37 @@ fun AlbumsScreen() {
     val batch = { albumsActions(nav, albums.filter { it.key in sel }, done = { sel.close() }) }
     Column(Modifier.fillMaxSize()) {
         val byKey = remember(albums) { albums.associateBy { it.key } }
-        if (sel.active) app.malachite.player.ui.components.SelectionBar(
-            sel, keys, remember(albums) { groupPicks(albums, { it.key }, { it.tracks }) },
-            remember(byKey) {
-                app.malachite.player.ui.components.ByName(listOf(
-                    tr("Исполнитель") to { k: String -> listOfNotNull(byKey[k]?.artist) },
-                    tr("Альбом") to { k: String -> listOfNotNull(byKey[k]?.title) },
-                ))
-            },
-            batch,
-            // all the albums of one artist, of one year
-            groups = remember(albums) {
-                listOf(
-                    app.malachite.player.ui.components.GroupChoice(tr("Исполнитель")) {
-                        albums.groupBy { it.artist }.map { (name, als) -> name to als.map { it.key } }.sortedBy { app.malachite.core.text.TextFold.strictKey(it.first) }
-                    },
-                    app.malachite.player.ui.components.GroupChoice(tr("Год")) {
-                        albums.filter { it.year.isNotBlank() }.groupBy { it.year }.map { (y, als) -> y to als.map { it.key } }.sortedByDescending { it.first }
-                    },
-                )
-            },
-        )
+        WhileChoosing(sel) {
+            app.malachite.player.ui.components.SelectionBar(
+                sel, keys, remember(albums) { groupPicks(albums, { it.key }, { it.tracks }) },
+                remember(byKey) {
+                    app.malachite.player.ui.components.ByName(listOf(
+                        tr("Исполнитель") to { k: String -> listOfNotNull(byKey[k]?.artist) },
+                        tr("Альбом") to { k: String -> listOfNotNull(byKey[k]?.title) },
+                    ))
+                },
+                batch,
+                // all the albums of one artist, of one year
+                groups = remember(albums) {
+                    listOf(
+                        app.malachite.player.ui.components.GroupChoice(tr("Исполнитель")) {
+                            albums.groupBy { it.artist }.map { (name, als) -> name to als.map { it.key } }.sortedBy { app.malachite.core.text.TextFold.strictKey(it.first) }
+                        },
+                        app.malachite.player.ui.components.GroupChoice(tr("Год")) {
+                            albums.filter { it.year.isNotBlank() }.groupBy { it.year }.map { (y, als) -> y to als.map { it.key } }.sortedByDescending { it.first }
+                        },
+                    )
+                },
+            )
+        }
+        val turn = rememberChooseTurn(sel.active)
         val gridState = app.malachite.player.ui.rememberPlaceGridState("albums")
         var menuFor by remember { mutableStateOf<String?>(null) }
         app.malachite.player.ui.components.SelectionMenu(menuFor != null, { menuFor = null }, tr("Выбрано: ${sel.size}"), batch)
         ListViewBar(app.malachite.player.data.ListKind.ALBUMS, view) {
-            if (!sel.active && albums.size > 1) AssistChip(onClick = { sel.start() }, label = { Text(tr("Выбрать")) },
-                leadingIcon = { Icon(Icons.Filled.CheckBox, null, Modifier.size(18.dp)) })
+            SideSlot(!sel.active && albums.size > 1) {
+                AssistChip(onClick = { sel.start() }, label = { Text(tr("Выбрать")) }, leadingIcon = { Icon(Icons.Filled.CheckBox, null, Modifier.size(18.dp)) })
+            }
         }
         LazyVerticalGrid(
             gridCells(),
@@ -155,16 +168,17 @@ fun AlbumsScreen() {
             state = gridState, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
         ) {
             // with a filter on, only the albums it leaves
-            if (loose.isNotEmpty() && view.filters.isEmpty()) item(key = "\u0000no-album") { NoAlbumCard(loose) { nav.push(Screen.NoAlbum) } }
+            if (loose.isNotEmpty() && view.filters.isEmpty()) item(key = "\u0000no-album") { Box(gliding()) { NoAlbumCard(loose) { nav.push(Screen.NoAlbum) } } }
             // inside the grid (it takes the whole height): what to do when nothing is left
             if (albums.isEmpty() && view.filters.isNotEmpty()) item(key = "\u0000nothing", span = { GridItemSpan(maxLineSpan) }) {
                 if (app.malachite.player.data.Narrow.FAVORITE in view.filters && view.filters.size == 1) {
-                    app.malachite.player.ui.components.NoteCard(tr("Избранных альбомов пока нет. Удерживайте альбом, чтобы добавить его в избранное или закрепить."), Modifier.padding(8.dp))
-                } else NothingMatches()
+                    app.malachite.player.ui.components.NoteCard(tr("Избранных альбомов пока нет. Удерживайте альбом, чтобы добавить его в избранное или закрепить."), gliding().padding(8.dp))
+                } else NothingMatches(gliding())
             }
-            items(albums, key = { it.key }) { a ->
+            itemsIndexed(albums, key = { _, a -> a.key }) { i, a ->
                 AlbumGridItem(
-                    a, pinned = a.key in shelf.pinnedAlbums, favorite = a.key in shelf.favoriteAlbums,
+                    modifier = gliding(), turn = turn, place = remember(sel.active) { gridState.placeOf(i) },
+                    a = a, pinned = a.key in shelf.pinnedAlbums, favorite = a.key in shelf.favoriteAlbums,
                     chosen = if (sel.active) a.key in sel else null,
                     onChoose = { sel.start(a.key) }, batch = batch,
                     onClick = { if (sel.active) sel.toggle(a.key) else nav.push(Screen.AlbumDetail(a.key)) },
@@ -181,24 +195,26 @@ fun AlbumsScreen() {
  */
 @Composable
 private fun AlbumGridItem(
+    modifier: Modifier, turn: app.malachite.player.ui.components.ChooseTurn, place: Int,
     a: Album, pinned: Boolean, favorite: Boolean,
     chosen: Boolean? = null, onChoose: () -> Unit = {}, batch: () -> List<app.malachite.player.ui.components.MenuAction> = { emptyList() },
     onClick: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
-    Box {
+    Box(modifier) {
         // while choosing, holding and sliding belongs to the grid (and its menu is for all chosen)
         Column(Modifier.then(app.malachite.player.ui.components.A11yGroup).combinedClickable(onClick = onClick, onLongClick = if (chosen != null) null else ({ menu = true })).padding(8.dp)) {
             Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
                 CoverImage(a.cover, Modifier.fillMaxSize(), size = 400.dp, corner = 14.dp, sizePx = 400)
-                if (chosen != null) ChosenMark(chosen, Modifier.align(Alignment.TopStart))
-                if (pinned || favorite) {
-                    Row(
-                        Modifier.align(Alignment.TopEnd).padding(6.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f), CircleShape).padding(horizontal = 6.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        if (pinned) Icon(Icons.Filled.PushPin, tr("Закреплён"), Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-                        if (favorite) Icon(Icons.Filled.Favorite, tr("В избранном"), Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                TurnedMark(turn, place, Modifier.align(Alignment.TopStart)) { ChosenMark(chosen == true) }
+                Box(Modifier.align(Alignment.TopEnd)) {
+                    Popping(pinned || favorite) {
+                        Row(
+                            Modifier.padding(6.dp).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f), CircleShape).padding(horizontal = 6.dp, vertical = 4.dp),
+                        ) {
+                            SideSlot(pinned) { Icon(Icons.Filled.PushPin, tr("Закреплён"), Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary) }
+                            SideSlot(favorite, before = if (pinned) 4.dp else 0.dp) { Icon(Icons.Filled.Favorite, tr("В избранном"), Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary) }
+                        }
                     }
                 }
             }
@@ -209,16 +225,18 @@ private fun AlbumGridItem(
     }
 }
 
-/** The round mark in the corner of a chosen (or not yet chosen) tile. */
+/** The round mark in the corner of a chosen (or not yet chosen) tile: chosen, it fills from its middle and the tick swells out. */
 @Composable
 fun ChosenMark(chosen: Boolean, modifier: Modifier = Modifier) {
+    val full = MaterialTheme.colorScheme.primary
+    val empty = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f)
+    val k = androidx.compose.animation.core.animateFloatAsState(
+        if (chosen) 1f else 0f, if (LocalMotion.current) androidx.compose.animation.core.tween(180) else androidx.compose.animation.core.snap(), label = "mark",
+    )
     Box(
-        modifier.padding(6.dp).size(26.dp).clip(CircleShape)
-            .background(if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface.copy(alpha = 0.75f)),
+        modifier.padding(6.dp).size(26.dp).clip(CircleShape).drawBehind { drawRect(empty); if (k.value > 0f) drawCircle(full, size.minDimension / 2f * k.value) },
         contentAlignment = Alignment.Center,
-    ) {
-        if (chosen) Icon(Icons.Filled.Check, tr("Выбрано"), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimary)
-    }
+    ) { Popping(chosen) { Icon(Icons.Filled.Check, tr("Выбрано"), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimary) } }
 }
 
 /** What can be done with several chosen albums: as albums (pin, favourite) and as their songs. */
@@ -287,7 +305,7 @@ private fun RenameAlbumDialog(a: Album, onDismiss: () -> Unit, onRenamed: (Strin
                 Text(tr("Название записывается в каждый файл альбома, файлы переедут в папку с новым именем."),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (busy) {
-                    LinearProgressIndicator(progress = { if (a.tracks.isEmpty()) 0f else done.toFloat() / a.tracks.size }, modifier = Modifier.fillMaxWidth())
+                    app.malachite.player.ui.components.GlidingBar(if (a.tracks.isEmpty()) 0f else done.toFloat() / a.tracks.size)
                     Text("$done / ${a.tracks.size}", style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -371,10 +389,13 @@ fun NoAlbumScreen() {
     val batch = { songsActions(nav, songs.filter { it.path in sel }, done = { sel.close() }) }
     Column(Modifier.fillMaxSize()) {
     val byPath = remember(songs) { songs.associateBy { it.path } }
-    if (sel.active) app.malachite.player.ui.components.SelectionBar(
-        sel, keys, remember(songs) { songPicks(songs) }, remember(byPath) { songsByName { byPath[it] } }, batch,
-        groups = remember(songs) { songGroups(songs) },
-    )
+    WhileChoosing(sel) {
+        app.malachite.player.ui.components.SelectionBar(
+            sel, keys, remember(songs) { songPicks(songs) }, remember(byPath) { songsByName { byPath[it] } }, batch,
+            groups = remember(songs) { songGroups(songs) },
+        )
+    }
+    val turn = rememberChooseTurn(sel.active)
     val gridState = app.malachite.player.ui.rememberPlaceGridState("songs")
     var menuFor by remember { mutableStateOf<String?>(null) }
     app.malachite.player.ui.components.SelectionMenu(menuFor != null, { menuFor = null }, tr("Выбрано: ${sel.size}"), batch)
@@ -389,14 +410,15 @@ fun NoAlbumScreen() {
             var menu by remember { mutableStateOf(false) }
             val playing by remember(t.path) { androidx.compose.runtime.derivedStateOf { playingPath.value == t.path } }
             val chosen = if (sel.active) t.path in sel else null
-            Box {
+            val place = remember(sel.active) { gridState.placeOf(i + 1) }
+            Box(gliding()) {
                 Column(Modifier.then(app.malachite.player.ui.components.A11yGroup).combinedClickable(
                     onClick = { if (chosen != null) sel.toggle(t.path) else g.player.play(songs, i) },
                     onLongClick = if (chosen != null) null else ({ menu = true }),
                 ).padding(8.dp)) {
                     Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
                         CoverImage(t, Modifier.fillMaxSize(), size = 400.dp, corner = 14.dp, sizePx = 400)
-                        if (chosen != null) ChosenMark(chosen, Modifier.align(Alignment.TopStart))
+                        TurnedMark(turn, place, Modifier.align(Alignment.TopStart)) { ChosenMark(chosen == true) }
                     }
                     Text(
                         t.displayTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,

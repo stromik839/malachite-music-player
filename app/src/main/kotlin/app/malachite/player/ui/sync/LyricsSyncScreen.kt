@@ -31,7 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import app.malachite.player.ui.components.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -243,7 +243,7 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(tr("Есть незаконченная синхронизация"), fontWeight = FontWeight.SemiBold)
-                        LinearProgressIndicator(progress = { d.fraction }, modifier = Modifier.fillMaxWidth())
+                        app.malachite.player.ui.components.GlidingBar(d.fraction)
                         Text(
                             if (d.wordMode) tr("Отмечено слов: ${d.cursor} из ${d.total}") else tr("Отмечено строк: ${d.cursor} из ${d.total}"),
                             style = MaterialTheme.typography.bodySmall,

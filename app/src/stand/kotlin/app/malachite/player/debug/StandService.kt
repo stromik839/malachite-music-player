@@ -102,6 +102,21 @@ class StandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStore
     private var sound: SilentSong? = null
     private val answers by lazy { File(filesDir, "stand.log") }
 
+    /** Puts the song asked for on, without a sound. */
+    private fun putOn(i: Intent): String {
+        val g = MalachiteApp.graph
+        sound?.stop()
+        val q = i.getStringExtra("song") ?: ""
+        val all = g.library.tracks.value
+        val t = all.firstOrNull { it.path.contains(q, true) || it.displayTitle.contains(q, true) } ?: throw IllegalStateException("no song: $q")
+        val song = SilentSong(File(g.library.root, t.path), i.getIntExtra("at", 0).toLong(), i.getBooleanExtra("play", true))
+        sound = song
+        g.player.stand = { song.positionMs() }
+        g.player.standState(PlayerUiState(connected = true, currentPath = t.path, isPlaying = song.playing, durationMs = t.durationMs, queue = all.map { it.path }, index = all.indexOf(t)))
+        song.start()
+        return t.path
+    }
+
     override fun onCreate() {
         saved.performAttach()
         saved.performRestore(null)
@@ -169,19 +184,7 @@ class StandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStore
                 u.run(i.getIntExtra("ms", 900).toLong())
                 s
             }
-            "song" -> {
-                sound?.stop()
-                val q = i.getStringExtra("song") ?: ""
-                val all = g.library.tracks.value
-                val t = all.firstOrNull { it.path.contains(q, true) || it.displayTitle.contains(q, true) } ?: throw IllegalStateException("no song: $q")
-                val song = SilentSong(File(g.library.root, t.path), i.getIntExtra("at", 0).toLong(), i.getBooleanExtra("play", true))
-                sound = song
-                g.player.stand = { song.positionMs() }
-                g.player.standState(PlayerUiState(connected = true, currentPath = t.path, isPlaying = song.playing, durationMs = t.durationMs, queue = all.map { it.path }, index = all.indexOf(t)))
-                song.start()
-                u?.run(i.getIntExtra("ms", 1200).toLong())
-                t.path
-            }
+            "song" -> { val path = putOn(i); u?.run(i.getIntExtra("ms", 1200).toLong()); path }
             "nosong" -> { sound?.stop(); g.player.standState(PlayerUiState(connected = true)); u?.run(600); "none" }
             "tap" -> { u!!.touch(listOf(i.getIntExtra("x", 0) to i.getIntExtra("y", 0)), i.getIntExtra("hold", 40).toLong()); u.run(i.getIntExtra("ms", 700).toLong()); "tap" }
             "swipe" -> {
@@ -244,7 +247,23 @@ class StandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStore
                 val dir = File(filesDir, "shots").also { it.mkdirs() }
                 val n = i.getIntExtra("n", 16)
                 val every = i.getIntExtra("every", 100).toLong()
-                repeat(n) { k -> u!!.run(every); u.shot(dir.resolve("%s_%03d.png".format(i.getStringExtra("name"), k)), i.getFloatExtra("scale", 0.4f)) }
+                // a touch first (a tap, or a finger going to x2, y2): what it sets going is filmed from its first moment
+                val x = i.getIntExtra("x", -1)
+                if (x >= 0) {
+                    val y = i.getIntExtra("y", 0)
+                    val x2 = i.getIntExtra("x2", x)
+                    val y2 = i.getIntExtra("y2", y)
+                    val path = if (x2 == x && y2 == y) listOf(x to y) else (0..24).map { k -> (x + (x2 - x) * k / 24) to (y + (y2 - y) * k / 24) }
+                    // [along]: pictures of the way of the finger too, every so many steps of it
+                    val along = i.getIntExtra("along", 0)
+                    u!!.touch(path, i.getIntExtra("dur", if (path.size > 1) 400 else 40).toLong(), i.getBooleanExtra("up", true)) { k ->
+                        if (along > 0 && k % along == 0) u.still { u.shot(dir.resolve("%s_a%02d.png".format(i.getStringExtra("name"), k)), i.getFloatExtra("scale", 0.4f)) }
+                    }
+                }
+                // or another song, or play and pause
+                if (i.hasExtra("song")) putOn(i)
+                if (i.hasExtra("toggle")) g.player.standState(g.player.state.value.let { it.copy(isPlaying = !it.isPlaying) })
+                repeat(n) { k -> u!!.run(every); u.still { u.shot(dir.resolve("%s_%03d.png".format(i.getStringExtra("name"), k)), i.getFloatExtra("scale", 0.4f)) } }
                 "film $n"
             }
             // the background video of a song, as the app makes it; quiet: no notification with a vibration at the end
@@ -389,11 +408,16 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
     /** Where the time of the last frame went (ns): telling the changes, the frame itself, what waited on the thread, laying out. */
     private val parts = LongArray(4)
 
+    /** Time that passed while pictures were taken: the app's movements do not notice it. */
+    private var skew = 0L
+
+    suspend fun still(work: suspend () -> Unit) { val t = System.nanoTime(); work(); skew += System.nanoTime() - t }
+
     private suspend fun frame() {
         val a = System.nanoTime()
         Snapshot.sendApplyNotifications()
         val b = System.nanoTime()
-        clock.sendFrame(System.nanoTime())
+        clock.sendFrame(System.nanoTime() - skew)
         val c = System.nanoTime()
         yield(); yield()
         val d = System.nanoTime()
@@ -409,7 +433,7 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
     }
 
     /** A finger that goes through [points] in [ms]. */
-    suspend fun touch(points: List<Pair<Int, Int>>, ms: Long, up: Boolean = true) {
+    suspend fun touch(points: List<Pair<Int, Int>>, ms: Long, up: Boolean = true, each: suspend (Int) -> Unit = {}) {
         val down = SystemClock.uptimeMillis()
         fun send(action: Int, x: Int, y: Int) {
             // a menu that is open lies over the app and takes the touch
@@ -421,7 +445,7 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
         }
         send(MotionEvent.ACTION_DOWN, points[0].first, points[0].second)
         val per = (ms / points.size.coerceAtLeast(1)).coerceAtLeast(1)
-        for (p in points) { run(per); if (points.size > 1) send(MotionEvent.ACTION_MOVE, p.first, p.second) }
+        points.forEachIndexed { k, p -> run(per); if (points.size > 1) send(MotionEvent.ACTION_MOVE, p.first, p.second); each(k) }
         if (up) send(MotionEvent.ACTION_UP, points.last().first, points.last().second)
         frame()
     }
@@ -458,6 +482,8 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
 
     suspend fun shot(file: File, scale: Float) {
         frame()
+        // a picture left from before is not taken for this one
+        while (true) (reader.acquireLatestImage() ?: break).close()
         val s = reader.surface
         val c = s.lockHardwareCanvas()
         c.drawColor(android.graphics.Color.BLACK)

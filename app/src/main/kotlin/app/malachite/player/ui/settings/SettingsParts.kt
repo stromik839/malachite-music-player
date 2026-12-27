@@ -1,5 +1,6 @@
 package app.malachite.player.ui.settings
 
+import app.malachite.player.ui.components.growing
 import app.malachite.player.ui.components.Chips
 import app.malachite.core.i18n.tr
 import androidx.compose.foundation.background
@@ -30,7 +31,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import app.malachite.player.ui.components.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -72,7 +73,8 @@ fun SettingsPage(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // what a switch brings along rolls out, the cards below glide down
+        Column(Modifier.fillMaxWidth().growing().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
             content()
         }
@@ -89,7 +91,7 @@ fun Hint(text: String) = app.malachite.player.ui.components.ExpandableText(text)
 @Composable
 fun SwitchRow(title: String, checked: Boolean, subtitle: String? = null, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (subtitle != null) Hint(subtitle)
         }
@@ -115,7 +117,14 @@ fun <T> RadioRow(title: String, selected: T, value: T, onSelect: (T) -> Unit) {
 fun SliderRow(title: String, value: Float, range: ClosedFloatingPointRange<Float>, label: (Float) -> String, steps: Int = 0, onChange: (Float) -> Unit) {
     var v by remember(value) { mutableFloatStateOf(value) }
     Column {
-        Text("$title: ${label(v)}", style = MaterialTheme.typography.bodyLarge)
+        // what is set on the left, how much of it at the right end, where the slider ends too
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                label(v), Modifier.widthIn(max = 190.dp), style = app.malachite.player.ui.theme.LocalNumbers.current.bodyLarge,
+                color = MaterialTheme.colorScheme.primary, textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            )
+        }
         Slider(v, { v = it }, valueRange = range, steps = steps, onValueChangeFinished = { onChange(v) })
     }
 }
@@ -226,13 +235,16 @@ fun FontChips(selected: FontChoice, file: String?, name: String, pick: (FontChoi
         app.malachite.player.ui.theme.fontProblem(out)?.let { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show() }
         pick(FontChoice.CUSTOM, out.absolutePath)
     }
+    // the fonts one meets everywhere stay behind one more tap (unless one of them is in use)
+    var all by remember { mutableStateOf(selected.known) }
     Chips {
-        FontChoice.entries.forEach { f ->
+        FontChoice.entries.filter { all || !it.known }.forEach { f ->
             val family = remember(f, file) { app.malachite.player.ui.theme.fontFamily(f, if (f == FontChoice.CUSTOM && selected == f) file else null) }
             FilterChip(selected == f, { if (f == FontChoice.CUSTOM) picker.launch(arrayOf("*/*")) else pick(f, null) }, label = {
                 Text(f.title, fontFamily = family, fontSize = MaterialTheme.typography.labelLarge.fontSize * f.size)
             })
         }
+        if (!all) androidx.compose.material3.AssistChip(onClick = { all = true }, label = { Text(tr("Известные шрифты…")) })
     }
 }
 
@@ -250,7 +262,7 @@ fun PlaceFontRow(s: AppSettings, place: FontPlace, up: ((AppSettings) -> AppSett
             font.title, Modifier.padding(start = 12.dp), color = MaterialTheme.colorScheme.primary,
             style = MaterialTheme.typography.bodyLarge.copy(fontFamily = remember(font, file) { app.malachite.player.ui.theme.fontFamily(font, file) }, fontSize = MaterialTheme.typography.labelLarge.fontSize * font.size),
         )
-        Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, Modifier.padding(start = 4.dp).size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        androidx.compose.foundation.layout.Box(Modifier.padding(start = 4.dp)) { app.malachite.player.ui.components.Chevron(open, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
     if (open) FontChips(font, file, "place_${place.name.lowercase()}") { f, path ->
         up {

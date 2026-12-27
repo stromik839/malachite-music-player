@@ -1,5 +1,6 @@
 package app.malachite.player.ui.screens
 
+import app.malachite.player.ui.components.gliding
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.OutlinedButton
 import app.malachite.core.i18n.tr
@@ -283,7 +284,7 @@ fun OnlineScreen(initialQuery: String = "") {
         if (release == null) {
             app.malachite.player.ui.components.Chips(Modifier.padding(horizontal = 12.dp)) {
                 for (k in OnlineCatalog.Kind.entries) {
-                    androidx.compose.material3.FilterChip(kind == k, { kind = k }, label = { Text(kindTitle(k), maxLines = 1) })
+                    app.malachite.player.ui.components.FilterChip(kind == k, { kind = k }, label = { Text(kindTitle(k), maxLines = 1) })
                 }
             }
         }
@@ -341,17 +342,17 @@ fun OnlineScreen(initialQuery: String = "") {
                 item { OnlineHeader(tr("Слушали — играют без интернета (${kept.size})")) }
                 items(kept, key = { "kept|" + it.id }) { song ->
                     val path = app.malachite.player.data.ONLINE_PREFIX + song.id
-                    OnlineRow(
+                    Box(gliding()) { OnlineRow(
                         item = song, playing = player.currentPath == path, sounding = player.currentPath == path && player.isPlaying,
                         progress = null, done = false,
                         onOpen = {}, onPlay = { play(song, kept) }, onDownload = { download(song) },
-                    )
+                    ) }
                 }
             }
             // artists: open one to see (and download) all their songs
             if (opened == null && artists.isNotEmpty()) {
                 item { OnlineHeader(tr("Исполнители")) }
-                items(artists, key = { it.id }) { artist -> ArtistRow(artist) { open(artist) } }
+                items(artists, key = { it.id }) { artist -> Box(gliding()) { ArtistRow(artist) { open(artist) } } }
                 if (kind == OnlineCatalog.Kind.ALL && allArtists.size > artists.size) item {
                     TextButton(onClick = { kind = OnlineCatalog.Kind.ARTISTS }, Modifier.padding(horizontal = 4.dp)) { Text(tr("Все исполнители (${allArtists.size})")) }
                 }
@@ -359,10 +360,10 @@ fun OnlineScreen(initialQuery: String = "") {
             if (opened == null && albums.isNotEmpty()) {
                 item { OnlineHeader(tr("Альбомы и плейлисты")) }
                 items(albums, key = { it.id }) { album ->
-                    OnlineRow(
+                    Box(gliding()) { OnlineRow(
                         item = album, playing = false, sounding = false, progress = null, done = false,
                         onOpen = { open(album) }, onPlay = {}, onDownload = {},
-                    )
+                    ) }
                 }
                 val total = found?.albums.orEmpty().size
                 if (kind == OnlineCatalog.Kind.ALL && total > albums.size) item {
@@ -390,7 +391,7 @@ fun OnlineScreen(initialQuery: String = "") {
             }
             if (whole.isNotEmpty() && opened == null) item { OnlineHeader(tr("Можно слушать целиком")) }
             items(whole, key = { it.id }) { item ->
-                OnlineRow(
+                Box(gliding()) { OnlineRow(
                     item = item,
                     playing = player.currentPath == app.malachite.player.data.ONLINE_PREFIX + item.id,
                     sounding = player.isPlaying,
@@ -399,7 +400,7 @@ fun OnlineScreen(initialQuery: String = "") {
                     onOpen = { open(item) },
                     onPlay = { play(item, whole) },
                     onDownload = { download(item) },
-                )
+                ) }
             }
             val excerptsOpen = showExcerpts || whole.isEmpty()
             if (excerpts.isNotEmpty()) item {
@@ -417,7 +418,7 @@ fun OnlineScreen(initialQuery: String = "") {
                 }
             }
             if (excerptsOpen) items(excerpts, key = { it.id }) { item ->
-                OnlineRow(
+                Box(gliding()) { OnlineRow(
                     item = item,
                     playing = player.currentPath == app.malachite.player.data.ONLINE_PREFIX + item.id,
                     sounding = player.isPlaying,
@@ -426,7 +427,7 @@ fun OnlineScreen(initialQuery: String = "") {
                     onOpen = {},
                     onPlay = { play(item, excerpts) },
                     onDownload = {},
-                )
+                ) }
             }
         }
     }
@@ -655,7 +656,7 @@ private fun OnlineRow(
                     done -> Icon(Icons.Filled.Check, tr("Скачано"), Modifier.padding(12.dp), tint = MaterialTheme.colorScheme.primary)
                     progress != null -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                         if (progress >= 0f) CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(24.dp), strokeWidth = 3.dp)
-                        else CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+                        else app.malachite.player.ui.components.BusyDots(size = 28.dp)
                     }
                     item.downloadUrl != null -> IconButton(onClick = onDownload) { Icon(Icons.Filled.Download, tr("Скачать в главную папку")) }
                 }

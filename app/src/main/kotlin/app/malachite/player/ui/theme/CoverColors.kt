@@ -1,5 +1,6 @@
 package app.malachite.player.ui.theme
 
+import kotlinx.coroutines.flow.first
 import android.graphics.Bitmap
 import androidx.compose.animation.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -239,11 +240,21 @@ object ScrollActivity {
  * [rememberGlidingColor]); the frosted cover behind changes at once, it costs nothing.
  */
 @Composable
-fun rememberSettledScheme(target: ColorScheme?): ColorScheme? {
+fun rememberSettledScheme(
+    target: ColorScheme?,
+    /**
+     * The song screen covers what these colours are for. They wait then: composing the hidden page anew took
+     * a fifth of the time the cover and the words above it needed to change smoothly.
+     */
+    covered: () -> Boolean = { false },
+): ColorScheme? {
     val shown = remember { mutableStateOf(target) }
     LaunchedEffect(target) {
         val asked = android.os.SystemClock.uptimeMillis()
         while (!ScrollActivity.quietFor(SETTLE_MS)) kotlinx.coroutines.delay(SETTLE_MS / 3)
+        if (shown.value !== target && covered()) kotlinx.coroutines.withTimeoutOrNull(COVERED_MS) {
+            androidx.compose.runtime.snapshotFlow { covered() }.first { !it }
+        }
         if (shown.value !== target && app.malachite.player.data.FrameWatch.isOn) {
             app.malachite.player.data.AppLog.i("theme", "цвета темы сменены" + (if (target == null) " на цвета из настроек" else " на цвета обложки") +
                 "; ждали, пока список остановится, ${android.os.SystemClock.uptimeMillis() - asked} мс")
@@ -254,3 +265,6 @@ fun rememberSettledScheme(target: ColorScheme?): ColorScheme? {
 }
 
 private const val SETTLE_MS = 300L
+
+/** How long the colours of a page under the song screen wait after a new song, so as not to disturb its change. */
+private const val COVERED_MS = 1800L

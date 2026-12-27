@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
         val comeBack = savedInstanceState != null || graph.settings.value.rememberPlaces
         if (!comeBack) app.malachite.player.ui.Places.clear()
         if (savedInstanceState != null) restoreSessionViews(savedInstanceState)
-        setContent {
+        setContent(app.malachite.player.ui.SteadyClock.recomposer(window.decorView, lifecycle)) {
             val settings by graph.settings.state.collectAsState()
             val root by graph.library.openRoot.collectAsState()
             val lockedRoot by graph.lockedRootState.collectAsState()
@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity() {
                     playingTrack, settings.shade(androidx.compose.foundation.isSystemInDarkTheme()), settings.coverColorsEverywhere,
                     waiting = !playerReady && lockedRoot == null,
                 ),
+                covered = { nav.covered },
             )
             MalachiteTheme(settings, coverColours) {
                 // the window behind the app (seen during transitions, behind the keyboard) follows the theme too

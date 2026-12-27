@@ -191,10 +191,12 @@ private fun rememberFlow(accent: Color, mode: ShimmerMode, periodMs: Int = 6000)
     // The place in the round is taken from the phone's clock, the same for every part: parts that
     // appeared at different moments went round each on its own and stood in different colours.
     val phase = remember(mode, periodMs) { androidx.compose.runtime.mutableFloatStateOf(flowPhase(mode, periodMs, android.os.SystemClock.uptimeMillis())) }
+    // (a video goes by the time of its own frames)
+    val ownTime = app.malachite.player.ui.nowplaying.LyricsGuide.LocalScene.current != null
     androidx.compose.runtime.LaunchedEffect(phase) {
         // the colour goes slowly: thirty steps a second are as smooth as ninety, and between them the screen rests
         while (true) {
-            androidx.compose.runtime.withFrameMillis { phase.floatValue = flowPhase(mode, periodMs, it) }
+            androidx.compose.runtime.withFrameMillis { phase.floatValue = flowPhase(mode, periodMs, if (ownTime) it else it + app.malachite.player.ui.SteadyClock.lostMs) }
             kotlinx.coroutines.delay(FLOW_STEP_MS)
         }
     }

@@ -146,7 +146,9 @@ fun rememberPlayerPositionState(): androidx.compose.runtime.LongState {
         var shown = pos.longValue.toDouble()
         var lastT = -1L
         while (true) {
-            withFrameMillis { t ->
+            withFrameMillis { frame ->
+                // the song does not wait for a busy screen: the phone's own time
+                val t = frame + app.malachite.player.ui.SteadyClock.lostMs
                 val raw = g.player.positionMs()
                 val player = app.malachite.player.playback.PlaybackService.instance?.player
                 val running = player?.isPlaying == true
@@ -231,13 +233,15 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                 Text(tr("Сейчас играет"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // its lowest pixels (the baseline) are the top of the frame the lyrics are centred in
                 var albumBaseline by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-                Text(t.album.ifBlank { "—" }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
-                    onTextLayout = { albumBaseline = it.lastBaseline },
-                    modifier = Modifier.clickable { nav.push(Screen.AlbumDetail(TextFold.strictKey(t.groupArtist) + "|" + TextFold.strictKey(t.album))) }
-                        .onGloballyPositioned { c ->
-                            val p = c.positionInRoot()
-                            LyricsGuide.headerText = androidx.compose.ui.geometry.Rect(p.x, p.y, p.x + c.size.width, p.y + albumBaseline)
-                        })
+                Swapping(t, align = Alignment.TopCenter, key = { it.album }, resize = false) { song ->
+                    Text(song.album.ifBlank { "—" }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
+                        onTextLayout = { albumBaseline = it.lastBaseline },
+                        modifier = Modifier.clickable { nav.push(Screen.AlbumDetail(TextFold.strictKey(song.groupArtist) + "|" + TextFold.strictKey(song.album))) }
+                            .onGloballyPositioned { c ->
+                                val p = c.positionInRoot()
+                                LyricsGuide.headerText = androidx.compose.ui.geometry.Rect(p.x, p.y, p.x + c.size.width, p.y + albumBaseline)
+                            })
+                }
             }
             IconButton(onClick = { menu = true }, Modifier.offset(x = ICON_MARGIN)) { Icon(Icons.Filled.MoreVert, tr("Ещё")) }
             // the same sheet of tiles as the menu of a song in a list (it was a long drop-down list)
@@ -257,37 +261,67 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
         androidx.compose.animation.core.tween(settings.visualizerFadeMs.coerceIn(0, 5000), easing = androidx.compose.animation.core.FastOutSlowInEasing),
         label = "bars",
     )
-    val visualizerOn = settings.visualizer && !showLyrics
+    // what stands under the cover: the look chosen or, for a song without timed lyrics, the one chosen instead of its lines
+    val words = if (settings.visualizer && settings.visualizerStyle == app.malachite.player.data.VisualizerStyle.LYRICS) rememberSyncedLyrics(t) else null
+    val style = rememberVisualizerStyle(settings, words)
     // the rays around the cover itself: drawn behind the (round) cover, nothing under it
-    val ring = visualizerOn && settings.visualizerStyle == app.malachite.player.data.VisualizerStyle.RING
+    val ring = settings.visualizer && style == app.malachite.player.data.VisualizerStyle.RING
     // the round one under the cover takes all the room the cover leaves, between it and the title
-    val circle = visualizerOn && settings.visualizerStyle == app.malachite.player.data.VisualizerStyle.CIRCLE
+    val circle = settings.visualizer && style == app.malachite.player.data.VisualizerStyle.CIRCLE
     val visualizer: @Composable (Modifier) -> Unit = { place -> app.malachite.player.ui.theme.FlowAccent(settings.shimmerVisualizer) {
-        val words = if (settings.visualizerStyle == app.malachite.player.data.VisualizerStyle.LYRICS) rememberSyncedLyrics(t) else null
-        if (words?.value?.synced == true && words.value?.lines?.isNotEmpty() == true) MiniLyrics(t, words.value!!, st.speed, place.flowing(), { pos.longValue }) { showLyrics = true }
-        else if (words == null || words.settled) Visualizer(
-            // a song without timed lyrics gets the wave in their place
-            if (words != null) app.malachite.player.data.VisualizerStyle.WAVE else settings.visualizerStyle,
-            settings.visualizerOrder,
+        // Its place is always there: it used to be gone until the next song's words were read, and the
+        // cover jumped down and up again at every change of songs. Lines and pictures come and go softly in it.
+        androidx.compose.animation.AnimatedContent(
+            UnderCover(style, t, words?.value?.takeIf { style == app.malachite.player.data.VisualizerStyle.LYRICS }),
             place,
-            low = MaterialTheme.colorScheme.primary,
-            high = MaterialTheme.colorScheme.tertiary,
-            tip = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onSurface, 0.7f),
-            alpha = { barsShown },
-            react = settings.visualizerReact,
-            sensitivity = settings.visualizerSensitivity,
-            fall = settings.visualizerFall,
-            flare = settings.visualizerFlare,
-            flareStrength = settings.visualizerFlareStrength,
-            flareLook = FlareLook(
-                settings.visualizerFlareColor, settings.visualizerFlareScale, settings.visualizerFlareShake, settings.visualizerFlareGlow,
-                settings.shimmerVisualizer == app.malachite.player.data.ShimmerMode.HARMONY || settings.shimmerVisualizer == app.malachite.player.data.ShimmerMode.RAINBOW,
-                rarity = settings.visualizerFlareRarity, fade = settings.visualizerFlareFade,
-                shakeAmount = settings.visualizerShakeAmount, shakeSpeed = settings.visualizerShakeSpeed, glowAmount = settings.visualizerGlowAmount,
-            ),
-        )
+            contentKey = { it.key },
+            transitionSpec = {
+                (if (!settings.animations) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                else androidx.compose.animation.fadeIn(tween(240, delayMillis = 70)) togetherWith androidx.compose.animation.fadeOut(tween(150))) using null
+            },
+            label = "under the cover",
+        ) { shown ->
+            if (shown.style == app.malachite.player.data.VisualizerStyle.LYRICS) {
+                // the lines of the song before stay where they were while they go
+                val current = androidx.compose.runtime.rememberUpdatedState(shown.track.path == t.path)
+                val last = remember { longArrayOf(0L) }
+                shown.lyrics?.let { l -> MiniLyrics(shown.track, l, st.speed, Modifier.fillMaxSize().flowing(), { if (current.value) pos.longValue.also { last[0] = it } else last[0] }) { showLyrics = true } }
+                    ?: Spacer(Modifier.fillMaxSize())
+            } else Visualizer(
+                shown.style,
+                settings.visualizerOrder,
+                Modifier.fillMaxSize(),
+                low = MaterialTheme.colorScheme.primary,
+                high = MaterialTheme.colorScheme.tertiary,
+                tip = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onSurface, 0.7f),
+                alpha = { barsShown },
+                react = settings.visualizerReact,
+                sensitivity = settings.visualizerSensitivity,
+                fall = settings.visualizerFall,
+                flare = settings.visualizerFlare,
+                flareStrength = settings.visualizerFlareStrength,
+                flareLook = FlareLook(
+                    settings.visualizerFlareColor, settings.visualizerFlareScale, settings.visualizerFlareShake, settings.visualizerFlareGlow,
+                    settings.shimmerVisualizer == app.malachite.player.data.ShimmerMode.HARMONY || settings.shimmerVisualizer == app.malachite.player.data.ShimmerMode.RAINBOW,
+                    rarity = settings.visualizerFlareRarity, fade = settings.visualizerFlareFade,
+                    shakeAmount = settings.visualizerShakeAmount, shakeSpeed = settings.visualizerShakeSpeed, glowAmount = settings.visualizerGlowAmount,
+                ),
+            )
+        }
     } }
-    val stage: @Composable () -> Unit = {
+    // the cover, square or with the rays around it
+    val cover: @Composable () -> Unit = {
+        androidx.compose.animation.Crossfade(ring, Modifier.fillMaxSize(), if (settings.animations) tween(260) else androidx.compose.animation.core.snap(), label = "ring") { rays ->
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                if (rays) {
+                    if (ring) visualizer(Modifier.fillMaxSize())
+                    Box(Modifier.fillMaxSize(RING_COVER), contentAlignment = Alignment.Center) { CoverArea(t, round = true) { showLyrics = true } }
+                } else CoverArea(t) { showLyrics = true }
+            }
+        }
+    }
+    // the lyrics in the place of [other] (the cover, with what stands under it or without)
+    val lyricsOr: @Composable (@Composable () -> Unit) -> Unit = { other ->
         androidx.compose.animation.AnimatedContent(
             showLyrics,
             transitionSpec = {
@@ -297,38 +331,37 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
             },
             label = "coverLyrics",
         ) { lyricsNow ->
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            if (lyricsNow) {
-                // a tap on an empty place goes back to the cover, as a tap on the cover opens the lyrics
-                Box(
-                    Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { if (!LyricsGuide.adjusting) showLyrics = false } },
-                    contentAlignment = Alignment.Center,
-                ) { LyricsPanel(t, st.speed, onEmpty = { showLyrics = false }) { pos.longValue } }
-            } else if (ring) {
-                visualizer(Modifier.fillMaxSize())
-                Box(Modifier.fillMaxSize(RING_COVER), contentAlignment = Alignment.Center) {
-                    CoverArea(t, round = true) { showLyrics = true }
+            // a tap on an empty place goes back to the cover, as a tap on the cover opens the lyrics
+            if (lyricsNow) Box(
+                Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { if (!LyricsGuide.adjusting) showLyrics = false } },
+                contentAlignment = Alignment.Center,
+            ) {
+                // one song's words go as the next one's come; while they go they stay where they were
+                Swapping(t, Modifier.fillMaxSize(), align = Alignment.Center, key = { it.path }, resize = false) { song ->
+                    val current = androidx.compose.runtime.rememberUpdatedState(song.path == t.path)
+                    val last = remember { longArrayOf(0L) }
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        LyricsPanel(song, st.speed, onEmpty = { showLyrics = false }) { if (current.value) pos.longValue.also { last[0] = it } else last[0] }
+                    }
                 }
-            } else {
-                CoverArea(t) { showLyrics = true }
             }
-        }
+            else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { other() }
         }
     }
     // the lines of the song made bigger get the room for two rows of them
-    val visualizerHeight = if (settings.visualizerStyle != app.malachite.player.data.VisualizerStyle.LYRICS) settings.visualizerHeightDp.coerceIn(48, 200).dp
+    val visualizerHeight = if (style != app.malachite.player.data.VisualizerStyle.LYRICS) settings.visualizerHeightDp.coerceIn(48, 200).dp
         else with(androidx.compose.ui.platform.LocalDensity.current) { maxOf(settings.visualizerHeightDp.coerceIn(48, 320).dp, (smallLyricsSize(settings) * settings.lyricsFont.size * 2.6f).sp.toDp() + 34.dp) }
-    val bars: @Composable () -> Unit = {
-        if (visualizerOn && !ring) visualizer(Modifier.fillMaxWidth().height(visualizerHeight).padding(top = 8.dp))
-    }
     // the artist's name and the heart flow with the buttons below (they stood in one colour among them)
     val title: @Composable (Int) -> Unit = { lines -> app.malachite.player.ui.theme.FlowAccent(settings.shimmerTitle ?: settings.shimmerPlay) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp).flowing(), verticalAlignment = Alignment.CenterVertically) {
             // the next song's name comes from the side it lies on in the queue
             Swapping(t, Modifier.weight(1f), rememberSongSwap(st.index), key = { it.path }, resize = false) { song ->
                 Column(Modifier.fillMaxWidth()) {
-                    Text(song.displayTitle, style = if (lines > 1) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold, maxLines = lines, overflow = TextOverflow.Ellipsis)
+                    // a long name is written smaller before it is cut, in a row as high as always
+                    if (lines > 1) Text(song.displayTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = lines, overflow = TextOverflow.Ellipsis)
+                    else Box(Modifier.height(with(androidx.compose.ui.platform.LocalDensity.current) { MaterialTheme.typography.headlineSmall.lineHeight.toDp() } + 2.dp), contentAlignment = Alignment.CenterStart) {
+                        app.malachite.player.ui.components.FitText(song.displayTitle, MaterialTheme.typography.headlineSmall, Modifier.fillMaxWidth(), maxLines = 1, minSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
                     Text(song.displayArtist, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.clickable { nav.push(Screen.ArtistDetail(TextFold.strictKey(song.groupArtist))) })
                 }
@@ -426,8 +459,8 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                     // a low window (a 2×1 one): the bars are lower and the title may take two lines,
                     // so everything down to the bottom buttons fits without being cut
                     // too low a window (a 2×1 one on a phone): no bars, so the bottom buttons fit
-                    if (visualizerOn && !ring && roomHeight >= 420.dp) {
-                        visualizer(Modifier.fillMaxWidth().height(minOf(visualizerHeight, roomHeight * (if (settings.visualizerStyle == app.malachite.player.data.VisualizerStyle.LYRICS) 0.3f else 0.2f))).padding(top = 4.dp))
+                    if (settings.visualizer && !showLyrics && !ring && roomHeight >= 420.dp) {
+                        visualizer(Modifier.fillMaxWidth().height(minOf(visualizerHeight, roomHeight * (if (style == app.malachite.player.data.VisualizerStyle.LYRICS) 0.3f else 0.2f))).padding(top = 4.dp))
                     }
                     title(2)
                     seek()
@@ -435,26 +468,26 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                     bottom()
                 }
                 Spacer(Modifier.width(18.dp))
-                Box(Modifier.weight(1f).fillMaxHeight().padding(vertical = 8.dp), contentAlignment = Alignment.Center) { stage() }
+                Box(Modifier.weight(1f).fillMaxHeight().padding(vertical = 8.dp), contentAlignment = Alignment.Center) { lyricsOr(cover) }
             }
         } else {
             Column(Modifier.widthIn(max = 640.dp).fillMaxHeight().padding(horizontal = 18.dp)) {
                 header()
-                if (circle) {
-                    // The cover as big as before, at the top of its place; the circle gets all the
-                    // rest (at least its set height) and stands in the middle of it, between the
-                    // cover and the title. It used to be a small circle low in a narrow strip.
-                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                        val least = settings.visualizerHeightDp.coerceIn(48, 200).dp + 16.dp
-                        val side = minOf(maxWidth, maxOf(maxHeight - least, maxHeight * 0.5f))
-                        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.size(side), contentAlignment = Alignment.Center) { stage() }
-                            visualizer(Modifier.fillMaxWidth().weight(1f).padding(vertical = 4.dp))
-                        }
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    lyricsOr {
+                        CoverOver(
+                            { width, height ->
+                                when {
+                                    !settings.visualizer || ring -> 0.dp
+                                    // The cover as big as before, at the top of its place; the circle gets all the rest (at
+                                    // least its set height) and stands in the middle of it, between the cover and the title.
+                                    circle -> height - minOf(width, maxOf(height - settings.visualizerHeightDp.coerceIn(48, 200).dp - 16.dp, height * 0.5f))
+                                    else -> visualizerHeight
+                                }
+                            },
+                            settings.animations, cover,
+                        ) { if (settings.visualizer && !ring) visualizer(Modifier.fillMaxSize().padding(top = if (circle) 4.dp else 8.dp, bottom = if (circle) 4.dp else 0.dp)) }
                     }
-                } else {
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { stage() }
-                    bars()
                 }
                 title(1)
                 seek()
@@ -555,6 +588,50 @@ private fun nowPlayingActions(
         action(tr("К альбому"), icons.album) { nav.push(Screen.AlbumDetail(TextFold.strictKey(t.groupArtist) + "|" + TextFold.strictKey(t.album))) },
         action(tr("Сведения о файле"), icons.info) { nav.show(DialogRequest.Info(t)) },
     )
+}
+
+/** What stands under the cover now: a look of the visualizer or, with [lyrics], the lines of [track] (null: not read yet). */
+private class UnderCover(val style: app.malachite.player.data.VisualizerStyle, val track: TrackInfo, val lyrics: app.malachite.core.lyrics.Lyrics?) {
+    val key: Any get() = if (style != app.malachite.player.data.VisualizerStyle.LYRICS) style else lyrics?.let { track.path to it.lines.size } ?: "reading"
+}
+
+/**
+ * Which look stands under the cover: with "the lines of the song" a song without timed lyrics has the one
+ * chosen instead. Until the words of the next song are read it stays as it was.
+ */
+@Composable
+private fun rememberVisualizerStyle(s: app.malachite.player.data.AppSettings, words: SongLyrics?): app.malachite.player.data.VisualizerStyle {
+    val last = remember { arrayOf(s.visualizerStyle) }
+    val style = when {
+        words == null -> s.visualizerStyle
+        !words.settled -> last[0]
+        words.value?.let { it.synced && it.lines.isNotEmpty() } == true -> app.malachite.player.data.VisualizerStyle.LYRICS
+        else -> s.visualizerInstead.takeIf { it != app.malachite.player.data.VisualizerStyle.LYRICS } ?: app.malachite.player.data.VisualizerStyle.WAVE
+    }
+    androidx.compose.runtime.SideEffect { last[0] = style }
+    return style
+}
+
+/**
+ * [cover] with [under] standing under it; [height]: how high that is, of the width and the height there
+ * are. A new height is reached smoothly: only this place is laid out anew, nothing is composed again.
+ */
+@Composable
+private fun CoverOver(
+    height: (androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> androidx.compose.ui.unit.Dp, animate: Boolean,
+    cover: @Composable () -> Unit, under: @Composable () -> Unit,
+) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wanted = height(maxWidth, maxHeight).value
+        val now = remember { androidx.compose.animation.core.Animatable(wanted) }
+        LaunchedEffect(wanted) { if (animate) now.animateTo(wanted, tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)) else now.snapTo(wanted) }
+        androidx.compose.ui.layout.Layout(content = { Box(propagateMinConstraints = true) { cover() }; Box(propagateMinConstraints = true) { under() } }, Modifier.fillMaxSize()) { (a, b), room ->
+            val low = now.value.dp.roundToPx().coerceIn(0, room.maxHeight)
+            val top = a.measure(androidx.compose.ui.unit.Constraints.fixed(room.maxWidth, room.maxHeight - low))
+            val bottom = b.measure(androidx.compose.ui.unit.Constraints.fixed(room.maxWidth, low))
+            layout(room.maxWidth, room.maxHeight) { top.place(0, 0); bottom.place(0, room.maxHeight - low) }
+        }
+    }
 }
 
 @Composable

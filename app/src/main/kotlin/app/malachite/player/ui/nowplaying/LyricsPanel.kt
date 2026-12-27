@@ -177,7 +177,12 @@ fun LyricsPanel(t: TrackInfo, speed: Float = 1f, /** A tap beside the words of a
             val demoLyrics = remember { LyricsGuide.demo() }
             LyricsLines(t, demoLyrics, speed, pos, settings, family, demo = true)
         }
-        loading -> app.malachite.player.ui.components.BusyDots()
+        // (read in a moment; the dots are for a slow memory only, they flashed up at every new song)
+        loading -> {
+            var slow by remember(t.path) { mutableStateOf(false) }
+            LaunchedEffect(t.path) { kotlinx.coroutines.delay(400); slow = true }
+            if (slow) app.malachite.player.ui.components.BusyDots()
+        }
         searching -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
             app.malachite.player.ui.components.BusyDots()
             Spacer(Modifier.height(8.dp))

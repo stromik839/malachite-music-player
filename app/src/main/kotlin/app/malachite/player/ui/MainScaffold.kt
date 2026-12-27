@@ -303,6 +303,7 @@ fun MainScaffold() {
     val playerShown = remember { androidx.compose.animation.core.MutableTransitionState(false) }
     playerShown.targetState = nav.playerOpen && current != null
     val covered = playerShown.isIdle && playerShown.currentState
+    androidx.compose.runtime.SideEffect { nav.covered = covered }
     // nor is it there for the phone's accessibility services: while one is on, Compose builds a copy of
     // the whole screen's structure after every change, and the lists under the song screen were half of it
     val hideWhenCovered = Modifier.drawWithContent { if (!covered) drawContent() }
@@ -504,7 +505,11 @@ private fun TopBar(style: PartStyle, frost: Bitmap?) {
 private fun MiniPlayer(style: PartStyle, frost: Bitmap?, animate: Boolean) {
     val graph = MalachiteApp.graph
     val nav = LocalNavigator.current
-    val st by graph.player.state.collectAsState()
+    // under the open song screen it keeps the song it had: its own change of songs, seen by nobody,
+    // ran at the same time as the one everybody looks at
+    val live = graph.player.state.collectAsState()
+    val kept = remember { arrayOf(live.value) }
+    val st = if (nav.covered) kept[0] else live.value.also { kept[0] = it }
     val t = st.currentPath?.let { graph.library.track(it) } ?: return
     val scale = style.scale.coerceIn(0.7f, 1.6f)
     fun fractionNow(duration: Long) = if (duration > 0) (graph.player.positionMs().toFloat() / duration).coerceIn(0f, 1f) else 0f

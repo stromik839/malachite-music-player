@@ -359,7 +359,8 @@ class LibraryRepository(private val context: Context, private val settings: Sett
 
     // ------------------------------------------------------------------ lyrics
 
-    fun loadLyrics(t: TrackInfo): Lyrics? = store?.loadLyrics(t)
+    /** (By what is known of the song already: reading the whole library's file for it took a fifth of a second.) */
+    fun loadLyrics(t: TrackInfo): Lyrics? = store?.loadLyrics(_data.value.user(t.path))
 
     fun saveLyrics(t: TrackInfo, lyrics: Lyrics, source: String) {
         if (isOnline(t.path)) return

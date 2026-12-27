@@ -6807,3 +6807,75 @@ Rhythm: the beginnings of sounds. Any loud sound, whatever instrument plays it, 
 
 «Сильные…» расставляют полосы не по частоте, а по громкости за последние секунды: самые громкие собираются в середине или с одного края ровным холмом.
 «Strong…» places the bars not by frequency but by how loud they have been over the last seconds: the loudest gather in the middle or at one side as an even hill.
+
+Со свечением, отражением и «шапочками», которые ненадолго задерживаются на самой высокой точке
+With a glow, a reflection and «caps» that stay at the highest point for a moment
+
+Светящиеся деления, как на пульте звукорежиссёра
+Lit segments, like the meters of a mixing desk
+
+Плавная волна, отражённая от середины
+A smooth wave mirrored around its middle
+
+Залитые цветом холмы
+Hills filled with colour
+
+Круглые огоньки, как на световом табло
+Round lights, like a matrix display
+
+Сама звуковая волна, а не её частоты
+The sound wave itself, not its frequencies
+
+Громкость последних секунд бежит справа налево, удары видны всплесками
+The loudness of the last seconds runs from right to left, beats show as spikes
+
+Лучи расходятся от круга, который дышит с басом; он занимает всё место между обложкой и названием
+Rays spread from a circle that breathes with the bass; it takes all the room between the cover and the title
+
+Лучи расходятся от самой обложки, она становится круглой
+Rays spread from the cover itself, which becomes round
+
+Вместо полос — та строка, что сейчас поётся
+The line being sung now, instead of bars
+
+Песни сменяются плавно
+Songs change smoothly
+
+Обложка больше не прыгает вниз и вверх при смене песни, а переходы не пропадают, даже когда телефон занят. Длинное название пишется мельче, а не обрезается.
+The cover no longer jumps down and up when the song changes, and the transitions do not vanish even when the phone is busy. A long title is written smaller instead of being cut.
+
+Только нужные настройки
+Only the settings that matter
+
+У визуализатора видны лишь те настройки, что меняют выбранный вид. А для «Строк песни» можно выбрать, что показать, если у песни нет текста.
+The visualizer shows only the settings that change the look you chose. And for «Song lines» you can pick what is shown when a song has no lyrics.
+
+Показывать под обложкой
+Show under the cover
+
+Двигается вместе с музыкой. Звук берётся у самого плеера — микрофон и разрешения не нужны
+Moves with the music. The sound is taken from the player itself: no microphone or permissions needed
+
+Если у песни нет текста
+If a song has no lyrics
+
+Скрыть настройки замены
+Hide the settings of the replacement
+
+Настроить «{}»
+Set up «{}»
+
+Шрифт, цвета и закрашивание — как в большом тексте. Строка, которой не хватает места, пишется мельче.
+The font, the colours and the way the words are filled are those of the full lyrics. A line that lacks room is written smaller.
+
+Начала звуков: любой громкий звук, какой бы инструмент его ни играл, поднимает полосы, и они падают до следующего
+The beginnings of sounds: any loud sound, whatever instrument plays it, lifts the bars, and they fall until the next one
+
+Протяжный голос и подложка тоже держат полосы
+A long-held voice and a pad hold the bars up too
+
+И начала звуков, и то, что тянется
+Both the beginnings of sounds and what goes on
+
+Полосы стоят не по частоте, а по громкости за последние секунды
+The bars stand not by frequency but by how loud they have been over the last seconds

@@ -232,6 +232,10 @@ class StandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStore
             }
             // what a picture costs the main thread: composing and laying out, then drawing
             "cost" -> u!!.cost(i.getIntExtra("n", 300))
+            // another song: how long every frame of the change keeps the main thread
+            "change" -> { val u1 = u!!; u1.change(i.getIntExtra("n", 70)) { putOn(i) } }
+            // and what the main thread was doing in the meantime, by our own functions (a share of the looks at it)
+            "why" -> { val u1 = u!!; val w = Watcher(Thread.currentThread(), i.getBooleanExtra("all", false)).also { it.start() }; val c = u1.change(i.getIntExtra("n", 70)) { putOn(i) }; w.on = false; w.join(); c.substringBefore(", долгие") + " || " + w.say(i.getIntExtra("top", 40)) }
             // how long the fonts take the first time (order it before "ui": later they are in memory)
             "fonts" -> app.malachite.player.data.FontChoice.entries.filter { it.res != 0 }.joinToString(" ") { f ->
                 val t = System.nanoTime()
@@ -352,6 +356,28 @@ private class SilentSong(private val file: File, private val fromMs: Long, val p
     }
 }
 
+/** Looks at [thread] every two milliseconds and remembers which of our functions it was in. */
+private class Watcher(private val thread: Thread, private val all: Boolean) : Thread("stand-watch") {
+    @Volatile var on = true
+    private val inside = HashMap<String, Int>()
+    private val last = HashMap<String, Int>()
+    private var busy = 0
+    override fun run() {
+        priority = MAX_PRIORITY
+        while (on) {
+            val st = thread.stackTrace
+            if (st.isNotEmpty() && st.none { it.methodName == "nativePollOnce" }) {
+                busy++
+                val own = st.filter { (all || it.className.startsWith("app.malachite")) && !it.className.contains("debug.") && !it.methodName.contains("\$r8\$") }.map { it.className.substringAfterLast('.').substringBefore('$') + "." + (if (it.methodName.startsWith("invoke")) it.className.substringAfter('$', "").take(60) else it.methodName) }
+                own.distinct().forEach { inside.merge(it, 1, Int::plus) }
+                last.merge((own.firstOrNull() ?: "-") + " <- " + st.first().let { it.className.substringAfterLast('.') + "." + it.methodName }.take(50), 1, Int::plus)
+            }
+            sleep(2)
+        }
+    }
+    fun say(top: Int): String = "занят в $busy взглядах; внутри: " + inside.entries.sortedByDescending { it.value }.take(top).joinToString("; ") { "${it.value * 100 / busy.coerceAtLeast(1)}% ${it.key}" }
+}
+
 /** The whole app composed on an invisible display of its own and drawn when asked. */
 private class OffUi(svc: StandService, private val w: Int, private val h: Int, dpi: Int, private val top: Int, private val bottom: Int) {
     val nav = Navigator(MalachiteApp.graph.settings.value.tabs.firstOrNull() ?: Tab.SONGS)
@@ -362,7 +388,7 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
     private val presentation = android.app.Presentation(svc, display.display, android.R.style.Theme_Material_NoActionBar)
     private val clock = BroadcastFrameClock()
     private val recomposer = Recomposer(Dispatchers.Main + clock)
-    private val job = scope.launch(clock) { recomposer.runRecomposeAndApplyChanges() }
+    private val job = scope.launch(app.malachite.player.ui.SteadyClock(clock)) { recomposer.runRecomposeAndApplyChanges() }
     private val reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2, HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or HardwareBuffer.USAGE_CPU_READ_OFTEN)
     val view: ComposeView = ComposeView(presentation.context).apply {
         setViewTreeLifecycleOwner(svc)
@@ -375,7 +401,9 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
             val player by g.player.state.collectAsState()
             val playing = player.currentPath?.let { g.library.track(it) }
             app.malachite.player.ui.theme.coverPick = settings.coverPick
-            val scheme = app.malachite.player.ui.theme.rememberCoverScheme(playing, settings.shade(true), settings.coverColorsEverywhere)
+            val scheme = app.malachite.player.ui.theme.rememberSettledScheme(
+                app.malachite.player.ui.theme.rememberCoverScheme(playing, settings.shade(true), settings.coverColorsEverywhere), covered = { nav.covered },
+            )
             MalachiteTheme(settings, scheme) {
                 CompositionLocalProvider(
                     LocalNavigator provides nav, LocalOnBackPressedDispatcherOwner provides svc, LocalActivityResultRegistryOwner provides svc,
@@ -478,6 +506,31 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
         fun say(a: LongArray): String { a.sort(); return "%.2f (5 %% дольше %.2f)".format(a.average() / 1e6, a[(a.size * 0.95).toInt()] / 1e6) }
         val split = "изменения %.2f, кадр %.2f, чужое на потоке %.2f, раскладка %.2f".format(sum[0] / 1e6 / n, sum[1] / 1e6 / n, sum[2] / 1e6 / n, sum[3] / 1e6 / n)
         return "мс на кадр: сборка ${say(first)} ($split), рисование ${say(second)}"
+    }
+
+    /** After [act]: when each of the next [n] frames came (ms) and how long it was put together and drawn; the short ones are only counted. */
+    suspend fun change(n: Int, act: () -> Unit): String {
+        insets()
+        repeat(5) { frame(); delay(11) }
+        val from = System.nanoTime()
+        act()
+        val said = StringBuilder()
+        var all = 0L
+        var short = 0
+        repeat(n) {
+            val t0 = System.nanoTime()
+            frame()
+            val t1 = System.nanoTime()
+            val c = reader.surface.lockHardwareCanvas()
+            view.draw(c)
+            reader.surface.unlockCanvasAndPost(c)
+            val t2 = System.nanoTime()
+            reader.acquireLatestImage()?.close()
+            all += t2 - t0
+            if (t2 - t0 > 9_000_000) said.append(" ${(t0 - from) / 1_000_000}:${(t1 - t0) / 1_000_000}(${parts.joinToString("+") { "${it / 1_000_000}" }})+${(t2 - t1) / 1_000_000}") else short++
+            delay((11 - (t2 - t0) / 1_000_000).coerceAtLeast(1))
+        }
+        return "всего ${all / 1_000_000} мс, коротких $short, долгие (когда:сборка+рисование):$said"
     }
 
     suspend fun shot(file: File, scale: Float) {

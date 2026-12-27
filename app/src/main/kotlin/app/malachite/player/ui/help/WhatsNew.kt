@@ -27,7 +27,7 @@ import app.malachite.player.data.Tab
  */
 object WhatsNew {
     /** Raised whenever the list below changes: the window is shown once more after such an update. */
-    const val ID = 19
+    const val ID = 20
 
     class Item(val title: String, val text: String, val open: ((Navigator) -> Unit)? = null, val openLabel: String = "")
 
@@ -42,6 +42,16 @@ object WhatsNew {
     }
 
     fun items(): List<Item> = listOf(
+        Item(
+            tr("Песни сменяются плавно"),
+            tr("Обложка больше не прыгает вниз и вверх при смене песни, а переходы не пропадают, даже когда телефон занят. Длинное название пишется мельче, а не обрезается."),
+            playerOrSongs(), tr("К песне"),
+        ),
+        Item(
+            tr("Только нужные настройки"),
+            tr("У визуализатора видны лишь те настройки, что меняют выбранный вид. А для «Строк песни» можно выбрать, что показать, если у песни нет текста."),
+            { it.push(Screen.SettingsPlayback) }, tr("К визуализатору"),
+        ),
         Item(
             tr("Визуализатор слышит всё"),
             tr("Каждый громкий звук поднимает картинку — в любой песне и каким бы инструментом его ни играли. Вид прежний, но ровнее: без одинокого пика в середине и мелочи по бокам. Прыжков больше нет."),

@@ -187,7 +187,8 @@ fun SettingsAppearanceScreen() {
                 tr("Акцент, фон и панели всего приложения берут оттенки обложки играющей песни и плавно меняются вместе с ней — тогда тема подходит к размытому фону. Свои цвета панелей на это время отдыхают; нет песни или обложки — цвета из настроек"),
             ) { v -> up { it.copy(coverColorsEverywhere = v) } }
         }
-        Group(tr("Акцент из обложки")) {
+        // (only while something takes its colours from the cover)
+        if (s.coverColorsInPlayer || s.coverColorsEverywhere) Group(tr("Акцент из обложки")) {
             RadioRow(tr("Цвет, которого больше всего"), s.coverPick, app.malachite.player.data.CoverPick.MOST) { v -> up { it.copy(coverPick = v) } }
             RadioRow(tr("Самый яркий цвет"), s.coverPick, app.malachite.player.data.CoverPick.VIVID) { v -> up { it.copy(coverPick = v) } }
             RadioRow(tr("Спокойный цвет"), s.coverPick, app.malachite.player.data.CoverPick.SOFT) { v -> up { it.copy(coverPick = v) } }
@@ -210,15 +211,19 @@ fun SettingsAppearanceScreen() {
             ShimmerRow(tr("Кнопки плеера"), s.shimmerPlay) { m -> up { it.copy(shimmerPlay = m) } }
             ShimmerRow(tr("Исполнитель и сердечко"), s.shimmerTitle ?: s.shimmerPlay) { m -> up { it.copy(shimmerTitle = m) } }
             ShimmerRow(tr("Таблетка вкладок"), s.shimmerTabs) { m -> up { it.copy(shimmerTabs = m) } }
-            ShimmerRow(tr("Визуализатор"), s.shimmerVisualizer) { m -> up { it.copy(shimmerVisualizer = m) } }
-            Text(tr("Серые и белые обложки"), style = MaterialTheme.typography.bodyLarge)
-            Hint(tr("У чёрно-белой обложки своего цвета нет: переливание и вспышка визуализатора берут холодные или тёплые оттенки"))
-            Chips {
-                listOf(
-                    app.malachite.player.data.GreyTint.COLD to tr("Холодные"),
-                    app.malachite.player.data.GreyTint.WARM to tr("Тёплые"),
-                    app.malachite.player.data.GreyTint.NEUTRAL to tr("Без оттенка"),
-                ).forEach { (m, label) -> app.malachite.player.ui.components.FilterChip(s.greyTint == m, { up { it.copy(greyTint = m) } }, label = { Text(label) }) }
+            if (s.visualizer) ShimmerRow(tr("Визуализатор"), s.shimmerVisualizer) { m -> up { it.copy(shimmerVisualizer = m) } }
+            // a grey cover asks for a tint only where colours are made from its own
+            val flows = listOf(s.shimmerSeek, s.shimmerPlay, s.shimmerTitle ?: s.shimmerPlay, s.shimmerTabs, s.shimmerVisualizer).any { it != app.malachite.player.data.ShimmerMode.OFF }
+            if (flows || (s.visualizer && s.visualizerFlare && s.visualizerFlareColor == app.malachite.player.data.FlareColor.OPPOSITE)) {
+                Text(tr("Серые и белые обложки"), style = MaterialTheme.typography.bodyLarge)
+                Hint(tr("У чёрно-белой обложки своего цвета нет: переливание и вспышка визуализатора берут холодные или тёплые оттенки"))
+                Chips {
+                    listOf(
+                        app.malachite.player.data.GreyTint.COLD to tr("Холодные"),
+                        app.malachite.player.data.GreyTint.WARM to tr("Тёплые"),
+                        app.malachite.player.data.GreyTint.NEUTRAL to tr("Без оттенка"),
+                    ).forEach { (m, label) -> app.malachite.player.ui.components.FilterChip(s.greyTint == m, { up { it.copy(greyTint = m) } }, label = { Text(label) }) }
+                }
             }
         }
         Group(tr("Тема меню")) {
@@ -338,7 +343,7 @@ fun SyncedLyricsLook(s: app.malachite.player.data.AppSettings, up: ((app.malachi
         if (s.lyricsPass == app.malachite.player.data.LyricsPass.BLUR && android.os.Build.VERSION.SDK_INT < 31) {
             Hint(tr("Размытие есть на Android 12 и новее; здесь строки просто тускнеют."))
         }
-        SwitchRow(tr("Увеличивать текущую строку"), s.lyricsScaleActive) { v -> up { it.copy(lyricsScaleActive = v) } }
+        if (s.lyricsPass == app.malachite.player.data.LyricsPass.SHRINK) SwitchRow(tr("Увеличивать текущую строку"), s.lyricsScaleActive) { v -> up { it.copy(lyricsScaleActive = v) } }
         Hint(tr("Нота в проигрышах — где играет только музыка, во вступлении и между куплетами"))
         Chips {
             app.malachite.player.data.PauseNoteMode.entries.forEach { m -> FilterChip(s.lyricsPauseMode == m, { up { it.copy(lyricsPauseMode = m) } }, label = { Text(m.title) }) }
@@ -447,11 +452,13 @@ fun SettingsMenuScreen() {
 
 @Composable
 private fun PartEditor(title: String, style: PartStyle, onChange: (PartStyle) -> Unit) {
+    val all by MalachiteApp.graph.settings.state.collectAsState()
     Group(title) {
-        ColorSetting(tr("Цвет"), style.color) { c -> onChange(style.copy(color = c)) }
+        // (with the cover's colours or the frosted glass everywhere the parts have none of their own)
+        if (!all.coverColorsEverywhere) ColorSetting(tr("Цвет"), style.color) { c -> onChange(style.copy(color = c)) }
         SliderRow(tr("Непрозрачность"), style.alpha, 0f..1f, { "%.0f%%".format(it * 100) }) { v -> onChange(style.copy(alpha = v)) }
         SliderRow(tr("Размер"), style.scale, 0.7f..1.6f, { "%.0f%%".format(it * 100) }) { v -> onChange(style.copy(scale = v)) }
-        SwitchRow(tr("Размытие (обложка за панелью)"), style.blur, tr("Матовое стекло из обложки текущей песни")) { v -> onChange(style.copy(blur = v)) }
+        if (!all.blur) SwitchRow(tr("Размытие (обложка за панелью)"), style.blur, tr("Матовое стекло из обложки текущей песни")) { v -> onChange(style.copy(blur = v)) }
     }
 }
 
@@ -680,100 +687,7 @@ fun SettingsPlaybackScreen() {
             ) { v -> up { it.copy(crossfadeSec = v.toInt()) } }
             Hint(tr("Конец песни затихает, а следующая в это время набирает громкость. Работает для песен на телефоне; онлайн-песни и «Повтор одной» сменяются как обычно."))
         }
-        Group(tr("Визуализатор")) {
-            SwitchRow(
-                tr("Полоски под обложкой"), s.visualizer,
-                tr("Двигаются вместе с музыкой: слева басы, справа высокие. Берутся из самого звука плеера — микрофон и разрешения не нужны"),
-            ) { v -> up { it.copy(visualizer = v) } }
-            if (s.visualizer) {
-                Chips {
-                    app.malachite.player.data.VisualizerStyle.entries.forEach { v ->
-                        FilterChip(s.visualizerStyle == v, { up { it.copy(visualizerStyle = v) } }, label = { Text(v.title) })
-                    }
-                }
-                Hint(tr("Полосы — со свечением, отражением и «шапочками», которые ненадолго задерживаются на самой высокой точке. Светодиоды — как индикатор на пульте. Волна — плавная, отражённая от середины. Горы — залитый график частот. Точки — круглые огоньки. Осциллограф — сама звуковая волна, а не частоты. Пульс — громкость последних секунд бежит справа налево, удары видны всплесками. Круг — полосы расходятся лучами от круга, который дышит с басом; он занимает всё место между обложкой и названием. Вокруг обложки — те же лучи расходятся от самой обложки, она становится круглой. Строки песни — вместо полос та строка, что сейчас поётся."))
-                val lines = s.visualizerStyle == app.malachite.player.data.VisualizerStyle.LYRICS
-                if (lines) {
-                    SliderRow(
-                        tr("Размер строк"), s.visualizerLyricsSize, 0.5f..2.5f, { tr("%d %%").format((it * 100).toInt()) },
-                    ) { v -> up { it.copy(visualizerLyricsSize = (v * 20).toInt() / 20f) } }
-                    Text(tr("Как приходят строки"), style = MaterialTheme.typography.bodyLarge)
-                    Chips {
-                        app.malachite.player.data.LyricsCome.entries.forEach { c ->
-                            FilterChip(s.visualizerLyricsCome == c, { up { it.copy(visualizerLyricsCome = c) } }, label = { Text(c.title) })
-                        }
-                    }
-                    if (s.visualizerLyricsCome == app.malachite.player.data.LyricsCome.SCROLL)
-                        SwitchRow(tr("Соседние строки"), s.visualizerLyricsAround, tr("Размытые строки сверху и снизу от той, что поётся")) { v -> up { it.copy(visualizerLyricsAround = v) } }
-                    Hint(tr("Шрифт, цвета и закрашивание — как в большом тексте. Строка, которой не хватает места, пишется мельче. Если у песни нет текста по времени, вместо строк идёт волна — настройки ниже для неё."))
-                }
-                if (s.visualizerStyle != app.malachite.player.data.VisualizerStyle.SCOPE && s.visualizerStyle != app.malachite.player.data.VisualizerStyle.PULSE) {
-                    Text(tr("Что показывать"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
-                    Chips {
-                        app.malachite.player.data.VisualizerReact.entries.forEach { r ->
-                            FilterChip(s.visualizerReact == r, { up { it.copy(visualizerReact = r) } }, label = { Text(r.title) })
-                        }
-                    }
-                    Hint(tr("Ритм — начала звуков: любой громкий звук, какой бы инструмент его ни играл, поднимает полосы, и они падают до следующего. Весь звук — протяжный голос и подложка тоже держат полосы. Баланс — и то и другое."))
-                    SliderRow(
-                        tr("Чувствительность"), s.visualizerSensitivity, 0.5f..2f, { tr("%d %%").format((it * 100).toInt()) },
-                    ) { v -> up { it.copy(visualizerSensitivity = (v * 20).toInt() / 20f) } }
-                    SliderRow(
-                        tr("Скорость падения"), s.visualizerFall, 0.4f..2.5f,
-                        { v -> when { v < 0.8f -> tr("медленно"); v > 1.4f -> tr("быстро"); else -> tr("обычно") } },
-                    ) { v -> up { it.copy(visualizerFall = (v * 10).toInt() / 10f) } }
-                    SwitchRow(
-                        tr("Вспышка на самом громком"), s.visualizerFlare,
-                        tr("Когда звук доходит до самого сильного места песни, цвета становятся ярче и насыщеннее, а визуализатор чуть больше"),
-                    ) { v -> up { it.copy(visualizerFlare = v) } }
-                    if (s.visualizerFlare) {
-                        SliderRow(
-                            tr("Сила вспышки"), s.visualizerFlareStrength, 0.3f..2.5f, { tr("%d %%").format((it * 100).toInt()) },
-                        ) { v -> up { it.copy(visualizerFlareStrength = (v * 10).toInt() / 10f) } }
-                        Text(tr("Цвет на вспышке"), style = MaterialTheme.typography.bodyLarge)
-                        Chips {
-                            listOf(
-                                app.malachite.player.data.FlareColor.OPPOSITE to tr("Противоположный"),
-                                app.malachite.player.data.FlareColor.WARM to tr("Теплее"),
-                                app.malachite.player.data.FlareColor.COLD to tr("Холоднее"),
-                                app.malachite.player.data.FlareColor.NONE to tr("Только ярче"),
-                            ).forEach { (m, label) -> app.malachite.player.ui.components.FilterChip(s.visualizerFlareColor == m, { up { it.copy(visualizerFlareColor = m) } }, label = { Text(label) }) }
-                        }
-                        fun pct(v: Float) = tr("%d %%").format((v * 100).toInt())
-                        SliderRow(
-                            tr("Как часто"), s.visualizerFlareRarity, 0f..1f,
-                            { v -> when { v < 0.3f -> tr("часто"); v > 0.75f -> tr("только самое громкое"); else -> tr("на всплесках") } },
-                        ) { v -> up { it.copy(visualizerFlareRarity = (v * 20).toInt() / 20f) } }
-                        SliderRow(tr("Как быстро гаснет"), s.visualizerFlareFade, 0.3f..3f, { pct(it) }) { v -> up { it.copy(visualizerFlareFade = (v * 10).toInt() / 10f) } }
-                        SwitchRow(tr("Увеличение"), s.visualizerFlareScale) { v -> up { it.copy(visualizerFlareScale = v) } }
-                        SwitchRow(tr("Свечение"), s.visualizerFlareGlow, tr("Мягкий свет вокруг полос")) { v -> up { it.copy(visualizerFlareGlow = v) } }
-                        if (s.visualizerFlareGlow) SliderRow(tr("Сила свечения"), s.visualizerGlowAmount, 0.1f..2f, { pct(it) }) { v -> up { it.copy(visualizerGlowAmount = (v * 10).toInt() / 10f) } }
-                        SwitchRow(tr("Встряска"), s.visualizerFlareShake, tr("Визуализатор чуть дрожит на самых сильных ударах")) { v -> up { it.copy(visualizerFlareShake = v) } }
-                        if (s.visualizerFlareShake) {
-                            SliderRow(tr("Сила встряски"), s.visualizerShakeAmount, 0.1f..2f, { pct(it) }) { v -> up { it.copy(visualizerShakeAmount = (v * 10).toInt() / 10f) } }
-                            SliderRow(tr("Скорость встряски"), s.visualizerShakeSpeed, 0.1f..2f, { pct(it) }) { v -> up { it.copy(visualizerShakeSpeed = (v * 10).toInt() / 10f) } }
-                        }
-                    }
-                }
-                val highest = if (lines) 288f else 192f
-                SliderRow(
-                    tr("Высота"), s.visualizerHeightDp.toFloat().coerceAtMost(highest), 64f..highest, { tr("${it.toInt()} dp") }, steps = ((highest - 64f) / 16f).toInt() - 1,
-                ) { v -> up { it.copy(visualizerHeightDp = kotlin.math.round(v).toInt()) } }
-                val byBands = s.visualizerStyle != app.malachite.player.data.VisualizerStyle.SCOPE && s.visualizerStyle != app.malachite.player.data.VisualizerStyle.PULSE
-                if (byBands) {
-                    Text(tr("Расположение"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
-                    Chips {
-                        app.malachite.player.data.VisualizerOrder.entries.forEach { o ->
-                            FilterChip(s.visualizerOrder == o, { up { it.copy(visualizerOrder = o) } }, label = { Text(o.title) })
-                        }
-                    }
-                    Hint(tr("«Сильные…» расставляют полосы не по частоте, а по громкости за последние секунды: самые громкие собираются в середине или с одного края ровным холмом."))
-                }
-                SliderRow(
-                    tr("Появление и исчезание"), s.visualizerFadeMs / 1000f, 0.1f..3f, { tr("%.1f с").format(it) },
-                ) { v -> up { it.copy(visualizerFadeMs = (v * 1000).toInt()) } }
-            }
-        }
+        VisualizerGroup(s) { change -> up(change) }
         DislikedGroup()
         Group(tr("Прочее")) {
             SwitchRow(tr("Пропускать тишину"), s.skipSilence) { v -> g.player.setSkipSilence(v) }
@@ -910,6 +824,7 @@ fun SettingsWidgetsScreen() {
         }
         Group(tr("Текст песни в виджете")) {
             SwitchRow(tr("Строки текста песни (большие виджеты)"), w.showLyrics) { v -> up { it.copy(showLyrics = v) } }
+            if (!w.showLyrics) return@Group
             SwitchRow(
                 tr("Точно как в плеере"), w.exactText,
                 tr("Строки рисуются тем же шрифтом, что и в плеере, — подходит и шрифт из файла. Выключите, если на вашем рабочем столе строки выглядят размыто: тогда текст покажет сам рабочий стол, но только системными шрифтами"),
@@ -923,7 +838,7 @@ fun SettingsWidgetsScreen() {
                 tr("Для текстов без отметок слов. Выключено — как в плеере: обычным цветом текста"),
             ) { v -> up { it.copy(accentCurrentLine = v) } }
         }
-        Group(tr("Вид текста")) {
+        if (w.showLyrics) Group(tr("Вид текста")) {
             SwitchRow(
                 tr("Свой вид для виджета"), w.ownLook,
                 tr("Выключено — виджет повторяет плеер: шрифт, жирность, размер, выравнивание, цвета, яркость строк, закрашивание слов и анимацию"),

@@ -80,6 +80,9 @@ class Navigator(firstTab: Tab) {
     var tab by mutableStateOf(firstTab)
         private set
     var playerOpen by mutableStateOf(false)
+
+    /** The song screen lies over the whole window and stands still: nobody sees the pages under it. */
+    var covered by mutableStateOf(false)
     var dialog by mutableStateOf<DialogRequest?>(null)
     var snackbar by mutableStateOf<String?>(null)
 

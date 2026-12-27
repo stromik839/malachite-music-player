@@ -164,27 +164,27 @@ enum class LyricsPass(val title: String) {
 }
 
 /** How the visualizer on the song screen looks. */
-enum class VisualizerStyle(val title: String) {
+enum class VisualizerStyle(val title: String, /** One line about it, for the settings. */ val about: String) {
     /** Bars with a glow, a falling cap over each and a reflection. */
-    BARS(tr("Полосы")),
+    BARS(tr("Полосы"), tr("Со свечением, отражением и «шапочками», которые ненадолго задерживаются на самой высокой точке")),
     /** Lit segments like the meter of a mixing desk. */
-    LEDS(tr("Светодиоды")),
+    LEDS(tr("Светодиоды"), tr("Светящиеся деления, как на пульте звукорежиссёра")),
     /** A smooth wave mirrored around its middle. */
-    WAVE(tr("Волна")),
+    WAVE(tr("Волна"), tr("Плавная волна, отражённая от середины")),
     /** An area graph: hills of the spectrum standing on the floor. */
-    MOUNTAINS(tr("Горы")),
+    MOUNTAINS(tr("Горы"), tr("Залитые цветом холмы")),
     /** Round lights in columns, like a matrix display. */
-    DOTS(tr("Точки")),
+    DOTS(tr("Точки"), tr("Круглые огоньки, как на световом табло")),
     /** The sound wave itself, as on an oscilloscope (not the spectrum). */
-    SCOPE(tr("Осциллограф")),
+    SCOPE(tr("Осциллограф"), tr("Сама звуковая волна, а не её частоты")),
     /** The loudness of the last seconds running across: every beat a spike. */
-    PULSE(tr("Пульс")),
+    PULSE(tr("Пульс"), tr("Громкость последних секунд бежит справа налево, удары видны всплесками")),
     /** The bands around a circle (each twice, mirrored), a disc in the middle breathing with the bass. */
-    CIRCLE(tr("Круг")),
+    CIRCLE(tr("Круг"), tr("Лучи расходятся от круга, который дышит с басом; он занимает всё место между обложкой и названием")),
     /** The same rays around the cover itself, which becomes round: big, in the middle of the screen. */
-    RING(tr("Вокруг обложки")),
+    RING(tr("Вокруг обложки"), tr("Лучи расходятся от самой обложки, она становится круглой")),
     /** No bars: the line being sung and the next one, in the visualizer's place. */
-    LYRICS(tr("Строки песни")),
+    LYRICS(tr("Строки песни"), tr("Вместо полос — та строка, что сейчас поётся")),
 }
 
 /** How the lines of the song come into the visualizer's place (its style [VisualizerStyle.LYRICS]). */
@@ -533,6 +533,8 @@ data class AppSettings(
     val visualizerLyricsSize: Float = 1f,
     val visualizerLyricsCome: LyricsCome = LyricsCome.SCROLL,
     val visualizerLyricsAround: Boolean = true,
+    /** What a song without timed lyrics shows in the place of its lines (never [VisualizerStyle.LYRICS]). */
+    val visualizerInstead: VisualizerStyle = VisualizerStyle.WAVE,
     /** The loudest moments of a song light the visualizer up (brighter, richer colours, a little bigger). */
     val visualizerFlare: Boolean = true,
     /** How strong that flare is (0.3 … 2.5). */

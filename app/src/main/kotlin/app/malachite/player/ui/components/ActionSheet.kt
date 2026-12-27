@@ -147,7 +147,8 @@ fun ActionSheet(
                     maxWidth >= 520.dp -> 5
                     else -> 4
                 }
-                val tile = maxWidth / columns
+                // whole pixels, rounded down: rounded up, the last column did not fit and the right side stood empty
+                val tile = with(androidx.compose.ui.platform.LocalDensity.current) { (constraints.maxWidth / columns).toDp() }
                 FlowRow(Modifier.fillMaxWidth()) {
                     list.forEach { a -> ActionTile(a, Modifier.width(tile)) { onDismiss(); a.action() } }
                 }

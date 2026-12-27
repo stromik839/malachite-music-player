@@ -156,6 +156,9 @@ fun SelectionBar(
                     style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
+                // the most asked for of what can be done with them, at hand
+                val shares = remember(sel.size > 0) { sel.size > 0 && actions().any { it.icon == ActionIcons.share } }
+                if (shares) IconButton(onClick = { actions().firstOrNull { it.icon == ActionIcons.share }?.action?.invoke() }) { Icon(ActionIcons.share, tr("Поделиться")) }
                 IconButton(onClick = { menu = true }, enabled = sel.size > 0) { Icon(Icons.Filled.MoreVert, tr("Что сделать с выбранным")) }
                 SelectionMenu(menu, { menu = false }, tr("Выбрано: ${sel.size}"), actions)
             }
@@ -377,7 +380,7 @@ private fun ChooseByNameDialog(by: ByName, all: List<String>, sel: Selection, on
         title = { Text(tr("Выбрать по имени")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (by.fields.size > 1) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (by.fields.size > 1) Chips {
                     by.fields.forEachIndexed { i, f -> androidx.compose.material3.FilterChip(field == i, { field = i }, label = { Text(f.first) }) }
                 }
                 androidx.compose.material3.OutlinedTextField(
@@ -386,13 +389,13 @@ private fun ChooseByNameDialog(by: ByName, all: List<String>, sel: Selection, on
                     placeholder = { Text(tr("латиницей или кириллицей: kino = кино")) },
                 )
                 if (fitting.isNotEmpty()) {
-                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chips {
                         fitting.sortedByDescending { counts[it] ?: 0 }.take(12).forEach { n ->
                             androidx.compose.material3.SuggestionChip(onClick = { query = n }, label = { Text("$n · ${counts[n] ?: 0}", maxLines = 1, overflow = TextOverflow.Ellipsis) })
                         }
                     }
                 }
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chips {
                     androidx.compose.material3.FilterChip(!except, { except = false }, label = { Text(tr("Только они")) })
                     androidx.compose.material3.FilterChip(except, { except = true }, label = { Text(tr("Все, кроме них")) })
                 }

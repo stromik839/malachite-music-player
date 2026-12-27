@@ -13,7 +13,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Only for searching covers and lyrics when the user asks -->
@@ -171,12 +170,6 @@
             </intent-filter>
         </receiver>
 
-        <!-- a video of the lyrics as they go (the screen's lyrics frame + the song's sound) -->
-        <service
-            android:name=".record.RecordService"
-            android:exported="false"
-            android:foregroundServiceType="mediaProjection" />
-
         <!-- a lyrics video drawn frame by frame in the background -->
         <service
             android:name=".record.RenderService"
@@ -203,6 +196,17 @@
         <receiver
             android:name=".widget.WidgetActionReceiver"
             android:exported="false" />
+
+        <!-- songs shared with another app: links to the files, readable only by the app chosen -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.shared"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
 
         <!-- Shizuku (optional extras) -->
         <provider

@@ -77,9 +77,8 @@ fun LyricsEditScreen(path: String) {
     val l = original
     if (!loaded) return
     if (l == null || l.lines.isEmpty()) {
-        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(tr("У этой песни пока нет сохранённого текста."))
-            Button(onClick = { nav.back(); nav.push(Screen.LyricsSync(t.path)) }) { Text(tr("Синхронизировать текст вручную")) }
+        app.malachite.player.ui.components.EmptyState(app.malachite.player.ui.components.ActionIcons.lyrics, t.displayTitle, tr("У этой песни пока нет сохранённого текста.")) {
+            Button(modifier = Modifier.fillMaxWidth(), onClick = { nav.back(); nav.push(Screen.LyricsSync(t.path)) }) { Text(tr("Синхронизировать текст вручную")) }
         }
         return
     }
@@ -94,21 +93,22 @@ fun LyricsEditScreen(path: String) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Text(
-            tr("Нажмите на строку, чтобы исправить в ней слова. Если число слов не меняется, время каждого слова остаётся прежним. " +
-                "Через меню строки её можно удалить, добавить новую или синхронизировать заново только с этого места."),
-            Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        app.malachite.player.ui.components.NoteCard(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            app.malachite.player.ui.components.ExpandableText(
+                tr("Нажмите на строку, чтобы исправить в ней слова. Если число слов не меняется, время каждого слова остаётся прежним. " +
+                    "Через меню строки её можно удалить, добавить новую или синхронизировать заново только с этого места."),
+            )
+        }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             itemsIndexed(lines, key = { i, line -> "$i|${line.startMs}" }) { i, line ->
                 var menu by remember { mutableStateOf(false) }
                 Row(
-                    Modifier.fillMaxWidth().clickable { adding = false; editing = i }.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                    Modifier.fillMaxWidth().clickable { adding = false; editing = i }.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         formatTime(line.startMs + l.offsetMs), Modifier.width(56.dp),
-                        style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace,
+                        style = app.malachite.player.ui.theme.LocalNumbers.current.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(line.text, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
@@ -134,9 +134,9 @@ fun LyricsEditScreen(path: String) {
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        app.malachite.player.ui.components.Buttons(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             OutlinedButton(enabled = changed, onClick = { lines = l.lines; changed = false }) { Text(tr("Отменить изменения")) }
-            Button(enabled = changed, onClick = { save() }, modifier = Modifier.weight(1f)) { Text(tr("Сохранить")) }
+            Button(enabled = changed, onClick = { save() }) { Text(tr("Сохранить")) }
         }
     }
 

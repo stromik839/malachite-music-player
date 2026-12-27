@@ -52,6 +52,20 @@ object Credits {
 
     val LICENSE_NAME get() = tr("GNU GPL 3.0 или новее, с дополнительными условиями об авторстве")
 
+    /** The fonts that come with the player: all under the SIL Open Font License 1.1 (its text is in assets/fonts/OFL.txt). */
+    data class Font(val name: String, val by: String, val link: String)
+
+    val FONTS: List<Font> = listOf(
+        Font("Unbounded", "The Unbounded Project Authors", "https://github.com/googlefonts/unbounded"),
+        Font("Rubik", "The Rubik Project Authors", "https://github.com/googlefonts/rubik"),
+        Font("Nunito", "The Nunito Project Authors", "https://github.com/googlefonts/nunito"),
+        Font("JetBrains Mono", "The JetBrains Mono Project Authors", "https://github.com/JetBrains/JetBrainsMono"),
+        Font("Oswald", "The Oswald Project Authors", "https://github.com/googlefonts/OswaldFont"),
+        Font("Comfortaa", "The Comfortaa Project Authors", "https://github.com/alexeiva/comfortaa"),
+        Font("Lora", "The Lora Project Authors", "https://github.com/cyrealtype/Lora-Cyrillic"),
+        Font("Caveat", "The Caveat Project Authors", "https://github.com/googlefonts/caveat"),
+    )
+
     /** One person (or team) who changed the code of the original player. */
     data class Modder(val name: String, val what: String = "", val link: String = "")
 

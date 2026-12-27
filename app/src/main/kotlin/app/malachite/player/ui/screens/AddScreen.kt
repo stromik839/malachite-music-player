@@ -1,5 +1,7 @@
 package app.malachite.player.ui.screens
 
+import app.malachite.player.ui.components.Buttons
+import app.malachite.player.ui.components.Chips
 import app.malachite.core.i18n.tr
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.clickable
@@ -119,12 +121,12 @@ fun AddScreen() {
                 keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }),
             )
             // the usual places of this phone: a tap puts one into the field
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chips {
                 SongTools.knownPlaces(context).forEach { place ->
                     SuggestionChip(onClick = { path = place }, label = { Text(place, maxLines = 1, overflow = TextOverflow.Ellipsis) })
                 }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Buttons {
                 Button(onClick = {
                     adding = true
                     added = null
@@ -171,7 +173,7 @@ fun AddScreen() {
                     )
                 }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Buttons {
                 OutlinedButton(onClick = { pickToConvert.launch(AUDIO_TYPES) }, enabled = !working) { Text(tr("Файл с телефона…")) }
                 OutlinedButton(onClick = { choose(SongTools.pick(SongTools.resolve(path).absolutePath)) }, enabled = !working && path.isNotBlank()) { Text(tr("Взять путь выше")) }
             }
@@ -187,7 +189,7 @@ fun AddScreen() {
                     }
                 }
                 Text(tr("Во что перевести"), style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chips {
                     targets.forEach { tg ->
                         FilterChip(target == tg && !fix, { target = tg; fix = false }, label = { Text(Converter.title(tg)) })
                     }
@@ -197,7 +199,7 @@ fun AddScreen() {
                 }
                 if (Converter.Target.FLAC !in targets) Hint(tr("FLAC недоступен: в этом телефоне нет его кодировщика."))
                 Hint(tr("MP3 не предлагается: в Android нет кодировщика MP3. M4A (AAC) звучит так же хорошо и занимает меньше места."))
-                Button(onClick = {
+                Button(modifier = Modifier.fillMaxWidth(), onClick = {
                     val chosen = target
                     working = true
                     result = null
@@ -227,7 +229,7 @@ fun AddScreen() {
             if (working) {
                 LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
                 // stops after the piece being converted; the original is never touched before the end
-                androidx.compose.material3.OutlinedButton(onClick = { stopConvert.set(true) }) { Text(tr("Остановить")) }
+                androidx.compose.material3.OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { stopConvert.set(true) }) { Text(tr("Остановить")) }
             }
             result?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
             error?.let {

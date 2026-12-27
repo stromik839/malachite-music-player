@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -222,19 +223,19 @@ fun TrackRow(
                 onClick = onClick,
                 onLongClick = if (selected != null) null else onLongClick ?: { menu = true },
             )
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(start = Edge.side, end = Edge.icon, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (number != null) {
             Text(
                 if (number > 0) number.toString() else "–",
                 Modifier.width(32.dp),
-                style = MaterialTheme.typography.bodyMedium,
+                style = app.malachite.player.ui.theme.LocalNumbers.current.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else if (showCover) {
-            CoverImage(track, size = 46.dp)
-            Spacer(Modifier.width(12.dp))
+            CoverImage(track, size = Edge.cover)
+            Spacer(Modifier.width(Edge.gap))
         }
         Column(Modifier.weight(1f)) {
             Text(
@@ -269,34 +270,44 @@ fun TrackRow(
 }
 
 
+/** The name of a part of a list: on a small tab of its own, in line with the covers. */
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.SemiBold,
-    )
+    Box(modifier.padding(start = Edge.side, end = Edge.side, top = 10.dp, bottom = 4.dp)) {
+        Text(
+            text,
+            Modifier.clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp, vertical = 6.dp),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
 }
 
 @Composable
 fun EmptyState(icon: ImageVector, title: String, text: String, action: (@Composable () -> Unit)? = null) {
-    Column(
-        Modifier.fillMaxSize().padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(icon, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.padding(6.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.padding(3.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (action != null) {
-            Spacer(Modifier.padding(8.dp))
-            action()
+    Box(Modifier.fillMaxSize().padding(Edge.side), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(icon, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
+            FitText(title, MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            if (text.isNotBlank()) Text(
+                text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            action?.invoke()
         }
     }
+}
+
+/** How many songs, in words that go with the number: "1 песня", "3 песни", "15 песен". */
+fun songsCount(n: Int): String = when {
+    n % 10 == 1 && n % 100 != 11 && (n == 1 || !app.malachite.core.i18n.Tr.english) -> tr("$n песня")
+    n % 10 in 2..4 && n % 100 !in 12..14 -> tr("$n песни")
+    else -> tr("$n песен")
 }
 
 fun formatTime(ms: Long): String {

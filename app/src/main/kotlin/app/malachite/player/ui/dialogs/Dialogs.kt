@@ -1,5 +1,6 @@
 package app.malachite.player.ui.dialogs
 
+import app.malachite.player.ui.components.songsCount
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.QueueMusic
@@ -122,7 +123,7 @@ private fun AddToPlaylistDialog(paths: List<String>, close: () -> Unit) {
                                 androidx.compose.foundation.layout.Spacer(Modifier.padding(start = 10.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(p.name, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                    Text(tr("${p.entries.size} песен"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(songsCount(p.entries.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 if (p.name in shelf.favoritePlaylists) androidx.compose.material3.Icon(
                                     androidx.compose.material.icons.Icons.Filled.Favorite, tr("В избранном"),

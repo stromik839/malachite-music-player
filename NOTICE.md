@@ -55,6 +55,7 @@ The following terms supplement the licence, as its section 7 permits.
 | OkHttp, Coil | Apache License 2.0 |
 | jaudiotagger | GNU LGPL 2.1 or later |
 | Shizuku API | Apache License 2.0 |
+| Fonts: Unbounded, Rubik, Nunito, JetBrains Mono, Oswald, Comfortaa, Lora, Caveat | SIL Open Font License 1.1 ([text and authors](app/src/main/assets/fonts/OFL.txt)); all but Comfortaa and Lora are cut down to the letters needed |
 
 Lyrics, covers and album data come from online services at the user's request; they belong to
 their right holders. The player ships no music.

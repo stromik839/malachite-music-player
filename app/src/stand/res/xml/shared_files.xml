@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The stand keeps its songs among its own files. Where the songs that can be shared lie (see ShareSongs): the phone's storage, a memory card or a USB
+     stick. Nothing is open to other apps by itself: only the very files shared, and only to the app chosen. -->
+<paths>
+    <external-path name="phone" path="." />
+    <root-path name="card" path="storage/" />
+    <files-path name="own" path="." />
+</paths>

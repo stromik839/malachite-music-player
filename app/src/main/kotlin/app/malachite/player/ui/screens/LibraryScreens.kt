@@ -1,5 +1,6 @@
 package app.malachite.player.ui.screens
 
+import app.malachite.player.ui.components.songsCount
 import app.malachite.core.i18n.tr
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.graphicsLayer
@@ -29,6 +30,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -68,8 +71,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -86,7 +87,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.malachite.core.library.LibraryLayout
@@ -101,13 +101,29 @@ import app.malachite.player.ui.LocalNavigator
 import app.malachite.player.ui.Navigator
 import app.malachite.player.ui.Screen
 import app.malachite.player.ui.SmartKind
+import app.malachite.player.ui.components.ButtonText
 import app.malachite.player.ui.components.CoverImage
+import app.malachite.player.ui.components.Edge
 import app.malachite.player.ui.components.EmptyState
+import app.malachite.player.ui.components.FitText
+import app.malachite.player.ui.components.IconSquare
+import app.malachite.player.ui.components.InfoPill
+import app.malachite.player.ui.components.ItemRow
 import app.malachite.player.ui.components.MenuAction
+import app.malachite.player.ui.components.NoteCard
+import app.malachite.player.ui.components.RowMark
 import app.malachite.player.ui.components.SectionTitle
+import app.malachite.player.ui.components.SideButton
 import app.malachite.player.ui.components.TrackRow
 import app.malachite.player.ui.components.formatTime
 import java.io.File
+
+/** "Share": the files of [tracks] to another app; [done] – what was chosen for it is let go. */
+fun shareAction(nav: Navigator, tracks: List<TrackInfo>, done: () -> Unit = {}): MenuAction =
+    MenuAction(tr("Поделиться"), app.malachite.player.ui.components.ActionIcons.share) {
+        app.malachite.player.data.ShareSongs.share(tracks)?.let { nav.toast(it) }
+        done()
+    }
 
 /** The context menu shown for every song everywhere in the app. */
 fun trackActions(nav: Navigator, t: TrackInfo, queue: List<TrackInfo> = emptyList(), choose: (() -> Unit)? = null): List<MenuAction> {
@@ -121,6 +137,8 @@ fun trackActions(nav: Navigator, t: TrackInfo, queue: List<TrackInfo> = emptyLis
         MenuAction(tr("Добавить в очередь"), app.malachite.player.ui.components.ActionIcons.queue) { g.player.addToQueue(listOf(t)) },
         MenuAction(tr("В плейлист…"), app.malachite.player.ui.components.ActionIcons.playlist) { nav.show(DialogRequest.AddToPlaylist(listOf(t.path))) },
         MenuAction(if (fav) tr("Убрать из избранного") else tr("В избранное"), if (fav) app.malachite.player.ui.components.ActionIcons.unfavorite else app.malachite.player.ui.components.ActionIcons.favorite) { g.library.toggleFavorite(t.path) },
+        // the file itself, to a messenger, Bluetooth, a cloud…
+        if (g.library.isOnline(t.path)) null else shareAction(nav, listOf(t)),
         // not played in shuffle and left out of the smart playlists; the file stays
         if (g.library.isOnline(t.path)) null else {
             val disliked = g.library.data.value.user(t.path).disliked
@@ -212,22 +230,22 @@ fun PlayButtons(tracks: List<TrackInfo>, extra: (@Composable () -> Unit)? = null
     val g = MalachiteApp.graph
     // On a narrow screen (a phone with the tab panel at the side) the icons step aside, so the
     // words stay on one line ("Вперемешку" used to break into "Вперем / ешку").
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        val narrow = maxWidth < 330.dp
-        val pad = if (narrow) PaddingValues(horizontal = 10.dp) else ButtonDefaults.ContentPadding
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (narrow) 8.dp else 12.dp)) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Edge.side, vertical = 8.dp)) {
+        val narrow = maxWidth < 300.dp
+        val pad = PaddingValues(horizontal = 12.dp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = { g.player.play(tracks, 0) }, enabled = tracks.isNotEmpty(), modifier = Modifier.weight(1f), contentPadding = pad) {
-                if (!narrow) { Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(6.dp)) }
-                Text(tr("Слушать"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                if (!narrow) { Icon(Icons.Filled.PlayArrow, null, Modifier.size(22.dp)); Spacer(Modifier.width(6.dp)) }
+                ButtonText(tr("Слушать"))
             }
             FilledTonalButton(onClick = { g.player.play(tracks, 0, shuffle = true) }, enabled = tracks.isNotEmpty(), modifier = Modifier.weight(1f), contentPadding = pad) {
-                if (!narrow) { Icon(Icons.Filled.Shuffle, null); Spacer(Modifier.width(6.dp)) }
-                Text(tr("Вперемешку"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                if (!narrow) { Icon(Icons.Filled.Shuffle, null, Modifier.size(22.dp)); Spacer(Modifier.width(6.dp)) }
+                ButtonText(tr("Вперемешку"))
             }
             // choosing several songs of this list
             val sel = app.malachite.player.ui.components.LocalListSelection.current
             if (sel != null && !sel.active && tracks.size > 1) {
-                IconButton(onClick = { sel.start() }) { Icon(androidx.compose.material.icons.Icons.Filled.CheckBox, tr("Выбрать несколько")) }
+                SideButton(Icons.Filled.CheckBox, tr("Выбрать несколько")) { sel.start() }
             }
             extra?.invoke()
         }
@@ -263,12 +281,12 @@ fun SongsScreen() {
         TrackList(sorted, header = {
             Column {
                 PlayButtons(sorted)
-                Text(
-                    tr("${sorted.size} песен • ${formatTime(sorted.sumOf { it.durationMs })}") + if (view.filters.isNotEmpty()) tr(" (из ${tracks.size})") else "",
-                    Modifier.padding(horizontal = 16.dp),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                ListViewBar(app.malachite.player.data.ListKind.SONGS, view)
+                ListViewBar(app.malachite.player.data.ListKind.SONGS, view) {
+                    InfoPill(
+                        songsCount(sorted.size) + " • " + formatTime(sorted.sumOf { it.durationMs }) + if (view.filters.isNotEmpty()) tr(" (из ${tracks.size})") else "",
+                        Icons.Filled.MusicNote,
+                    )
+                }
             }
         })
     }
@@ -352,16 +370,11 @@ fun ArtistsScreen() {
                         )
                     },
                     trailing = if (a.key in shelf.favoriteArtists) ({
-                        Icon(androidx.compose.material.icons.Icons.Filled.Favorite, tr("В избранном"), Modifier.padding(end = 16.dp).size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                        RowMark(Icons.Filled.Favorite, tr("В избранном"))
                     }) else null,
                     title = a.name,
                 ) {
-                    ListItem(
-                        headlineContent = { Text(a.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        supportingContent = { Text(tr("Альбомов: ${a.albums.size} • песен: ${a.tracks.size}")) },
-                        leadingContent = { CoverImage(a.albums.firstOrNull()?.cover, size = 48.dp, corner = 24.dp) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
+                    ItemRow(a.name, tr("Альбомов: ${a.albums.size} • песен: ${a.tracks.size}")) { CoverImage(a.albums.firstOrNull()?.cover, size = Edge.cover, corner = 23.dp) }
                 }
             }
         }
@@ -394,8 +407,8 @@ fun ChoosableItem(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f)) { content() }
-            if (chosen != null) androidx.compose.material3.Checkbox(chosen, { onClick() }, Modifier.padding(end = 8.dp))
-            else trailing?.invoke()
+            if (chosen != null) androidx.compose.material3.Checkbox(chosen, { onClick() }, Modifier.padding(end = Edge.icon))
+            else if (trailing != null) Row(Modifier.padding(end = Edge.icon), verticalAlignment = Alignment.CenterVertically) { trailing() }
         }
         // while choosing, holding and sliding is handled by the list (and its menu is for all chosen)
         if (chosen == null) app.malachite.player.ui.components.SelectionMenu(menu, { menu = false }, title) { listOf(MenuAction(tr("Выбрать несколько"), app.malachite.player.ui.components.ActionIcons.choose, action = onChoose)) + ownMenu() }
@@ -425,9 +438,13 @@ fun ArtistDetailScreen(key: String) {
         )
     }
     val header: @Composable () -> Unit = {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            app.malachite.player.ui.components.FitText(
-                a.name, MaterialTheme.typography.headlineMedium, Modifier.weight(1f).padding(vertical = 16.dp), maxLines = 2, minSize = 18.sp, fontWeight = FontWeight.Bold,
+        Row(
+            Modifier.fillMaxWidth().padding(start = Edge.side, end = Edge.side, top = 8.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+                .padding(start = 14.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FitText(
+                a.name, MaterialTheme.typography.headlineSmall, Modifier.weight(1f).padding(vertical = 14.dp), maxLines = 2, minSize = 15.sp, fontWeight = FontWeight.Bold,
             )
             val fav = a.key in shelf.favoriteArtists
             IconButton(onClick = { app.malachite.player.data.Shelf.toggleFavoriteArtist(a.key) }) {
@@ -441,20 +458,18 @@ fun ArtistDetailScreen(key: String) {
         val data by g.library.data.collectAsState()
         val disliked = data.artistDisliked(a.name)
         PlayButtons(a.tracks) {
-            IconButton(onClick = {
+            SideButton(
+                if (disliked) app.malachite.player.ui.components.ActionIcons.dislike else app.malachite.player.ui.components.ActionIcons.dislikeOff,
+                if (disliked) tr("Снова нравится") else tr("Не нравится"),
+                tint = if (disliked) MaterialTheme.colorScheme.error else null,
+            ) {
                 g.library.setArtistDisliked(a.name, !disliked)
                 nav.toast(if (disliked) tr("«${a.name}» снова играет вперемешку") else tr("«${a.name}»: не нравится — не играет вперемешку и не попадает в умные плейлисты"))
-            }) {
-                Icon(
-                    if (disliked) app.malachite.player.ui.components.ActionIcons.dislike else app.malachite.player.ui.components.ActionIcons.dislikeOff,
-                    if (disliked) tr("Снова нравится") else tr("Не нравится"),
-                    tint = if (disliked) MaterialTheme.colorScheme.error else androidx.compose.material3.LocalContentColor.current,
-                )
             }
         }
-        if (disliked) Text(
+        if (disliked) NoteCard(
             tr("Не нравится: песни этого исполнителя не играют вперемешку и не попадают в умные плейлисты. Файлы на месте; нажатие на песню играет её как обычно."),
-            Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Modifier.padding(horizontal = Edge.side),
         )
         ListViewBar(
             if (songs) app.malachite.player.data.ListKind.ARTIST_SONGS else app.malachite.player.data.ListKind.ARTIST_ALBUMS,
@@ -475,16 +490,11 @@ fun ArtistDetailScreen(key: String) {
         item { header() }
         if (albums.isEmpty()) item { NothingMatches() }
         items(albums, key = { it.key }) { al ->
-            ListItem(
-                headlineContent = { Text(al.title) },
-                supportingContent = { Text(listOf(al.year, tr("${al.tracks.size} песен")).filter { it.isNotBlank() }.joinToString(" • ")) },
-                leadingContent = { CoverImage(al.cover, size = 56.dp) },
-                trailingContent = if (al.key in shelf.favoriteAlbums) ({
-                    Icon(Icons.Filled.Favorite, tr("В избранном"), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                }) else null,
-                modifier = Modifier.then(app.malachite.player.ui.components.A11yGroup).clickable { nav.push(Screen.AlbumDetail(al.key)) },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            )
+            ItemRow(
+                al.title, listOf(al.year, songsCount(al.tracks.size)).filter { it.isNotBlank() }.joinToString(" • "),
+                Modifier.then(app.malachite.player.ui.components.A11yGroup).clickable { nav.push(Screen.AlbumDetail(al.key)) },
+                trailing = if (al.key in shelf.favoriteAlbums) ({ RowMark(Icons.Filled.Favorite, tr("В избранном")) }) else null,
+            ) { CoverImage(al.cover, size = Edge.cover) }
         }
     }
 }
@@ -509,7 +519,7 @@ fun AlbumDetailScreen(key: String) {
         Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             CoverImage(a.cover, size = 220.dp, corner = 18.dp, sizePx = 600)
             Spacer(Modifier.size(12.dp))
-            app.malachite.player.ui.components.FitText(
+            FitText(
                 a.title, MaterialTheme.typography.headlineSmall, maxLines = 3, minSize = 15.sp, fontWeight = FontWeight.Bold,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
@@ -517,7 +527,7 @@ fun AlbumDetailScreen(key: String) {
                 a.artist, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.clickable { nav.push(Screen.ArtistDetail(a.key.substringBefore('|'))) },
             )
-            Text(listOf(a.year, tr("${a.tracks.size} песен"), formatTime(a.durationMs)).filter { it.isNotBlank() }.joinToString(" • "),
+            Text(listOf(a.year, songsCount(a.tracks.size), formatTime(a.durationMs)).filter { it.isNotBlank() }.joinToString(" • "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (a.tracks.any { !it.hasArtwork }) {
                 TextButton(onClick = { nav.show(DialogRequest.FindCover(a.tracks)) }) { Text(tr("Найти и вшить обложку в файлы альбома")) }
@@ -546,6 +556,51 @@ fun AlbumDetailScreen(key: String) {
         ListViewBar(app.malachite.player.data.ListKind.ALBUM_SONGS, view)
         if (shown.isEmpty()) NothingMatches()
     })
+}
+
+/** The playlists the player makes itself, as tiles: each with its own picture and how many songs it has now. */
+@Composable
+private fun SmartTiles(open: (SmartKind) -> Unit) {
+    val g = MalachiteApp.graph
+    val tracks by g.library.tracks.collectAsState()
+    val data by g.library.data.collectAsState()
+    val counts = remember(tracks, data) {
+        SmartKind.entries.associateWith { k ->
+            when (k) {
+                SmartKind.FAVORITES -> tracks.count { data.user(it.path).favorite }
+                SmartKind.MOST_PLAYED -> tracks.count { data.user(it.path).playCount > 0 && !data.disliked(it) }.coerceAtMost(100)
+                SmartKind.RECENTLY_ADDED -> tracks.count { !data.disliked(it) }.coerceAtMost(100)
+                SmartKind.RECENTLY_PLAYED -> tracks.count { data.user(it.path).lastPlayed > 0 && !data.disliked(it) }.coerceAtMost(100)
+            }
+        }
+    }
+    Column(Modifier.padding(horizontal = Edge.side, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SmartKind.entries.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { k ->
+                    Row(
+                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer).clickable { open(k) }.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconSquare(
+                            when (k) {
+                                SmartKind.FAVORITES -> Icons.Filled.Favorite
+                                SmartKind.MOST_PLAYED -> Icons.Filled.Star
+                                SmartKind.RECENTLY_ADDED -> Icons.Filled.NewReleases
+                                SmartKind.RECENTLY_PLAYED -> Icons.Filled.Restore
+                            },
+                            40.dp,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            FitText(k.title, MaterialTheme.typography.labelLarge.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Start), maxLines = 2, minSize = 11.sp)
+                            Text("${counts[k] ?: 0}", style = app.malachite.player.ui.theme.LocalNumbers.current.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -590,23 +645,17 @@ fun PlaylistsScreen() {
         state = listState,
     ) {
         item { SectionTitle(tr("Умные плейлисты")) }
-        items(SmartKind.entries) { k ->
-            ListItem(
-                headlineContent = { Text(k.title) },
-                leadingContent = { Icon(Icons.Filled.Star, null, tint = MaterialTheme.colorScheme.primary) },
-                modifier = Modifier.clickable { nav.push(Screen.SmartPlaylist(k)) },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            )
-        }
+        item { SmartTiles { k -> nav.push(Screen.SmartPlaylist(k)) } }
         item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(end = Edge.side), verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle(tr("Мои плейлисты"), Modifier.weight(1f))
-                TextButton(onClick = { create = true }) { Icon(Icons.Filled.Add, null); Text(tr("Создать")) }
+                FilledTonalButton(onClick = { create = true }, contentPadding = PaddingValues(start = 12.dp, end = 16.dp), modifier = Modifier.padding(top = 6.dp)) {
+                    Icon(Icons.Filled.Add, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text(tr("Создать"))
+                }
             }
         }
         if (playlists.isEmpty()) item {
-            Text(tr("Плейлистов пока нет. Каждый плейлист — это файл в папке _Playlists главной папки (песни не копируются)."),
-                Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            NoteCard(tr("Плейлистов пока нет. Каждый плейлист — это файл в папке _Playlists главной папки (песни не копируются)."), Modifier.padding(horizontal = Edge.side, vertical = 6.dp))
         }
         if (playlists.size > 1) item {
             ListViewBar(app.malachite.player.data.ListKind.PLAYLISTS, view) {
@@ -624,21 +673,16 @@ fun PlaylistsScreen() {
                 ownMenu = { playlistsActions(nav, listOf(p), done = {}, delete = { deleting = it }) },
                 title = p.name,
                 trailing = {
-                    if (p.name in shelf.favoritePlaylists) Icon(androidx.compose.material.icons.Icons.Filled.Favorite, tr("В избранном"), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                    if (p.name in shelf.favoritePlaylists) Icon(Icons.Filled.Favorite, tr("В избранном"), Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                     IconButton(onClick = { app.malachite.player.data.Shelf.togglePinnedPlaylist(p.name) }) {
                         Icon(androidx.compose.material.icons.Icons.Filled.PushPin, if (pinned) tr("Открепить") else tr("Закрепить вверху"),
                             tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f))
                     }
                 },
             ) {
-                ListItem(
-                    headlineContent = { Text(p.name) },
-                    supportingContent = { Text(tr("${p.entries.size} песен • создан ${p.createdAtIso.take(10)}")) },
-                    leadingContent = {
-                        app.malachite.player.ui.components.PlaylistCover(p.name, p.entries.firstOrNull()?.let { e -> g.library.track(e.relativePath) }, 48.dp)
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
+                ItemRow(p.name, songsCount(p.entries.size) + " • " + tr("создан ${p.createdAtIso.take(10)}")) {
+                    app.malachite.player.ui.components.PlaylistCover(p.name, p.entries.firstOrNull()?.let { e -> g.library.track(e.relativePath) }, Edge.cover, corner = 8.dp)
+                }
             }
         }
     }
@@ -870,10 +914,13 @@ fun PlaylistDetailScreen(name: String) {
         state = listState,
     ) {
         item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = Edge.side, end = Edge.side, top = 8.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(start = 12.dp, end = 12.dp, top = 12.dp),
+            ) {
                 Box {
                     app.malachite.player.ui.components.PlaylistCover(
-                        p.name, list.firstOrNull(), 84.dp, 14.dp,
+                        p.name, list.firstOrNull(), 92.dp, 12.dp,
                         Modifier.clickable { if (g.library.playlistCover(p.name) != null) coverMenu = true else pickCover() },
                     )
                     androidx.compose.material3.DropdownMenu(coverMenu, { coverMenu = false }) {
@@ -888,11 +935,11 @@ fun PlaylistDetailScreen(name: String) {
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     // never broken inside a word: the size goes down until the longest word fits
-                    app.malachite.player.ui.components.FitText(
+                    FitText(
                         p.name, MaterialTheme.typography.headlineSmall, maxLines = 3, minSize = 15.sp, fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        tr("${shownTracks.size} песен • ${formatTime(shownTracks.sumOf { it.durationMs })}") + if (shown.size < list.size) tr(" (из ${list.size})") else "",
+                        songsCount(shownTracks.size) + " • " + formatTime(shownTracks.sumOf { it.durationMs }) + if (shown.size < list.size) tr(" (из ${list.size})") else "",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     if (list.size < p.entries.size) Text(tr("Не найдено в главной папке: ${p.entries.size - list.size}"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -901,7 +948,7 @@ fun PlaylistDetailScreen(name: String) {
                     val shelfNow by app.malachite.player.data.Shelf.state.collectAsState()
                     val fav = p.name in shelfNow.favoritePlaylists
                     val pinned = p.name in shelfNow.pinnedPlaylists
-                    Row {
+                    Row(Modifier.offset(x = (-12).dp)) {
                         IconButton(onClick = { app.malachite.player.data.Shelf.toggleFavoritePlaylist(p.name) }) {
                             Icon(if (fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, if (fav) tr("Убрать из избранного") else tr("В избранное"),
                                 tint = if (fav) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -917,14 +964,12 @@ fun PlaylistDetailScreen(name: String) {
             }
             // "listen" plays what is shown, in the order it is shown
             PlayButtons(shownTracks) {
-                if (list.size > 1 && !sel.active) IconButton(onClick = { sortSheet = true }) {
-                    Icon(Icons.Filled.Sort, tr("Сортировать плейлист"))
-                }
+                if (list.size > 1 && !sel.active) SideButton(Icons.Filled.Sort, tr("Сортировать плейлист")) { sortSheet = true }
             }
-            if (list.size > 1 && !sel.active) Text(
+            if (list.size > 1 && !sel.active) InfoPill(
                 if (plain) tr("Зажмите песню и перенесите её выше или ниже, чтобы поменять порядок")
                 else tr("Переносить песни можно в порядке «Как в плейлисте» без фильтров"),
-                Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Icons.Filled.SwapVert, Modifier.padding(horizontal = Edge.side), maxLines = 3,
             )
             if (list.isNotEmpty()) ListViewBar(app.malachite.player.data.ListKind.PLAYLIST_SONGS, view)
             if (shown.isEmpty() && list.isNotEmpty()) NothingMatches()
@@ -1047,7 +1092,7 @@ private fun FavoritesScreen() {
     TrackList(list, header = {
         Column {
             // the same songs as copies in a folder of the phone, kept in step with the hearts
-            app.malachite.player.ui.components.FavoritesFolderCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            app.malachite.player.ui.components.FavoritesFolderCard(Modifier.padding(start = Edge.side, end = Edge.side, top = 8.dp))
             PlayButtons(list)
             ListViewBar(app.malachite.player.data.ListKind.FAVORITES, view)
             if (list.isEmpty()) NothingMatches()
@@ -1079,17 +1124,11 @@ fun FolderScreen(relative: String) {
         if (view == app.malachite.player.data.ListKind.FOLDER_SONGS.default) files else viewSongs(files, view, dataState.value)
     }
     Column {
-        Text(File(root, relative).absolutePath, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        InfoPill(File(root, relative).absolutePath, Icons.Filled.Folder, Modifier.padding(horizontal = Edge.side, vertical = 6.dp), maxLines = 2)
         TrackList(shown, header = {
             Column {
                 subdirs.forEach { (d, count) ->
-                    ListItem(
-                        headlineContent = { Text(d) },
-                        supportingContent = { Text(tr("$count песен")) },
-                        leadingContent = { Icon(Icons.Filled.Folder, null, tint = MaterialTheme.colorScheme.primary) },
-                        modifier = Modifier.clickable { nav.push(Screen.Folder(prefix + d)) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
+                    ItemRow(d, songsCount(count), Modifier.clickable { nav.push(Screen.Folder(prefix + d)) }) { IconSquare(Icons.Filled.Folder) }
                 }
                 if (files.isNotEmpty()) ListViewBar(app.malachite.player.data.ListKind.FOLDER_SONGS, view)
                 if (shown.isEmpty() && files.isNotEmpty()) NothingMatches()
@@ -1191,11 +1230,11 @@ fun SearchScreen() {
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(
             q, { q = it },
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
+            Modifier.fillMaxWidth().padding(start = Edge.side, end = Edge.side, top = 8.dp, bottom = 4.dp),
             placeholder = { Text(tr("Песня, исполнитель, альбом… (можно латиницей)")) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = if (q.isNotEmpty()) ({ IconButton(onClick = { q = "" }) { Icon(Icons.Filled.Close, tr("Очистить")) } }) else null,
-            singleLine = true,
+            singleLine = true, shape = app.malachite.player.ui.components.SearchFieldShape, colors = app.malachite.player.ui.components.searchFieldColors(),
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = {
                 app.malachite.player.data.SearchHistory.add(app.malachite.player.data.SearchHistory.Kind.LIBRARY, q)
@@ -1216,21 +1255,17 @@ fun SearchScreen() {
                 if (q.isBlank() && filters.isEmpty()) app.malachite.player.data.RecentSearches(app.malachite.player.data.SearchHistory.Kind.LIBRARY) { q = it }
                 if (foundArtists.isNotEmpty()) SectionTitle(tr("Исполнители"))
                 foundArtists.forEach { a ->
-                    ListItem(headlineContent = { Text(a.name) }, leadingContent = { Icon(Icons.Filled.Person, null) },
-                        modifier = Modifier.clickable { nav.push(Screen.ArtistDetail(a.key)) }, colors = ListItemDefaults.colors(containerColor = Color.Transparent))
+                    ItemRow(a.name, tr("Альбомов: ${a.albums.size} • песен: ${a.tracks.size}"), Modifier.clickable { nav.push(Screen.ArtistDetail(a.key)) }) { CoverImage(a.albums.firstOrNull()?.cover, size = Edge.cover, corner = 23.dp) }
                 }
                 if (foundAlbums.isNotEmpty()) SectionTitle(tr("Альбомы"))
                 foundAlbums.forEach { a ->
-                    ListItem(headlineContent = { Text(a.title) }, supportingContent = { Text(a.artist) }, leadingContent = { CoverImage(a.cover, size = 40.dp) },
-                        modifier = Modifier.clickable { nav.push(Screen.AlbumDetail(a.key)) }, colors = ListItemDefaults.colors(containerColor = Color.Transparent))
+                    ItemRow(a.title, a.artist, Modifier.clickable { nav.push(Screen.AlbumDetail(a.key)) }) { CoverImage(a.cover, size = Edge.cover) }
                 }
                 if (foundPlaylists.isNotEmpty()) SectionTitle(tr("Плейлисты"))
                 foundPlaylists.forEach { p ->
-                    ListItem(
-                        headlineContent = { Text(p.name) }, supportingContent = { Text(tr("${p.entries.size} песен")) },
-                        leadingContent = { app.malachite.player.ui.components.PlaylistCover(p.name, p.entries.firstOrNull()?.let { e -> g.library.track(e.relativePath) }, 40.dp) },
-                        modifier = Modifier.clickable { nav.push(Screen.PlaylistDetail(p.name)) }, colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
+                    ItemRow(p.name, songsCount(p.entries.size), Modifier.clickable { nav.push(Screen.PlaylistDetail(p.name)) }) {
+                        app.malachite.player.ui.components.PlaylistCover(p.name, p.entries.firstOrNull()?.let { e -> g.library.track(e.relativePath) }, Edge.cover, corner = 8.dp)
+                    }
                 }
                 if (songs.isNotEmpty()) {
                     SectionTitle(tr("Песни: ${songs.size}"))
@@ -1245,10 +1280,10 @@ fun SearchScreen() {
                     }
                 }
                 if ((q.isNotEmpty() || filters.isNotEmpty()) && songs.isEmpty() && foundAlbums.isEmpty() && foundArtists.isEmpty() && foundPlaylists.isEmpty()) {
-                    Text(tr("Ничего не найдено"), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    NoteCard(tr("Ничего не найдено"), Modifier.padding(horizontal = Edge.side, vertical = 8.dp))
                 }
                 if (onlineEnabled && q.isNotBlank()) {
-                    TextButton(onClick = { nav.push(Screen.Online(q.trim())) }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                    TextButton(onClick = { nav.push(Screen.Online(q.trim())) }, modifier = Modifier.padding(horizontal = Edge.side)) {
                         Text(tr("Искать «${q.trim()}» в интернете"))
                     }
                 }

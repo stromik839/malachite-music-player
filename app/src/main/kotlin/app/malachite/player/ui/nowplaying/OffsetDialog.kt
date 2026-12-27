@@ -1,5 +1,6 @@
 package app.malachite.player.ui.nowplaying
 
+import app.malachite.player.ui.components.Chips
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -72,7 +73,7 @@ fun OffsetDialog(
                     tr("На сколько секунд сдвинуть текст относительно песни."),
                     style = MaterialTheme.typography.bodySmall,
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chips {
                     FilterChip(!earlier, { earlier = false }, label = { Text(tr("Позже (+)")) })
                     FilterChip(earlier, { earlier = true }, label = { Text(tr("Раньше (−)")) })
                 }
@@ -87,7 +88,7 @@ fun OffsetDialog(
                     keyboardActions = KeyboardActions(onDone = { done() }),
                 )
                 // quick steps from what is typed now
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chips {
                     listOf(-1000L to tr("−1 с"), -100L to tr("−0.1 с"), 100L to tr("+0.1 с"), 1000L to tr("+1 с")).forEach { (d, label) ->
                         AssistChip(onClick = { set((value ?: 0L) + d) }, label = { Text(label) })
                     }
@@ -101,7 +102,7 @@ fun OffsetDialog(
                         tr("Если в начале песни текст совпадает, а к концу всё сильнее отстаёт — ускорьте его; если убегает вперёд — замедлите. Первая строка остаётся на месте, меняется сразу."),
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chips {
                         fun step(d: Float) = onTempo(((tempo + d) * 1000).let { kotlin.math.round(it) / 1000f }.coerceIn(MIN_TEMPO, MAX_TEMPO))
                         AssistChip(onClick = { step(-0.01f) }, label = { Text(tr("Медленнее 1 %")) })
                         AssistChip(onClick = { step(-0.002f) }, label = { Text(tr("−0,2 %")) })

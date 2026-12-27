@@ -1,5 +1,6 @@
 package app.malachite.player.ui.settings
 
+import app.malachite.player.ui.components.Chips
 import app.malachite.core.i18n.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,13 +18,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
@@ -44,6 +52,10 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
+import app.malachite.player.data.AppSettings
+import app.malachite.player.data.FontChoice
+import app.malachite.player.data.FontPlace
+import app.malachite.player.data.fontOf
 
 @Composable
 fun SettingsPage(content: @Composable ColumnScope.() -> Unit) {
@@ -87,9 +99,15 @@ fun SwitchRow(title: String, checked: Boolean, subtitle: String? = null, onChang
 
 @Composable
 fun <T> RadioRow(title: String, selected: T, value: T, onSelect: (T) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onSelect(value) }, verticalAlignment = Alignment.CenterVertically) {
-        RadioButton(selected == value, { onSelect(value) })
-        Text(title)
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+            .selectable(selected == value, role = androidx.compose.ui.semantics.Role.RadioButton) { onSelect(value) }.padding(vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // the row itself is pressed: the circle stands in line with the words above it
+        RadioButton(selected == value, null)
+        Spacer(Modifier.width(12.dp))
+        Text(title, style = MaterialTheme.typography.bodyLarge)
     }
 }
 
@@ -191,4 +209,55 @@ fun ColorPickerDialog(initial: Long?, allowDefault: Boolean, onDismiss: () -> Un
             }
         },
     )
+}
+
+/**
+ * The fonts to choose from, each written with itself. "A file of my own" opens the picker of files:
+ * the file is copied into the app under [name], and its path handed over with the choice.
+ */
+@Composable
+fun FontChips(selected: FontChoice, file: String?, name: String, pick: (FontChoice, String?) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(app.malachite.player.ui.components.OpenFile()) { uri: android.net.Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val out = java.io.File(java.io.File(context.filesDir, "fonts").apply { mkdirs() }, "${name}_${System.currentTimeMillis()}.ttf")
+        runCatching { context.contentResolver.openInputStream(uri)?.use { i -> out.outputStream().use { i.copyTo(it) } } }
+        if (!out.isFile) return@rememberLauncherForActivityResult
+        app.malachite.player.ui.theme.fontProblem(out)?.let { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show() }
+        pick(FontChoice.CUSTOM, out.absolutePath)
+    }
+    Chips {
+        FontChoice.entries.forEach { f ->
+            val family = remember(f, file) { app.malachite.player.ui.theme.fontFamily(f, if (f == FontChoice.CUSTOM && selected == f) file else null) }
+            FilterChip(selected == f, { if (f == FontChoice.CUSTOM) picker.launch(arrayOf("*/*")) else pick(f, null) }, label = {
+                Text(f.title, fontFamily = family, fontSize = MaterialTheme.typography.labelLarge.fontSize * f.size)
+            })
+        }
+    }
+}
+
+/** One place of the app and its font: a tap opens the fonts to choose from. */
+@Composable
+fun PlaceFontRow(s: AppSettings, place: FontPlace, up: ((AppSettings) -> AppSettings) -> Unit) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable(place) { mutableStateOf(false) }
+    val (font, file) = s.fontOf(place)
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { open = !open }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(place.title, style = MaterialTheme.typography.bodyLarge)
+            Hint(place.about)
+        }
+        Text(
+            font.title, Modifier.padding(start = 12.dp), color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.bodyLarge.copy(fontFamily = remember(font, file) { app.malachite.player.ui.theme.fontFamily(font, file) }, fontSize = MaterialTheme.typography.labelLarge.fontSize * font.size),
+        )
+        Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null, Modifier.padding(start = 4.dp).size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (open) FontChips(font, file, "place_${place.name.lowercase()}") { f, path ->
+        up {
+            it.copy(
+                placeFonts = if (f == place.picked) it.placeFonts - place else it.placeFonts + (place to f),
+                placeFontFiles = if (path != null) it.placeFontFiles + (place to path) else it.placeFontFiles,
+            )
+        }
+    }
 }

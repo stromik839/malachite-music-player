@@ -1,5 +1,6 @@
 package app.malachite.player.ui.screens
 
+import app.malachite.player.ui.components.songsCount
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
@@ -109,7 +110,7 @@ fun StatsScreen() {
         }
 
         // ---- everything, with more charts
-        androidx.compose.material3.OutlinedButton(onClick = { nav.push(Screen.StatsMore()) }, modifier = Modifier.fillMaxWidth()) {
+        androidx.compose.material3.FilledTonalButton(onClick = { nav.push(Screen.StatsMore()) }, modifier = Modifier.fillMaxWidth()) {
             Text(tr("Подробная статистика"), maxLines = 1)
         }
 
@@ -177,7 +178,7 @@ fun StatsScreen() {
         }
         if (topArtists.isNotEmpty()) Group(tr("Чаще всего: исполнители")) {
             val max = topArtists.maxOf { it.second }
-            topArtists.forEach { (a, n) -> Ranked(a.albums.firstOrNull()?.cover, a.name, tr("${a.tracks.size} песен"), n, max) { nav.push(Screen.ArtistDetail(a.key)) } }
+            topArtists.forEach { (a, n) -> Ranked(a.albums.firstOrNull()?.cover, a.name, songsCount(a.tracks.size), n, max) { nav.push(Screen.ArtistDetail(a.key)) } }
             AllButton { nav.push(Screen.StatsMore(2)) }
         }
 

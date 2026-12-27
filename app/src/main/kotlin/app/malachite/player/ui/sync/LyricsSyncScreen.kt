@@ -1,5 +1,7 @@
 package app.malachite.player.ui.sync
 
+import app.malachite.player.ui.components.Buttons
+import app.malachite.player.ui.components.Chips
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -156,7 +158,7 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
     val g = MalachiteApp.graph
     val nav = LocalNavigator.current
     val settings by g.settings.state.collectAsState()
-    val t = g.library.track(path) ?: run { Text(tr("Песня не найдена"), Modifier.padding(16.dp)); return }
+    val t = g.library.track(path) ?: run { Text(tr("Песня не найдена"), Modifier.padding(12.dp)); return }
 
     var stage by remember { mutableIntStateOf(0) } // 0 prepare, 1 record, 2 review
     var text by remember { mutableStateOf("") }
@@ -232,7 +234,7 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
     }
 
     when (stage) {
-        0 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        0 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("${t.displayArtist} — ${t.displayTitle}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             draft?.let { d ->
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
@@ -243,7 +245,7 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
                             if (d.wordMode) tr("Отмечено слов: ${d.cursor} из ${d.total}") else tr("Отмечено строк: ${d.cursor} из ${d.total}"),
                             style = MaterialTheme.typography.bodySmall,
                         )
-                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Buttons {
                             Button(onClick = { continueFrom(d) }) { Text(tr("Продолжить")) }
                             TextButton(onClick = { SyncDrafts.delete(t.path); draft = null }) { Text(tr("Удалить")) }
                         }
@@ -261,12 +263,12 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
                 Text(tr("Убирать любой текст в круглых скобках (подпевки)"), style = MaterialTheme.typography.bodyMedium)
             }
             Text(tr("2. Что отмечать нажатием"), style = MaterialTheme.typography.titleSmall)
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Chips {
                 FilterChip(!wordMode, { wordMode = false }, label = { Text(tr("Строки")) })
                 FilterChip(wordMode, { wordMode = true }, label = { Text(tr("Каждое слово")) })
             }
             Text(tr("3. Скорость во время записи: %.2fx").format(speed), style = MaterialTheme.typography.titleSmall)
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Chips {
                 listOf(0.5f, 0.6f, 0.75f, 0.9f, 1f, 1.25f).forEach { v -> FilterChip(speed == v, { speed = v }, label = { Text("${v}x", maxLines = 1) }) }
             }
             Text(tr("Время всё равно сохраняется для обычной скорости 1x."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -275,7 +277,7 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
             Text(tr("Если отметки получаются чуть позже слов — увеличьте. Пересчитывается с учётом выбранной скорости."),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val lines = LyricsCleaner.singableLines(text, LyricsCleaner.Options(removeParens))
-            Button(enabled = lines.isNotEmpty(), onClick = {
+            Button(modifier = Modifier.fillMaxWidth(), enabled = lines.isNotEmpty(), onClick = {
                 g.settings.update { it.copy(syncReactionMs = reaction.toInt()) }
                 val r = SyncRecorder(lines, if (wordMode) SyncRecorder.Mode.WORDS else SyncRecorder.Mode.LINES, reaction.toLong())
                 recorder = r
@@ -366,7 +368,7 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
                     delta()?.let { listState.scrollBy(it) }
                 }
             }
-            Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxSize().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("${formatTime(pos)} • %.2fx • $marked/${r.total}".format(speed), style = MaterialTheme.typography.labelLarge)
                 LinearProgressIndicator(
                     progress = { if (r.total > 0) marked.toFloat() / r.total else 0f },
@@ -437,7 +439,7 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
             val shifted = l.withOffset(offset)
             val pos = rememberPlayerPosition()
             val active = shifted.activeLine(pos)
-            Column(Modifier.fillMaxSize().padding(16.dp)) {
+            Column(Modifier.fillMaxSize().padding(12.dp)) {
                 Text(tr("Проверка: включите песню и посмотрите, совпадает ли текст"), style = MaterialTheme.typography.titleSmall)
                 var typing by remember { mutableStateOf(false) }
                 androidx.compose.foundation.layout.FlowRow(verticalArrangement = Arrangement.Center) {

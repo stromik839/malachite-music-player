@@ -6537,3 +6537,174 @@ Extra before the first line:
 
 Запас после последней строки: 
 Extra after the last line: 
+
+Заголовки
+Headings
+
+Названия экранов, разделов, исполнителей и альбомов
+Names of screens, sections, artists and albums
+
+Песни и кнопки
+Songs and buttons
+
+Названия песен и настроек, надписи на кнопках
+Titles of songs and settings, words on buttons
+
+Подписи
+Captions
+
+Исполнитель под песней, пояснения, ответы в помощи
+The artist under a song, explanations, answers in the help
+
+Время и числа
+Time and numbers
+
+Минуты под полосой перемотки, скорость, номера песен
+Minutes under the seek bar, speed, track numbers
+
+Песня из интернета: сначала скачайте её
+A song from the internet: download it first
+
+Файл песни не найден
+The song's file was not found
+
+Песен: {}
+Songs: {}
+
+Не удалось поделиться: {}
+Could not share: {}
+
+За раз — не больше {} песен: взяты первые {}
+No more than {} songs at once: the first {} were taken
+
+Без файлов пропущено: {}
+Skipped, no file: {}
+
+Поиск не удался: {}
+The search failed: {}
+
+Новых песен нет
+No new songs
+
+Не удалось добавить песен: {}
+Songs that could not be added: {}
+
+{} песня
+{} song
+
+{} песни
+{} songs
+
+Как отправить песню — одну или несколько?
+How do I send a song – one or several?
+
+Меню ⋮ у песни → «Поделиться». Несколько: удержите песню → «Выбрать несколько», отметьте остальные (можно вести пальцем) и нажмите значок «Поделиться» вверху. Отправляются сами файлы.
+The ⋮ menu of a song → «Share». Several: hold a song → «Choose several», mark the others (you can slide your finger) and tap the «Share» icon at the top. The files themselves are sent.
+
+Как сделать видео с текстом песни?
+How do I make a video with the lyrics?
+
+На экране песни: меню ⋮ → «Видео с текстом». Выберите первую и последнюю строку и нажмите «Сделать видео» — оно рисуется в фоне, в конце придёт уведомление. Размер текста и место строки только для видео — там же. Нужен текст с временем строк.
+On the song screen: the ⋮ menu → «Lyrics video». Choose the first and the last line and tap «Make the video» – it is drawn in the background, a notification comes at the end. The text size and the place of the line for the video only are there too. The lyrics need the times of the lines.
+
+Настройки → «Вид»: тёмная или светлая тема, цвет акцента, свои цвета, шрифты, язык интерфейса и цвет значка на рабочем столе.
+Settings → «Look»: dark or light theme, accent colour, your own colours, fonts, interface language and the colour of the home screen icon.
+
+Плеер показывает только песни из главной папки. Новые песни на телефоне он находит сам по расписанию; найти сразу — потяните список песен вниз. То же делает Настройки → «Главная папка и новые песни» → «Найти сейчас». Голосовые, записи и рингтоны не добавляются никогда.
+The player shows only the songs in the main folder. It finds new songs on the phone by itself on a schedule; to find them right away, pull the list of songs down. Settings → «Main folder and new songs» → «Find now» does the same. Voice messages, recordings and ringtones are never added.
+
+Шрифты
+Fonts
+
+Видео с текстом — заново
+Lyrics video, made anew
+
+Видео рисуется кадр за кадром в фоне, до 90 кадров в секунду. Паузы и темп — точно как в песне, слова не пропускаются, строка стоит на своём месте, звук совпадает с текстом. Телефоном можно пользоваться. Меню ⋮ на экране песни → «Видео с текстом».
+The video is drawn frame by frame in the background, up to 90 frames a second. Pauses and tempo are exactly as in the song, no word is skipped, the line stays in its place, the sound goes with the text. The phone can be used meanwhile. The ⋮ menu on the song screen → «Lyrics video».
+
+У каждого места свой шрифт
+Every place has its own font
+
+Заголовки, песни и кнопки, подписи, время — четыре шрифта, подобранные друг к другу. Настройки → «Вид» → «Шрифты»: можно поменять любой из них или вернуть один на всё. Новые шрифты есть и для текста песен, и для виджета.
+Headings, songs and buttons, captions, time – four fonts that go together. Settings → «Look» → «Fonts»: change any of them or go back to one for everything. The new fonts are there for the lyrics and the widget too.
+
+К шрифтам
+To the fonts
+
+Поделиться песнями
+Share songs
+
+В меню ⋮ у песни — «Поделиться»: уходит сам файл, в мессенджер, по Bluetooth, в облако. Несколько сразу: удержите песню → «Выбрать несколько» → отметьте → значок «Поделиться» вверху.
+The ⋮ menu of a song has «Share»: the file itself goes to a messenger, over Bluetooth, to a cloud. Several at once: hold a song → «Choose several» → mark them → the «Share» icon at the top.
+
+Потяните список вниз — поиск песен
+Pull the list down to look for songs
+
+Жест сверху вниз ищет новые песни на всём телефоне, как «Найти сейчас» в настройках, а не только перечитывает главную папку. Под пальцем написано, что он делает.
+Pulling down looks for new songs on the whole phone, like «Find now» in the settings, instead of only reading the main folder again. What it is doing is written on the screen.
+
+Визуализатор видит каждый удар
+The visualizer sees every beat
+
+Настроен на песнях разных жанров. Сильный удар выше слабого: раньше верхушка почти всё время упиралась в потолок. Движение вдвое плавнее и не опаздывает за звуком. «Пульс» бежит ровно, «Осциллограф» стоит на месте, у «Круга» — лепестки. «Текст» выглядит и закрашивается как обычный полный текст.
+Tuned on songs of different genres. A strong beat stands higher than a weak one: before, the highest bar stood cut off at the top almost all the time. The movement is twice as smooth and does not lag behind the sound. «Pulse» runs evenly, «Oscilloscope» stands still, «Circle» has petals. «Lyrics» looks and is coloured like the usual full lyrics.
+
+Ровнее
+More even
+
+Обложки, карточки, кнопки и подписи стоят на одних линиях на всех экранах, кнопки рядом — одного размера, слова на них не обрезаются. У одинокого текста есть подложка. Имя исполнителя, сердечко и четыре нижние кнопки переливаются вместе с остальными.
+Covers, cards, buttons and captions stand on the same lines on every screen, buttons side by side have one size and their words are not cut off. Lone text has a backdrop. The artist's name, the heart and the four buttons at the bottom flow with the other colours.
+
+Скорость и тон
+Speed and pitch
+
+Сделать видео…
+Make the video…
+
+У песни нет текста по времени: найдите его или отметьте строки сами («Синхронизация текста»)
+The song has no timed lyrics: find them or mark the lines yourself («Lyrics sync»)
+
+Кадров в секунду
+Frames a second
+
+Видео рисуется кадр за кадром в фоне, телефоном можно пользоваться; в конце придёт уведомление. 90 — самое плавное, 60 и 30 — меньше файл, их охотнее берут мессенджеры.
+The video is drawn frame by frame in the background, the phone can be used; a notification comes at the end. 90 is the smoothest, 60 and 30 give a smaller file that messengers take more readily.
+
+Сделать видео
+Make the video
+
+В плеере есть свободные шрифты под лицензией SIL Open Font License 1.1. Спасибо их авторам!
+The player comes with free fonts under the SIL Open Font License 1.1. Thanks to their authors!
+
+создан {}
+created {}
+
+Кнопки плеера
+Player buttons
+
+Исполнитель и сердечко
+Artist and heart
+
+Разные, подобранные
+Different, picked to match
+
+Один на всё
+One for everything
+
+Вернуть подобранные
+Back to the picked ones
+
+Этот шрифт виден только при включённом «Точно как в плеере».
+This font is seen only while «Exactly as in the player» is on.
+
+Читаю главную папку…
+Reading the main folder…
+
+Ищу новые песни на телефоне…
+Looking for new songs on the phone…
+
+Ищу новые песни: проверено {} из {}
+Looking for new songs: {} of {} checked
+
+Добавляю песни: {} из {}
+Adding songs: {} of {}

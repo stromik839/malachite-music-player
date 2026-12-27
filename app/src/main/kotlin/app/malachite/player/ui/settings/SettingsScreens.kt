@@ -1,5 +1,7 @@
 package app.malachite.player.ui.settings
 
+import app.malachite.player.ui.components.Buttons
+import app.malachite.player.ui.components.Chips
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.ViewQuilt
 import androidx.compose.material.icons.filled.Lyrics
@@ -67,6 +69,8 @@ import app.malachite.player.data.rememberView
 import app.malachite.player.data.resetViews
 import app.malachite.player.data.AccentPreset
 import app.malachite.player.data.FontChoice
+import app.malachite.player.data.FontPlace
+import app.malachite.player.data.manyFonts
 import app.malachite.player.data.LyricsAlign
 import app.malachite.player.data.NavPosition
 import app.malachite.player.data.PartStyle
@@ -97,7 +101,7 @@ fun SettingsScreen() {
         OutlinedTextField(
             query, { query = it }, Modifier.fillMaxWidth(),
             placeholder = { Text(tr("Найти настройку или ответ…")) },
-            leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true,
+            leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true, shape = app.malachite.player.ui.components.SearchFieldShape, colors = app.malachite.player.ui.components.searchFieldColors(),
         )
         if (query.isNotBlank()) {
             app.malachite.player.ui.help.SettingsSearchResults(query)
@@ -152,20 +156,6 @@ fun SettingsAppearanceScreen() {
     val s by g.settings.state.collectAsState()
     val context = LocalContext.current
     fun up(f: (app.malachite.player.data.AppSettings) -> app.malachite.player.data.AppSettings) = g.settings.update(f)
-    var fontTarget by remember { mutableStateOf("menu") }
-    val fontPicker = rememberLauncherForActivityResult(OpenFile()) { uri: Uri? ->
-        if (uri != null) {
-            val dir = File(context.filesDir, "fonts").apply { mkdirs() }
-            val out = File(dir, "${fontTarget}_${System.currentTimeMillis()}.ttf")
-            runCatching { context.contentResolver.openInputStream(uri)?.use { i -> out.outputStream().use { i.copyTo(it) } } }
-            if (out.isFile) {
-                val problem = app.malachite.player.ui.theme.fontProblem(out)
-                if (problem != null) android.widget.Toast.makeText(context, problem, android.widget.Toast.LENGTH_LONG).show()
-                if (fontTarget == "menu") up { it.copy(menuFont = FontChoice.CUSTOM, menuFontFile = out.absolutePath) }
-                else up { it.copy(lyricsFont = FontChoice.CUSTOM, lyricsFontFile = out.absolutePath) }
-            }
-        }
-    }
     SettingsPage {
         Group(tr("Язык интерфейса") + " · Interface language") {
             val language = remember { app.malachite.player.data.Language.choice(context) }
@@ -207,7 +197,7 @@ fun SettingsAppearanceScreen() {
             @Composable
             fun ShimmerRow(title: String, mode: app.malachite.player.data.ShimmerMode, set: (app.malachite.player.data.ShimmerMode) -> Unit) {
                 Text(title, style = MaterialTheme.typography.bodyLarge)
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chips {
                     listOf(
                         app.malachite.player.data.ShimmerMode.OFF to tr("Нет"),
                         app.malachite.player.data.ShimmerMode.HARMONY to tr("Подобранные"),
@@ -217,12 +207,13 @@ fun SettingsAppearanceScreen() {
                 }
             }
             ShimmerRow(tr("Полоса перемотки"), s.shimmerSeek) { m -> up { it.copy(shimmerSeek = m) } }
-            ShimmerRow(tr("Кнопка «играть»"), s.shimmerPlay) { m -> up { it.copy(shimmerPlay = m) } }
+            ShimmerRow(tr("Кнопки плеера"), s.shimmerPlay) { m -> up { it.copy(shimmerPlay = m) } }
+            ShimmerRow(tr("Исполнитель и сердечко"), s.shimmerTitle ?: s.shimmerPlay) { m -> up { it.copy(shimmerTitle = m) } }
             ShimmerRow(tr("Таблетка вкладок"), s.shimmerTabs) { m -> up { it.copy(shimmerTabs = m) } }
             ShimmerRow(tr("Визуализатор"), s.shimmerVisualizer) { m -> up { it.copy(shimmerVisualizer = m) } }
             Text(tr("Серые и белые обложки"), style = MaterialTheme.typography.bodyLarge)
             Hint(tr("У чёрно-белой обложки своего цвета нет: переливание и вспышка визуализатора берут холодные или тёплые оттенки"))
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chips {
                 listOf(
                     app.malachite.player.data.GreyTint.COLD to tr("Холодные"),
                     app.malachite.player.data.GreyTint.WARM to tr("Тёплые"),
@@ -261,7 +252,7 @@ fun SettingsAppearanceScreen() {
             }
             if (pinned.isNotEmpty()) {
                 Hint(tr("Своим цветом закреплены: ${pinned.joinToString(", ")}. Эти части не меняются, когда вы меняете тему."))
-                androidx.compose.material3.OutlinedButton(onClick = {
+                androidx.compose.material3.OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
                     up {
                         it.copy(
                             customBackground = null, customSurface = null,
@@ -295,13 +286,18 @@ fun SettingsAppearanceScreen() {
         Group(tr("Экран открытой песни")) {
             SwitchRow(tr("Цвета из обложки"), s.coverColorsInPlayer, tr("Выключите, чтобы и там была тема из настроек")) { v -> up { it.copy(coverColorsInPlayer = v) } }
         }
-        Group(tr("Шрифт меню")) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FontChoice.entries.forEach { f ->
-                    FilterChip(s.menuFont == f, {
-                        if (f == FontChoice.CUSTOM) { fontTarget = "menu"; fontPicker.launch(arrayOf("*/*")) } else up { it.copy(menuFont = f) }
-                    }, label = { Text(f.title) })
+        Group(tr("Шрифты")) {
+            Chips {
+                FilterChip(s.manyFonts, { up { it.copy(fontsByPlace = true) } }, label = { Text(tr("Разные, подобранные")) })
+                FilterChip(!s.manyFonts, { up { it.copy(fontsByPlace = false) } }, label = { Text(tr("Один на всё")) })
+            }
+            if (s.manyFonts) {
+                FontPlace.entries.forEach { place -> PlaceFontRow(s, place) { f -> up(f) } }
+                if (s.placeFonts.isNotEmpty()) androidx.compose.material3.OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { up { it.copy(placeFonts = emptyMap()) } }) {
+                    Text(tr("Вернуть подобранные"))
                 }
+            } else {
+                FontChips(s.menuFont, s.menuFontFile, "menu") { f, file -> up { it.copy(menuFont = f, menuFontFile = file ?: it.menuFontFile) } }
             }
             SliderRow(tr("Размер текста меню"), s.fontScale, 0.8f..1.4f, { "%.0f%%".format(it * 100) }) { v -> up { it.copy(fontScale = v) } }
         }
@@ -319,11 +315,11 @@ fun SettingsAppearanceScreen() {
 fun SyncedLyricsLook(s: app.malachite.player.data.AppSettings, up: ((app.malachite.player.data.AppSettings) -> app.malachite.player.data.AppSettings) -> Unit) {
     Group(tr("Вид текста песни")) {
         Hint(tr("Строки"))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Chips {
             LyricsAlign.entries.forEach { a -> FilterChip(s.lyricsAlign == a, { up { it.copy(lyricsAlign = a) } }, label = { Text(a.title) }) }
         }
         Hint(tr("Выделение слов в такт песне"))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Chips {
             app.malachite.player.data.WordFill.entries.forEach { w -> FilterChip(s.lyricsWordFill == w, { up { it.copy(lyricsWordFill = w) } }, label = { Text(w.title) }) }
         }
         if (s.lyricsWordFill == app.malachite.player.data.WordFill.SWEEP) SwitchRow(
@@ -332,11 +328,11 @@ fun SyncedLyricsLook(s: app.malachite.player.data.AppSettings, up: ((app.malachi
             tr("Если текст размечен по словам, слово заливается ровно столько, сколько поётся: протяжное — медленно, быстрое — быстро. Выключено — вся строка заливается ровным темпом. В тексте без разметки по словам строка всегда идёт ровным темпом."),
         ) { v -> up { it.copy(lyricsWordPace = v) } }
         Hint(tr("Прокрутка и смена строки"))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Chips {
             app.malachite.player.data.LyricsAnim.entries.forEach { a -> FilterChip(s.lyricsAnim == a, { up { it.copy(lyricsAnim = a) } }, label = { Text(a.title) }) }
         }
         Hint(tr("Как уходит спетая строка"))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Chips {
             app.malachite.player.data.LyricsPass.entries.forEach { p -> FilterChip(s.lyricsPass == p, { up { it.copy(lyricsPass = p) } }, label = { Text(p.title) }) }
         }
         if (s.lyricsPass == app.malachite.player.data.LyricsPass.BLUR && android.os.Build.VERSION.SDK_INT < 31) {
@@ -344,7 +340,7 @@ fun SyncedLyricsLook(s: app.malachite.player.data.AppSettings, up: ((app.malachi
         }
         SwitchRow(tr("Увеличивать текущую строку"), s.lyricsScaleActive) { v -> up { it.copy(lyricsScaleActive = v) } }
         Hint(tr("Нота в проигрышах — где играет только музыка, во вступлении и между куплетами"))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Chips {
             app.malachite.player.data.PauseNoteMode.entries.forEach { m -> FilterChip(s.lyricsPauseMode == m, { up { it.copy(lyricsPauseMode = m) } }, label = { Text(m.title) }) }
         }
         Hint(
@@ -360,7 +356,7 @@ fun SyncedLyricsLook(s: app.malachite.player.data.AppSettings, up: ((app.malachi
     }
     Group(tr("Любимые строки")) {
         Hint(tr("Удерживайте строку в тексте песни, чтобы отметить её как любимую; ещё раз — чтобы снять отметку. Отметка видна и в виджете."))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Chips {
             app.malachite.player.data.LineMarkStyle.entries.forEach { m -> FilterChip(s.lineMarkStyle == m, { up { it.copy(lineMarkStyle = m) } }, label = { Text(m.title) }) }
         }
         if (s.lineMarkStyle != app.malachite.player.data.LineMarkStyle.MARKER) {
@@ -385,7 +381,7 @@ fun SettingsMenuScreen() {
                 tr("Панель снизу или сверху — небольшим закруглённым островком, а не полосой от края до края"),
             ) { v -> up { it.copy(navCompact = v) } }
             Hint(tr("В окне вдвое шире, чем в высоту (2×1)"))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chips {
                 app.malachite.player.data.WideNav.entries.forEach { w -> FilterChip(s.navWide == w, { up { it.copy(navWide = w) } }, label = { Text(w.title) }) }
             }
             SwitchRow(tr("Мини-плеер над содержимым"), s.miniPlayerOnTop, tr("Иначе — под содержимым, рядом с панелью")) { v -> up { it.copy(miniPlayerOnTop = v) } }
@@ -400,7 +396,7 @@ fun SettingsMenuScreen() {
             if (s.tabSlide) {
                 // the pill is taken at once now; how it feels on its way instead
                 Text(tr("Желе таблетки"), style = MaterialTheme.typography.bodyLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chips {
                     listOf(
                         app.malachite.player.data.JellyStyle.STRETCH to tr("Тянется"),
                         app.malachite.player.data.JellyStyle.SHRINK to tr("Сжимается в пути"),
@@ -412,7 +408,7 @@ fun SettingsMenuScreen() {
                     SwitchRow(tr("Панель тоже пружинит"), s.tabPanelGives, tr("Когда таблетку тянут за край или быстро ведут, сама панель чуть поддаётся и возвращается")) { v -> up { it.copy(tabPanelGives = v) } }
                 }
                 Hint(tr("Как подсветка доезжает до вкладки"))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chips {
                     app.malachite.player.data.TabSlideAnim.entries.forEach { a -> FilterChip(s.tabSlideAnim == a, { up { it.copy(tabSlideAnim = a) } }, label = { Text(a.title) }) }
                 }
             }
@@ -478,7 +474,7 @@ fun SettingsLibraryScreen() {
             Text(s.mainFolder, fontWeight = FontWeight.Medium)
             Hint(tr("Все песни плеера живут только здесь: Исполнитель / Альбом / Песня. Плейлисты — в _Playlists, данные (тексты, избранное, синхронизация) — в .malachite."))
             OutlinedTextField(newPath, { newPath = it; msg = null }, Modifier.fillMaxWidth(), label = { Text(tr("Другая папка (полный или неполный путь)")) }, singleLine = true)
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Buttons {
                 OutlinedButton(onClick = {
                     val f = Storage.resolveUserPath(newPath)
                     val st = Storage.check(context, f.absolutePath)
@@ -506,7 +502,7 @@ fun SettingsLibraryScreen() {
             // a main folder found on a USB drive or an SD card: opened with one tap
             val found = remember { Storage.libraryRootsOnVolumes(context).filter { it.absolutePath != s.mainFolder } }
             found.forEach { f ->
-                OutlinedButton(onClick = {
+                OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
                     val st = Storage.check(context, f.absolutePath)
                     msg = if (st == Storage.FolderStatus.OK || st == Storage.FolderStatus.NOT_WRITABLE) {
                         g.settings.restoreFrom(f); g.openLibrary(f); tr("Открыта ${f.absolutePath}")
@@ -529,7 +525,7 @@ fun SettingsLibraryScreen() {
                 tr("Как только в главной папке появляется новая песня и есть интернет, она проходит исцеление: номера и мусор в названиях, пустые теги, обложка, текст, имя файла и папка. Ничего не удаляется, сомнительное ждёт во вкладке «Исцеление», любое изменение можно отменить."),
             ) { v -> up { it.copy(autoHealNew = v) } }
             SwitchRow(tr("Глубокий поиск по файлам"), s.deepScan, tr("Находит и песни с неправильным расширением, и в папках, скрытых от медиатеки")) { v -> up { it.copy(deepScan = v) } }
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Buttons {
                 Button(onClick = { nav.push(Screen.ImportScreen) }) { Text(tr("Найти сейчас")) }
                 OutlinedButton(onClick = { scope.launch { withContext(Dispatchers.IO) { g.scanScheduler.scanNow(auto = true) } } }) { Text(tr("Проверить в фоне")) }
             }
@@ -546,7 +542,7 @@ fun SettingsLibraryScreen() {
             ) { v -> up { it.copy(importRules = it.importRules.copy(importFromMessengers = v)) } }
             SwitchRow(tr("Добавлять подкасты и аудиокниги"), s.importRules.importPodcasts) { v -> up { it.copy(importRules = it.importRules.copy(importPodcasts = v, importAudiobooks = v)) } }
             OutlinedTextField(excluded, { excluded = it }, Modifier.fillMaxWidth(), label = { Text(tr("Исключённые папки (по одной в строке)")) })
-            OutlinedButton(onClick = {
+            OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
                 up { it.copy(importRules = it.importRules.copy(excludedFolders = excluded.lines().map { l -> l.trim() }.filter { l -> l.isNotEmpty() })) }
             }) { Text(tr("Сохранить список")) }
         }
@@ -558,12 +554,12 @@ fun SettingsLibraryScreen() {
             OutlinedTextField(singles, { singles = it }, Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text(tr("Папка для синглов и песен без альбома")) })
             if (singles != s.singlesFolder && singles.isNotBlank()) {
-                OutlinedButton(onClick = { up { it.copy(singlesFolder = singles.trim()) } }) { Text(tr("Сохранить имя папки")) }
+                OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { up { it.copy(singlesFolder = singles.trim()) } }) { Text(tr("Сохранить имя папки")) }
             }
             Hint(tr("Новые правила применяются к новым песням сразу, а к уже собранным — через Исцеление → «Раскладка по папкам»."))
             SwitchRow(tr("Номер трека в имени файла"), s.trackNumberPrefix, tr("«01 - Песня.mp3» вместо «Песня.mp3»")) { v -> up { it.copy(trackNumberPrefix = v) } }
             SwitchRow(tr("Хранить копии изменённых файлов"), s.keepBackups, tr("При исцелении оригинал уходит в .malachite/backup до очистки")) { v -> up { it.copy(keepBackups = v) } }
-            OutlinedButton(onClick = { g.library.rescanAsync() }) { Text(tr("Перечитать главную папку")) }
+            OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { g.library.rescanAsync() }) { Text(tr("Перечитать главную папку")) }
         }
         Group(tr("Папка «Избранное»")) { app.malachite.player.ui.components.FavoritesFolderControls() }
         Group(tr("Сортировка и фильтры")) {
@@ -571,7 +567,7 @@ fun SettingsLibraryScreen() {
             app.malachite.player.data.ListKind.entries.forEach { k ->
                 SwitchRow(k.title, k.key !in s.forgetViews) { on -> g.settings.rememberView(k, on) }
             }
-            OutlinedButton(onClick = {
+            OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
                 g.settings.resetViews()
                 nav.toast(tr("Все списки — в обычном порядке, без фильтров"))
             }) { Text(tr("Сбросить сортировку и фильтры везде")) }
@@ -590,28 +586,9 @@ fun SettingsLyricsScreen() {
     val g = MalachiteApp.graph
     val s by g.settings.state.collectAsState()
     fun up(f: (app.malachite.player.data.AppSettings) -> app.malachite.player.data.AppSettings) = g.settings.update(f)
-    val context = LocalContext.current
-    val fontPicker = rememberLauncherForActivityResult(OpenFile()) { uri: Uri? ->
-        if (uri != null) {
-            val dir = File(context.filesDir, "fonts").apply { mkdirs() }
-            val out = File(dir, "lyrics_${System.currentTimeMillis()}.ttf")
-            runCatching { context.contentResolver.openInputStream(uri)?.use { i -> out.outputStream().use { i.copyTo(it) } } }
-            if (out.isFile) {
-                val problem = app.malachite.player.ui.theme.fontProblem(out)
-                if (problem != null) android.widget.Toast.makeText(context, problem, android.widget.Toast.LENGTH_LONG).show()
-                up { it.copy(lyricsFont = FontChoice.CUSTOM, lyricsFontFile = out.absolutePath) }
-            }
-        }
-    }
     SettingsPage {
         Group(tr("Шрифт текстов песен")) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FontChoice.entries.forEach { f ->
-                    FilterChip(s.lyricsFont == f, {
-                        if (f == FontChoice.CUSTOM) fontPicker.launch(arrayOf("*/*")) else up { it.copy(lyricsFont = f) }
-                    }, label = { Text(f.title) })
-                }
-            }
+            FontChips(s.lyricsFont, s.lyricsFontFile, "lyrics") { f, file -> up { it.copy(lyricsFont = f, lyricsFontFile = file ?: it.lyricsFontFile) } }
             SliderRow(tr("Размер"), s.lyricsFontSize.toFloat(), 14f..40f, { "${it.toInt()} sp" }) { v -> up { it.copy(lyricsFontSize = v.toInt()) } }
             SwitchRow(tr("Жирный текст"), s.lyricsBold) { v -> up { it.copy(lyricsBold = v) } }
         }
@@ -627,7 +604,7 @@ fun SettingsLyricsScreen() {
                     else -> tr("ниже на ${pct}%")
                 }
             }) { v -> up { it.copy(lyricsAnchorShift = kotlin.math.round(v) / 100f) } }
-            Button(onClick = {
+            Button(modifier = Modifier.fillMaxWidth(), onClick = {
                 if (g.player.state.value.currentPath != null) {
                     app.malachite.player.ui.nowplaying.LyricsGuide.adjusting = true
                     nav.playerOpen = true
@@ -709,7 +686,7 @@ fun SettingsPlaybackScreen() {
                 tr("Двигаются вместе с музыкой: слева басы, справа высокие. Берутся из самого звука плеера — микрофон и разрешения не нужны"),
             ) { v -> up { it.copy(visualizer = v) } }
             if (s.visualizer) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chips {
                     app.malachite.player.data.VisualizerStyle.entries.forEach { v ->
                         FilterChip(s.visualizerStyle == v, { up { it.copy(visualizerStyle = v) } }, label = { Text(v.title) })
                     }
@@ -717,7 +694,7 @@ fun SettingsPlaybackScreen() {
                 Hint(tr("Полосы — со свечением, отражением и «шапочками», которые ненадолго задерживаются на самой высокой точке. Светодиоды — как индикатор на пульте. Волна — плавная, отражённая от середины. Горы — залитый график частот. Точки — круглые огоньки. Осциллограф — сама звуковая волна, а не частоты. Пульс — громкость последних секунд бежит справа налево, удары видны всплесками. Круг — полосы расходятся лучами от круга, который дышит с басом; он занимает всё место между обложкой и названием. Вокруг обложки — те же лучи расходятся от самой обложки, она становится круглой."))
                 if (s.visualizerStyle != app.malachite.player.data.VisualizerStyle.SCOPE && s.visualizerStyle != app.malachite.player.data.VisualizerStyle.PULSE) {
                     Text(tr("Что показывать"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chips {
                         app.malachite.player.data.VisualizerReact.entries.forEach { r ->
                             FilterChip(s.visualizerReact == r, { up { it.copy(visualizerReact = r) } }, label = { Text(r.title) })
                         }
@@ -739,7 +716,7 @@ fun SettingsPlaybackScreen() {
                             tr("Сила вспышки"), s.visualizerFlareStrength, 0.3f..2.5f, { tr("%d %%").format((it * 100).toInt()) },
                         ) { v -> up { it.copy(visualizerFlareStrength = (v * 10).toInt() / 10f) } }
                         Text(tr("Цвет на вспышке"), style = MaterialTheme.typography.bodyLarge)
-                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Chips {
                             listOf(
                                 app.malachite.player.data.FlareColor.OPPOSITE to tr("Противоположный"),
                                 app.malachite.player.data.FlareColor.WARM to tr("Теплее"),
@@ -769,7 +746,7 @@ fun SettingsPlaybackScreen() {
                 val byBands = s.visualizerStyle != app.malachite.player.data.VisualizerStyle.SCOPE && s.visualizerStyle != app.malachite.player.data.VisualizerStyle.PULSE
                 if (byBands) {
                     Text(tr("Расположение"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chips {
                         app.malachite.player.data.VisualizerOrder.entries.forEach { o ->
                             FilterChip(s.visualizerOrder == o, { up { it.copy(visualizerOrder = o) } }, label = { Text(o.title) })
                         }
@@ -869,7 +846,7 @@ fun EqualizerScreen() {
         }
         Group(tr("Эквалайзер телефона")) {
             SwitchRow(tr("Включён"), enabled) { v -> AudioEffects.enabled = v; enabled = v }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chips {
                 AudioEffects.presets().forEachIndexed { i, p ->
                     FilterChip(false, { AudioEffects.usePreset(i); bands = AudioEffects.bands() }, label = { Text(p) })
                 }
@@ -879,7 +856,7 @@ fun EqualizerScreen() {
                     AudioEffects.setBand(i, v.toInt()); bands = AudioEffects.bands()
                 }
             }
-            OutlinedButton(onClick = { AudioEffects.reset(); bands = AudioEffects.bands() }) { Text(tr("Сбросить")) }
+            OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { AudioEffects.reset(); bands = AudioEffects.bands() }) { Text(tr("Сбросить")) }
         }
     }
 }
@@ -905,19 +882,6 @@ fun SettingsWidgetsScreen() {
         sungColor = s.lyricsSungColor, activeColor = s.lyricsActiveColor,
         textScale = (s.lyricsFontSize / 24f).coerceIn(0.75f, 1.35f),
     )
-    // a font file of the widget's own
-    val fontPicker = rememberLauncherForActivityResult(OpenFile()) { uri: Uri? ->
-        if (uri != null) {
-            val dir = File(context.filesDir, "fonts").apply { mkdirs() }
-            val out = File(dir, "widget_${System.currentTimeMillis()}.ttf")
-            runCatching { context.contentResolver.openInputStream(uri)?.use { i -> out.outputStream().use { i.copyTo(it) } } }
-            if (out.isFile) {
-                val problem = app.malachite.player.ui.theme.fontProblem(out)
-                if (problem != null) android.widget.Toast.makeText(context, problem, android.widget.Toast.LENGTH_LONG).show()
-                up { it.copy(font = FontChoice.CUSTOM, fontFile = out.absolutePath) }
-            }
-        }
-    }
     SettingsPage {
         Group(tr("Виджет Malachite")) {
             Hint(tr("Один виджет любого размера: растяните его на рабочем столе. Маленький — обложка и кнопка, средний — кнопки, большой — строки синхронизированного текста, самый большой — ещё и полоса перемотки (нажмите в нужное место)."))
@@ -962,22 +926,16 @@ fun SettingsWidgetsScreen() {
                 NavRow(tr("Изменить вид текста песни"), tr("Общий для плеера и виджета: «Оформление» → шрифт и вид текста песни")) { nav.push(Screen.SettingsAppearance) }
             } else {
                 Hint(tr("Шрифт"))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FontChoice.entries.forEach { f ->
-                        FilterChip(w.font == f, {
-                            if (f == FontChoice.CUSTOM) fontPicker.launch(arrayOf("*/*")) else up { it.copy(font = f) }
-                        }, label = { Text(f.title) })
-                    }
-                }
-                if (w.font == FontChoice.CUSTOM && !w.exactText) Hint(tr("Шрифт из файла виден только при включённом «Точно как в плеере»."))
+                FontChips(w.font, w.fontFile, "widget") { f, file -> up { it.copy(font = f, fontFile = file ?: it.fontFile) } }
+                if ((w.font == FontChoice.CUSTOM || w.font.res != 0) && !w.exactText) Hint(tr("Этот шрифт виден только при включённом «Точно как в плеере»."))
                 SwitchRow(tr("Жирный текст"), w.bold) { v -> up { it.copy(bold = v) } }
                 SliderRow(tr("Размер строк"), w.textScale, 0.7f..1.4f, { "%.0f%%".format(it * 100) }) { v -> up { it.copy(textScale = v) } }
                 Hint(tr("Строки"))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chips {
                     LyricsAlign.entries.forEach { a -> FilterChip(w.align == a, { up { it.copy(align = a) } }, label = { Text(a.title) }) }
                 }
                 Hint(tr("Выделение слов в такт песне"))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Chips {
                     app.malachite.player.data.WordFill.entries.forEach { f -> FilterChip(w.fill == f, { up { it.copy(fill = f) } }, label = { Text(f.title) }) }
                 }
                 SwitchRow(tr("Плавная смена строки"), w.fade, tr("Старая строка гаснет, новая проявляется")) { v -> up { it.copy(fade = v) } }
@@ -985,7 +943,7 @@ fun SettingsWidgetsScreen() {
                 SliderRow(tr("Яркость остальных строк"), w.inactiveAlpha, 0.15f..0.9f, { "%.0f%%".format(it * 100) }) { v -> up { it.copy(inactiveAlpha = v) } }
                 ColorSetting(tr("Цвет спетых слов (по умолчанию — акцент)"), w.sungColor) { c -> up { it.copy(sungColor = c) } }
                 ColorSetting(tr("Цвет текущей строки (по умолчанию — цвет текста)"), w.activeColor) { c -> up { it.copy(activeColor = c) } }
-                androidx.compose.material3.OutlinedButton(onClick = { up { fromPlayer(it) } }) { Text(tr("Взять вид из плеера")) }
+                androidx.compose.material3.OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { up { fromPlayer(it) } }) { Text(tr("Взять вид из плеера")) }
             }
             Hint(tr("Чего виджет не может: рабочий стол сам рисует виджеты и не даёт прокручивать строки, как в плеере, — поэтому строка сменяется проявлением, а плавная заливка слова идёт шагами, несколько раз в секунду."))
         }
@@ -1071,8 +1029,8 @@ fun SettingsBackupScreen() {
                 tr("Вместе с папкой «Избранное»"), withFavorites,
                 tr("+${app.malachite.player.data.sizeText(favoritesBytes)}. Не обязательно: на новом телефоне папка соберётся сама, из сердечек"),
             ) { withFavorites = it }
-            Button(enabled = !busy && g.library.root != null, onClick = { exportLauncher.launch((g.library.root?.name ?: "Malachite") + ".zip") }) { Text(tr("Экспорт в ZIP")) }
-            OutlinedButton(enabled = !busy, onClick = { importLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*")) }) { Text(tr("Импорт ZIP (распаковать во внутреннюю память)")) }
+            Button(modifier = Modifier.fillMaxWidth(), enabled = !busy && g.library.root != null, onClick = { exportLauncher.launch((g.library.root?.name ?: "Malachite") + ".zip") }) { Text(tr("Экспорт в ZIP")) }
+            OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = !busy, onClick = { importLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*")) }) { Text(tr("Импорт ZIP (распаковать во внутреннюю память)")) }
             if (busy) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
             msg?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         }
@@ -1080,7 +1038,7 @@ fun SettingsBackupScreen() {
         Group(tr("Резервные копии и корзина")) {
             Text(tr("Копии оригиналов после исцеления: %.1f МБ").format((sizes.first ?: 0L) / 1048576.0))
             Text(tr("Корзина (удалённые клоны и песни): %.1f МБ").format((sizes.second ?: 0L) / 1048576.0))
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Buttons {
                 OutlinedButton(onClick = { g.library.safe?.clearBackups(); sizes = g.library.safe?.backupSize() to g.library.safe?.trashSize() }) { Text(tr("Очистить копии")) }
                 OutlinedButton(onClick = { g.library.safe?.clearTrash(); sizes = g.library.safe?.backupSize() to g.library.safe?.trashSize() }) { Text(tr("Очистить корзину")) }
             }
@@ -1103,7 +1061,7 @@ fun SettingsAdvancedScreen() {
         Group(tr("Режим")) {
             Hint(tr("Дополнительные возможности для телефонов с root или Shizuku. Плеер работает только со своими файлами и музыкой — ничего другого не трогает."))
             Privileged.Mode.entries.forEach { m -> RadioRow(m.title, s.privilegedMode, m) { v -> up { it.copy(privilegedMode = v) } } }
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Buttons {
                 OutlinedButton(onClick = {
                     scope.launch {
                         val ok = withContext(Dispatchers.IO) { Privileged.checkRoot() }
@@ -1126,13 +1084,13 @@ fun SettingsAdvancedScreen() {
                 tr("Искать музыку в закрытых папках приложений"), s.scanAppData,
                 tr("Android/data, например «Telegram Audio» в новом Telegram (без root/Shizuku туда не попасть). Голосовые всё равно отсеиваются."),
             ) { v -> up { it.copy(scanAppData = v) } }
-            OutlinedButton(enabled = usable, onClick = {
+            OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = usable, onClick = {
                 scope.launch {
                     val r = withContext(Dispatchers.IO) { Privileged.keepAlive(s.privilegedMode, context.packageName) }
                     status = if (r.ok) tr("Плеер добавлен в исключения энергосбережения") else tr("Не удалось: ${r.err.take(200)}")
                 }
             }) { Text(tr("Не давать системе выгружать плеер")) }
-            OutlinedButton(enabled = usable, onClick = {
+            OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = usable, onClick = {
                 scope.launch {
                     val r = withContext(Dispatchers.IO) { Privileged.grantOwnPermissions(s.privilegedMode, context.packageName) }
                     status = tr("Разрешения выданы") + if (r.err.isNotBlank()) tr(" (часть команд не поддерживается этой версией Android — это нормально)") else ""

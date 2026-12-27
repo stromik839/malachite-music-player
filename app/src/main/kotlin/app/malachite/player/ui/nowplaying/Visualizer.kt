@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import app.malachite.player.data.VisualizerOrder
@@ -102,29 +103,37 @@ private class Motion(val n: Int) {
     }
 }
 
+/** A share [a] of the way at every 1/45 of a second, as the same movement over [dt] ms: it looks alike on any screen. */
+private fun per(a: Float, dt: Float): Float = 1f - Math.pow((1f - a).toDouble(), (dt / 22.2f).toDouble()).toFloat()
+
 /** The oscilloscope: the wave heard now, smoothed between pictures, and its own sensitivity. */
 private class Scope {
     val shown = FloatArray(Spectrum.WAVE_POINTS)
     var gain = 1f
 
-    fun step(fresh: Boolean, wave: FloatArray): Boolean {
+    fun step(fresh: Boolean, wave: FloatArray, dt: Float): Boolean {
         var moved = false
         var peak = 0f
+        val k = per(0.55f, dt)
         for (i in shown.indices) {
             val target = if (fresh) wave[i] else 0f
             val before = shown[i]
-            shown[i] = before + (target - before) * 0.55f
+            shown[i] = before + (target - before) * k
             if (kotlin.math.abs(shown[i]) < 1e-4f) shown[i] = 0f
             if (shown[i] != before) moved = true
             peak = max(peak, kotlin.math.abs(shown[i]))
         }
         // a quiet song fills the height too: the wave is lifted until its peaks touch 90 %
-        gain = if (peak * gain > 0.9f) 0.9f / peak else min(gain * 1.03f, 12f)
+        gain = if (peak * gain > 0.9f) 0.9f / peak else min(gain * (1f + 0.03f * dt / 22.2f), 12f)
         return moved
     }
 }
 
-/** The pulse: the loudness of the last [COLUMNS] moments (one every [STEP_MS]), the newest last. */
+/**
+ * The pulse: the last [COLUMNS] moments (one every [STEP_MS]), the newest last, running from right
+ * to left. A column is as high as the sound stands in its own range of the last seconds, higher when
+ * it has just risen: loud music, always near the ceiling, gave an almost even band before.
+ */
 private class Pulse {
     companion object {
         const val COLUMNS = 48
@@ -135,18 +144,40 @@ private class Pulse {
     private var head = 0
     private var lastAt = 0L
     private var level = 0f
+    // of the loudness (0…1 is 48 dB): the top and the bottom of the last seconds, and what it was lately
+    private var top = 0f
+    private var bottom = 1f
+    private var usual = 0f
+    /** How far the columns have run since the newest one came (0…1 of a column). */
+    var run = 0f
+        private set
 
     /** Column [c] from the left (0 is the oldest). */
     fun value(c: Int) = values[(head + c) % COLUMNS]
 
-    fun step(fresh: Boolean, meter: FloatArray, now: Long): Boolean {
-        // the louder channel, its body and a little of its peaks: beats stand out
-        val target = if (fresh) (0.7f * max(meter[0], meter[1]) + 0.3f * max(meter[2], meter[3])).coerceIn(0f, 1f) else 0f
-        level = if (target > level) target else level + (target - level) * 0.35f
-        if (now - lastAt < STEP_MS) return false
-        lastAt = now
-        values[head] = level * level
-        head = (head + 1) % COLUMNS
+    fun step(fresh: Boolean, meter: FloatArray, now: Long, dt: Float): Boolean {
+        val s = dt / 1000f
+        val loud = if (fresh) max(meter[0], meter[1]) else 0f
+        if (fresh) {
+            top = max(loud, top - 0.052f * s)
+            bottom = min(loud, bottom + 0.063f * s)
+        }
+        val low = min(bottom, top - 0.29f)
+        val body = ((loud - low) / (top - low).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+        val rise = ((loud - usual) * 6f).coerceIn(0f, 1f)
+        usual += (loud - usual) * (1f - kotlin.math.exp(-s / 0.18f))
+        val target = if (!fresh) 0f else
+            (Math.pow(loud.toDouble(), 0.7).toFloat() * (0.12f + 0.62f * Math.pow(body.toDouble(), 1.6).toFloat() + 0.35f * rise)).coerceIn(0f, 1f)
+        level = if (target > level) target else level + (target - level) * per(0.35f, dt)
+        // the newest column grows while it comes in
+        val newest = (head + COLUMNS - 1) % COLUMNS
+        if (now - lastAt >= STEP_MS) {
+            // after a pause it starts anew instead of running through the time that has passed
+            lastAt = if (now - lastAt > 5 * STEP_MS) now else lastAt + STEP_MS
+            values[head] = level
+            head = (head + 1) % COLUMNS
+        } else if (level > values[newest]) values[newest] = level
+        run = ((now - lastAt).toFloat() / STEP_MS).coerceIn(0f, 1f)
         // all quiet and nothing left on the screen: no need to draw again
         return values.any { it > 0.001f }
     }
@@ -188,6 +219,11 @@ fun Visualizer(
     val scope = remember { Scope() }
     val pulse = remember { Pulse() }
     val frame = remember { mutableIntStateOf(0) }
+    // every turn of a 60 or 90 Hz screen; of a faster one every second: more is not seen, only paid for
+    val view = androidx.compose.ui.platform.LocalView.current
+    val leastGap = remember(view) { if ((view.display?.refreshRate ?: 60f) > 100f) 15L else 0L }
+    /** The time of the picture, for what swings by itself (the shaking of loud moments). */
+    val clock = remember { LongArray(1) }
     // 0…1: how close the sound is to the loudest this song has been (read only by the layer below)
     val hot = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val flareOn = androidx.compose.runtime.rememberUpdatedState(flare)
@@ -223,7 +259,10 @@ fun Visualizer(
         }
         val heard = FloatArray(n)
         val sorted = FloatArray(n)
-        val fromCentre = centreOutwards(n)
+        // around a circle "the strongest in the middle" is the middle of every petal: with one middle the
+        // whole crown was pulled out to the left and to the right, like an eye
+        val round = style == VisualizerStyle.CIRCLE || style == VisualizerStyle.RING
+        val fromCentre = if (round) petals(n) else centreOutwards(n)
         val waveIn = FloatArray(Spectrum.WAVE_POINTS)
         val meter = FloatArray(4)
         var last = 0L
@@ -235,13 +274,13 @@ fun Visualizer(
         while (true) {
             var moved = false
             withFrameMillis { t ->
-                // about 60 pictures a second at most: a 120 Hz screen would draw twice the work for nothing
-                if (last != 0L && t - last < 15) { moved = true; return@withFrameMillis }
+                if (last != 0L && t - last < leastGap) { moved = true; return@withFrameMillis }
                 val dt = if (last == 0L) 16f else (t - last).coerceIn(1, 100).toFloat()
                 last = t
+                clock[0] = t
                 moved = when (style) {
-                    VisualizerStyle.SCOPE -> scope.step(Spectrum.wave(waveIn), waveIn)
-                    VisualizerStyle.PULSE -> pulse.step(Spectrum.meter(meter), meter, t)
+                    VisualizerStyle.SCOPE -> scope.step(Spectrum.wave(waveIn), waveIn, dt)
+                    VisualizerStyle.PULSE -> pulse.step(Spectrum.meter(meter), meter, t, dt)
                     else -> {
                         val fresh = Spectrum.now(heard)
                         if (fresh) {
@@ -258,8 +297,8 @@ fun Visualizer(
                     var sum = 0f
                     for (i in 0 until n) sum += motion.level[i]
                     val now = sum / n
-                    loudest = max(now, loudest * 0.999f).coerceAtLeast(0.12f)
-                    recent += (now - recent) * 0.012f
+                    loudest = max(now, loudest * (1f - 0.001f * dt / 22.2f)).coerceAtLeast(0.12f)
+                    recent += (now - recent) * per(0.012f, dt)
                     // loud against the last seconds (a drop, a chorus coming in) or near the song's loudest
                     // rarer: a bigger rise is needed, closer to the song's loudest
                     val rare = lookNow.value.rarity.coerceIn(0f, 1f)
@@ -269,7 +308,7 @@ fun Visualizer(
                     val top = ((now / loudest - topAt) / (1f - topAt).coerceAtLeast(0.05f)).coerceIn(0f, 1f)
                     val want = max(burst, top)
                     // quick to light up, slower to calm down
-                    heat += (want - heat) * (if (want > heat) 0.35f else (0.06f * lookNow.value.fade.coerceIn(0.2f, 3f)).coerceAtMost(0.5f))
+                    heat += (want - heat) * per(if (want > heat) 0.35f else (0.06f * lookNow.value.fade.coerceIn(0.2f, 3f)).coerceAtMost(0.5f), dt)
                     if (kotlin.math.abs(hot.floatValue - heat) > 0.01f) hot.floatValue = heat
                 } else if (hot.floatValue != 0f) hot.floatValue = 0f
             }
@@ -288,7 +327,8 @@ fun Visualizer(
                 scaleY = 1f + 0.06f * h.coerceAtMost(1.5f)
             }
             if (flareLook.shake && h > 0.05f) {
-                val f = frame.intValue
+                @Suppress("UNUSED_EXPRESSION") frame.intValue
+                val f = (clock[0] % 1_000_000L) / 22.2f
                 val sp = flareLook.shakeSpeed.coerceIn(0.1f, 2f)
                 val am = flareLook.shakeAmount.coerceIn(0.1f, 2f)
                 translationX = kotlin.math.sin(f * 1.9f * sp) * 3.dp.toPx() * am * h.coerceAtMost(1.5f)
@@ -506,11 +546,15 @@ fun Visualizer(
                         @Suppress("UNUSED_EXPRESSION") frame.intValue
                         val a = alpha()
                         if (a <= 0.01f) return@onDrawBehind
-                        for (c in 0 until count) {
-                            val v = pulse.value(c) * a
-                            val h = max(1.5.dp.toPx(), v * amp)
-                            // older columns fade towards the left
-                            drawRoundRect(across, Offset(c * (colW + colGap), mid - h), Size(colW, 2 * h), radius, alpha = a * (0.3f + 0.7f * c / (count - 1)))
+                        // the columns run evenly to the left (they used to jump by one, 16 times a second)
+                        clipRect {
+                            for (c in 0 until count) {
+                                val v = pulse.value(c) * a
+                                val h = max(1.5.dp.toPx(), v * amp)
+                                val at = c + 1 - pulse.run
+                                // older columns fade towards the left and go out at the edge, the newest comes in at the right one
+                                drawRoundRect(across, Offset(at * (colW + colGap), mid - h), Size(colW, 2 * h), radius, alpha = a * at.coerceIn(0f, 1f) * (0.3f + 0.7f * (at / count).coerceIn(0f, 1f)))
+                            }
                         }
                     }
                 }
@@ -672,6 +716,15 @@ private fun centreOutwards(n: Int): IntArray {
     }
     return out
 }
+
+/**
+ * Positions along half of a circle, from the middles of the petals (six around the whole circle, one
+ * of them at the top) out to the hollows between them.
+ */
+private fun petals(n: Int): IntArray =
+    (0 until n).sortedByDescending { kotlin.math.cos(PETALS * Math.PI * (it + 0.5) / n) }.toIntArray()
+
+private const val PETALS = 6
 
 /**
  * Puts the heard bands ([src], bass first) into the places of the picture ([dst]) in the chosen

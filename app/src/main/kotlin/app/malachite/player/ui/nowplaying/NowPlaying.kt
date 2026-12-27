@@ -1,6 +1,9 @@
 package app.malachite.player.ui.nowplaying
 
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -215,7 +218,8 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
 
     val header: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { nav.playerOpen = false }) { Icon(Icons.Filled.KeyboardArrowDown, tr("Свернуть"), Modifier.size(30.dp)) }
+            // moved out by the empty margin of a button, so that the arrow and the dots stand over the ends of the seek bar
+            IconButton(onClick = { nav.playerOpen = false }, Modifier.offset(x = -ICON_MARGIN)) { Icon(Icons.Filled.KeyboardArrowDown, tr("Свернуть"), Modifier.size(30.dp)) }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(tr("Сейчас играет"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // its lowest pixels (the baseline) are the top of the frame the lyrics are centred in
@@ -228,7 +232,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                             LyricsGuide.headerText = androidx.compose.ui.geometry.Rect(p.x, p.y, p.x + c.size.width, p.y + albumBaseline)
                         })
             }
-            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, tr("Ещё")) }
+            IconButton(onClick = { menu = true }, Modifier.offset(x = ICON_MARGIN)) { Icon(Icons.Filled.MoreVert, tr("Ещё")) }
             // the same sheet of tiles as the menu of a song in a list (it was a long drop-down list)
             app.malachite.player.ui.components.ActionSheet(
                 menu, { menu = false }, t.displayTitle,
@@ -252,9 +256,11 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
     // the round one under the cover takes all the room the cover leaves, between it and the title
     val circle = visualizerOn && settings.visualizerStyle == app.malachite.player.data.VisualizerStyle.CIRCLE
     val visualizer: @Composable (Modifier) -> Unit = { place -> app.malachite.player.ui.theme.FlowAccent(settings.shimmerVisualizer) {
-        if (settings.visualizerStyle == app.malachite.player.data.VisualizerStyle.LYRICS) MiniLyrics(t, place) { pos.longValue } else
-        Visualizer(
-            settings.visualizerStyle,
+        val words = if (settings.visualizerStyle == app.malachite.player.data.VisualizerStyle.LYRICS) rememberSyncedLyrics(t) else null
+        if (words?.value?.synced == true && words.value?.lines?.isNotEmpty() == true) MiniLyrics(t, words.value!!, st.speed, place, { pos.longValue }) { showLyrics = true }
+        else if (words == null || words.settled) Visualizer(
+            // a song without timed lyrics gets the wave in their place
+            if (words != null) app.malachite.player.data.VisualizerStyle.WAVE else settings.visualizerStyle,
             settings.visualizerOrder,
             place,
             low = MaterialTheme.colorScheme.primary,
@@ -301,7 +307,8 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
     val bars: @Composable () -> Unit = {
         if (visualizerOn && !ring) visualizer(Modifier.fillMaxWidth().height(settings.visualizerHeightDp.coerceIn(48, 200).dp).padding(top = 8.dp))
     }
-    val title: @Composable (Int) -> Unit = { lines ->
+    // the artist's name and the heart flow with the buttons below (they stood in one colour among them)
+    val title: @Composable (Int) -> Unit = { lines -> app.malachite.player.ui.theme.FlowAccent(settings.shimmerTitle ?: settings.shimmerPlay) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(t.displayTitle, style = if (lines > 1) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
@@ -309,11 +316,11 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                 Text(t.displayArtist, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.clickable { nav.push(Screen.ArtistDetail(TextFold.strictKey(t.groupArtist))) })
             }
-            if (online == null) IconButton(onClick = { g.library.toggleFavorite(t.path) }) {
+            if (online == null) IconButton(onClick = { g.library.toggleFavorite(t.path) }, Modifier.offset(x = ICON_MARGIN)) {
                 Icon(if (fav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, tr("Избранное"), tint = MaterialTheme.colorScheme.primary)
             }
         }
-    }
+    } }
     // the best moment: marked by the user, or the chorus found in the synced lyrics. Kept for each
     // song apart: the previous song's chorus used to stay on the new song's bar until the new one was found
     val marked = data.user(t.path).bestMomentMs
@@ -335,7 +342,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
     val transport: @Composable () -> Unit = { app.malachite.player.ui.theme.FlowAccent(settings.shimmerPlay) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             ModeButton(st.shuffle, Icons.Filled.Shuffle, tr("Перемешать"), settings.animations) { g.player.setShuffle(!st.shuffle) }
-            IconButton(onClick = { g.player.previous() }) { Icon(Icons.Filled.SkipPrevious, tr("Назад"), Modifier.size(36.dp)) }
+            IconButton(onClick = { g.player.previous() }) { Icon(Icons.Filled.SkipPrevious, tr("Назад"), Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary) }
             val playShimmer = settings.shimmerPlay
             val playColors = app.malachite.player.ui.theme.rememberShimmerColors(MaterialTheme.colorScheme.primary, playShimmer)
             val playPhase = if (playShimmer == app.malachite.player.data.ShimmerMode.FLOW) app.malachite.player.ui.theme.rememberShimmerPhase(5000) else null
@@ -353,7 +360,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
             ) {
                 Icon(if (st.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (st.isPlaying) tr("Пауза") else tr("Играть"), Modifier.size(40.dp))
             }
-            IconButton(onClick = { g.player.next() }) { Icon(Icons.Filled.SkipNext, tr("Дальше"), Modifier.size(36.dp)) }
+            IconButton(onClick = { g.player.next() }) { Icon(Icons.Filled.SkipNext, tr("Дальше"), Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary) }
             ModeButton(
                 st.repeatMode != Player.REPEAT_MODE_OFF,
                 if (st.repeatMode == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
@@ -367,14 +374,18 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
         }
     } }
     val bottom: @Composable () -> Unit = { app.malachite.player.ui.theme.FlowAccent(settings.shimmerPlay) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            TextButton(onClick = { speedSheet = true }) {
-                Icon(Icons.Filled.Speed, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp))
-                Text("%.2fx".format(st.speed) + if (kotlin.math.abs(st.pitchSemitones) > 0.01f) " • %+.1f".format(st.pitchSemitones) else "")
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val pitched = kotlin.math.abs(st.pitchSemitones) > 0.01f
+            LowerButton(pitched || kotlin.math.abs(st.speed - 1f) > 0.001f, tr("Скорость и тон"), settings.animations, { speedSheet = true }) { tint ->
+                // "1×", "1,25×": the number itself is the picture
+                app.malachite.player.ui.components.FitText(
+                    "%.2f".format(st.speed).trimEnd('0').trimEnd(',', '.') + "×" + if (pitched) " %+.1f".format(st.pitchSemitones) else "",
+                    app.malachite.player.ui.theme.LocalNumbers.current.titleMedium, maxLines = 1, minSize = 10.sp, fontWeight = FontWeight.Bold, color = tint,
+                )
             }
-            ModeButton(showLyrics, Icons.Filled.Lyrics, tr("Текст"), settings.animations) { showLyrics = !showLyrics }
-            ModeButton(st.sleepAtMs > 0 || st.sleepAfterTrack, Icons.Filled.Bedtime, tr("Таймер сна"), settings.animations) { sleepDialog = true }
-            IconButton(onClick = { queueSheet = true }) { Icon(Icons.Filled.QueueMusic, tr("Очередь")) }
+            LowerButton(showLyrics, tr("Текст"), settings.animations, { showLyrics = !showLyrics }) { Icon(Icons.Filled.Lyrics, null, tint = it) }
+            LowerButton(st.sleepAtMs > 0 || st.sleepAfterTrack, tr("Таймер сна"), settings.animations, { sleepDialog = true }) { Icon(Icons.Filled.Bedtime, null, tint = it) }
+            LowerButton(null, tr("Очередь"), settings.animations, { queueSheet = true }) { Icon(Icons.Filled.QueueMusic, null, tint = it) }
         }
     } }
 
@@ -434,12 +445,40 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
             }
         }
         // the slider lies over the buttons, so the lyrics keep exactly the place they normally have
-        if (LyricsGuide.adjusting) LyricsPositionPanel(Modifier.align(Alignment.BottomCenter))
+        if (LyricsGuide.adjusting) LyricsPositionPanel(Modifier.align(Alignment.BottomCenter)) { recordDialog = true }
     }
 
     if (speedSheet) SpeedPitchSheet(st) { speedSheet = false }
     if (queueSheet) QueueSheet(st) { queueSheet = false }
     if (sleepDialog) SleepDialog(st) { sleepDialog = false }
+}
+
+/** The empty margin of an icon button around its icon. */
+private val ICON_MARGIN = 12.dp
+
+/**
+ * One of the four buttons at the bottom: all of one size on one backdrop. Switched on ([on]) the
+ * accent fills it, as it fills the play button; off, only its picture has the accent. Both flow
+ * with the rest of the controls. [on] is null for a button that switches nothing.
+ */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.LowerButton(
+    on: Boolean?, label: String, animate: Boolean, onClick: () -> Unit, content: @Composable (androidx.compose.ui.graphics.Color) -> Unit,
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val k by androidx.compose.animation.core.animateFloatAsState(
+        if (on == true) 1f else 0f, if (animate) androidx.compose.animation.core.tween(180) else androidx.compose.animation.core.snap(), label = "lower",
+    )
+    val state = when (on) { null -> null; true -> tr("Включено"); false -> tr("Выключено") }
+    val plain = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+    Box(
+        Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(14.dp))
+            .drawBehind { drawRect(androidx.compose.ui.graphics.lerp(plain, accent, k)) }
+            .clickable(onClickLabel = label, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = label; if (state != null) stateDescription = state }
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) { content(androidx.compose.ui.graphics.lerp(accent, MaterialTheme.colorScheme.onPrimary, k)) }
 }
 
 /** What the cover place shows while the file is still read, and when it is known there is no cover. */
@@ -462,7 +501,7 @@ private fun nowPlayingActions(
     val player = listOf(
         action(tr("Эквалайзер и микшер"), icons.equalizer) { nav.push(Screen.Equalizer) },
         action(tr("Таймер сна"), icons.sleep) { sleep() },
-        action(tr("Записать видео с текстом"), icons.video) { record() },
+        action(tr("Видео с текстом"), icons.video) { record() },
     )
     if (online != null) {
         // a song from the internet is not a file of the library yet: no playlists, tags or covers
@@ -483,6 +522,7 @@ private fun nowPlayingActions(
         action(tr("Изменить теги"), icons.tags) { nav.show(DialogRequest.EditTags(t)) },
         action(tr("Исцелить"), icons.heal) { nav.show(DialogRequest.HealSelected(listOf(t.path))) },
         action(tr("В плейлист…"), icons.playlist) { nav.show(DialogRequest.AddToPlaylist(listOf(t.path))) },
+        app.malachite.player.ui.screens.shareAction(nav, listOf(t)),
         action(tr("Лучший момент здесь (${formatTime(at)})"), icons.best) {
             g.library.setBestMoment(t.path, at)
             nav.toast(tr("Лучший момент отмечен чертой на полосе перемотки: задержите ползунок у неё на пару секунд — он встанет точно на неё"))
@@ -511,7 +551,8 @@ private fun CoverArea(t: TrackInfo, round: Boolean = false, onLyrics: () -> Unit
     // round when the visualizer's rays go around it
     val shape = if (round) androidx.compose.foundation.shape.CircleShape else RoundedCornerShape(22.dp)
     // the biggest square that fits: also when the place is wider than it is tall
-    Box(Modifier.aspectRatio(1f).padding(8.dp), contentAlignment = Alignment.Center) {
+    // as wide as the seek bar and the words under it
+    Box(Modifier.padding(vertical = 8.dp).aspectRatio(1f), contentAlignment = Alignment.Center) {
         androidx.compose.animation.Crossfade(
             look,
             animationSpec = if (animate) androidx.compose.animation.core.tween(260) else androidx.compose.animation.core.snap(),
@@ -685,9 +726,9 @@ private fun SeekBar(song: String, position: () -> Long, duration: Long, best: Lo
             notchAlpha = { notchAlpha.value },
         )
         Row(Modifier.fillMaxWidth()) {
-            app.malachite.player.ui.components.TickingTime({ seconds * 1000 }, duration, MaterialTheme.typography.labelSmall)
+            app.malachite.player.ui.components.TickingTime({ seconds * 1000 }, duration, app.malachite.player.ui.theme.LocalNumbers.current.labelMedium)
             Spacer(Modifier.weight(1f))
-            Text(formatTime(duration), style = MaterialTheme.typography.labelSmall)
+            Text(formatTime(duration), style = app.malachite.player.ui.theme.LocalNumbers.current.labelMedium)
         }
     }
 }
@@ -1007,7 +1048,7 @@ fun SleepDialog(st: PlayerUiState, onDismiss: () -> Unit) {
 
 /** The slider for placing the line being sung, shown over the player's buttons together with the grid. */
 @Composable
-private fun LyricsPositionPanel(modifier: Modifier) {
+private fun LyricsPositionPanel(modifier: Modifier, makeVideo: () -> Unit) {
     val g = MalachiteApp.graph
     val settings by g.settings.state.collectAsState()
     val shift = settings.lyricsAnchorShift
@@ -1068,12 +1109,12 @@ private fun LyricsPositionPanel(modifier: Modifier) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Звук"), style = MaterialTheme.typography.labelMedium)
                 androidx.compose.material3.Slider(
-                    value = settings.recordAudioShiftMs.toFloat(),
-                    onValueChange = { v -> g.settings.update { it.copy(recordAudioShiftMs = (kotlin.math.round(v / 20f) * 20).toInt()) } },
+                    value = settings.videoSoundShiftMs.toFloat(),
+                    onValueChange = { v -> g.settings.update { it.copy(videoSoundShiftMs = (kotlin.math.round(v / 20f) * 20).toInt()) } },
                     valueRange = -600f..600f,
                     modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                 )
-                Text(tr("%+.2f с").format(settings.recordAudioShiftMs / 1000f), style = MaterialTheme.typography.labelMedium)
+                Text(tr("%+.2f с").format(settings.videoSoundShiftMs / 1000f), style = MaterialTheme.typography.labelMedium)
             }
             if (settings.recordFontSize != null || settings.recordAnchorShift != null) {
                 TextButton(onClick = { LyricsGuide.videoLook = false; g.settings.update { it.copy(recordFontSize = null, recordAnchorShift = null) } }) {
@@ -1082,16 +1123,8 @@ private fun LyricsPositionPanel(modifier: Modifier) {
             }
             androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = { g.settings.update { it.copy(lyricsAnchorShift = 0f) } }) { Text(tr("Посередине")) }
-                // a video of exactly this frame: Android asks once for the screen, the grid goes away
-                val ctx = androidx.compose.ui.platform.LocalContext.current
-                TextButton(onClick = {
-                    // the grid goes first, the recording starts once it is gone
-                    LyricsGuide.adjusting = false
-                    MalachiteApp.graph.player.resume()
-                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                        app.malachite.player.record.LyricsRecorder.start(ctx)
-                    }, 450)
-                }) { Text(tr("Записать видео")) }
+                // the grid goes, the window of the video opens with the look just set
+                TextButton(onClick = { LyricsGuide.adjusting = false; LyricsGuide.videoLook = false; makeVideo() }) { Text(tr("Сделать видео…")) }
                 androidx.compose.material3.Button(onClick = { LyricsGuide.adjusting = false; LyricsGuide.videoLook = false }) { Text(tr("Готово")) }
             }
         }
@@ -1113,7 +1146,8 @@ private fun ModeButton(
     onClick: () -> Unit,
 ) {
     val accent = MaterialTheme.colorScheme.primary
-    val dim = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+    // off, it is still of the accent's family: it flows with the others when the colours flow
+    val dim = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.onSurfaceVariant, accent, 0.4f).copy(alpha = 0.6f)
     val k by androidx.compose.animation.core.animateFloatAsState(
         if (on) 1f else 0f,
         if (animate) androidx.compose.animation.core.tween(180) else androidx.compose.animation.core.snap(),
@@ -1145,8 +1179,8 @@ private fun ModeButton(
 }
 
 /**
- * Before a lyrics video: from which line, how it starts and ends. «Начать» rewinds the song to a little
- * before that line, plays it and records by itself – no scrolling, pausing and quick taps.
+ * Before a lyrics video: from which line to which, how it starts and ends. The video is then drawn in
+ * the background, frame by frame ([app.malachite.player.record.VideoRender]).
  */
 @Composable
 private fun RecordDialog(t: TrackInfo, position: () -> Long, close: () -> Unit, showLyrics: () -> Unit) {
@@ -1192,7 +1226,7 @@ private fun RecordDialog(t: TrackInfo, position: () -> Long, close: () -> Unit, 
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
-                if (lines.isEmpty()) Text(tr("У песни нет текста по времени"), style = MaterialTheme.typography.bodySmall)
+                if (lines.isEmpty() || lyrics?.synced != true) Text(tr("У песни нет текста по времени: найдите его или отметьте строки сами («Синхронизация текста»)"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 val nowLine = lines.indexOfLast { it.startMs <= hereMs - offset }.coerceAtLeast(0)
                 val list = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (nowLine - 2).coerceAtLeast(0))
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().height(240.dp), state = list) {
@@ -1206,7 +1240,7 @@ private fun RecordDialog(t: TrackInfo, position: () -> Long, close: () -> Unit, 
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             androidx.compose.material3.RadioButton(picked, { if (choosingEnd) to = i else from = i })
-                            Text(mmss(l.startMs), style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(44.dp))
+                            Text(mmss(l.startMs), style = app.malachite.player.ui.theme.LocalNumbers.current.labelMedium, modifier = Modifier.width(44.dp))
                             Text(
                                 l.text, maxLines = 2, style = MaterialTheme.typography.bodyMedium,
                                 color = if (inside) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
@@ -1239,11 +1273,16 @@ private fun RecordDialog(t: TrackInfo, position: () -> Long, close: () -> Unit, 
                     androidx.compose.material3.Switch(settings.recordFadeOut, { v -> g.settings.update { it.copy(recordFadeOut = v) } })
                 }
                 TextButton(onClick = { close(); showLyrics(); LyricsGuide.adjusting = true }) { Text(tr("Размер текста, место строки, сдвиг звука…")) }
-                Text(tr("«Сделать в фоне»: ровно 90 кадров в секунду, телефоном можно пользоваться, в конце придёт уведомление. «С экрана» — запись того, что видно, пока смотрите."), style = MaterialTheme.typography.bodySmall)
+                Text(tr("Кадров в секунду"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (f in listOf(30, 60, 90)) androidx.compose.material3.FilterChip(settings.recordFps == f, { g.settings.update { it.copy(recordFps = f) } }, label = { Text("$f") })
+                }
+                Text(tr("Видео рисуется кадр за кадром в фоне, телефоном можно пользоваться; в конце придёт уведомление. 90 — самое плавное, 60 и 30 — меньше файл, их охотнее берут мессенджеры."), style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {
-            androidx.compose.material3.Button(enabled = !bad, onClick = {
+            // without lines that go with the music there is nothing to make the video of
+            androidx.compose.material3.Button(enabled = !bad && lyrics?.synced == true && lines.isNotEmpty(), onClick = {
                 close()
                 showLyrics()
                 val start = fromMs
@@ -1253,55 +1292,43 @@ private fun RecordDialog(t: TrackInfo, position: () -> Long, close: () -> Unit, 
                     val problem = app.malachite.player.record.VideoRender.start(ctx, t.path, start, length)
                     android.widget.Toast.makeText(ctx, problem ?: tr("Видео делается в фоне — придёт уведомление"), android.widget.Toast.LENGTH_LONG).show()
                 }, 700)
-            }) { Text(tr("Сделать в фоне")) }
+            }) { Text(tr("Сделать видео")) }
         },
-        dismissButton = {
-            Row {
-                TextButton(onClick = close) { Text(tr("Отмена")) }
-                TextButton(enabled = !bad, onClick = {
-                    close()
-                    showLyrics()
-                    g.player.seekTo(fromMs)
-                    g.player.resume()
-                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                        app.malachite.player.record.LyricsRecorder.start(ctx)
-                    }, 600)
-                }) { Text(tr("С экрана")) }
-            }
-        },
+        dismissButton = { TextButton(onClick = close) { Text(tr("Отмена")) } },
     )
 }
 
-/** In the visualizer's place: the line being sung, big, and the next one, dim; they slide up in turn. */
+/** The synced lyrics of a song as they are read: [settled] once it is known whether there are any. */
+@androidx.compose.runtime.Stable
+private class SongLyrics {
+    var value by mutableStateOf<app.malachite.core.lyrics.Lyrics?>(null)
+    var settled by mutableStateOf(false)
+}
+
 @Composable
-private fun MiniLyrics(t: TrackInfo, modifier: Modifier, position: () -> Long) {
+private fun rememberSyncedLyrics(t: TrackInfo): SongLyrics {
     val g = MalachiteApp.graph
-    var lyrics by remember(t.path) { mutableStateOf<app.malachite.core.lyrics.Lyrics?>(null) }
-    LaunchedEffect(t.path) { lyrics = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { g.library.loadLyrics(t) } }
-    val offset = g.library.data.collectAsState().value.user(t.path).lyricsOffsetMs
-    val l = lyrics
-    val lines = l?.lines.orEmpty()
-    val active by remember(l, offset) { androidx.compose.runtime.derivedStateOf { l?.activeLineAhead(position() - offset, 250) ?: -1 } }
-    Box(modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-        if (lines.isEmpty()) {
-            Text(tr("У песни нет текста по времени"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else androidx.compose.animation.AnimatedContent(
-            active,
-            transitionSpec = {
-                (androidx.compose.animation.slideInVertically(tween(320)) { it / 2 } + androidx.compose.animation.fadeIn(tween(320))) togetherWith
-                    (androidx.compose.animation.slideOutVertically(tween(260)) { -it / 2 } + androidx.compose.animation.fadeOut(tween(220)))
-            },
-            label = "miniLyrics",
-        ) { i ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                val now = lines.getOrNull(i)?.text?.takeIf { it.isNotBlank() } ?: "♪"
-                Text(now, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                lines.getOrNull(i + 1)?.text?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                }
-            }
-        }
+    val user = g.library.data.collectAsState().value.user(t.path)
+    val kept = remember(t.path) { SongLyrics() }
+    LaunchedEffect(t.path, user.lyricsId, user.lyricsOffsetMs, user.lyricsTempo) {
+        kept.value = if (g.library.isOnline(t.path)) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { g.library.loadLyrics(t) }.getOrNull() }
+        kept.settled = true
+    }
+    return kept
+}
+
+/**
+ * The lyrics in the visualizer's place: the very lines of the full lyrics (their font, colours, the
+ * way they are filled, softened and moved), only smaller. A tap opens the full ones.
+ */
+@Composable
+private fun MiniLyrics(t: TrackInfo, lyrics: app.malachite.core.lyrics.Lyrics, speed: Float, modifier: Modifier, position: () -> Long, open: () -> Unit) {
+    val settings by MalachiteApp.graph.settings.state.collectAsState()
+    val family = remember(settings.lyricsFont, settings.lyricsFontFile) { app.malachite.player.ui.theme.fontFamily(settings.lyricsFont, settings.lyricsFontFile) }
+    // smaller than the full ones, so the line being sung (often of two rows) and its neighbours fit
+    val look = remember(settings) { settings.copy(lyricsFontSize = (settings.lyricsFontSize * 0.72f).toInt().coerceIn(13, 30), lyricsAnchorShift = 0f) }
+    // a tap between the lines or on the note opens the full lyrics too
+    Box(modifier.fillMaxWidth().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClickLabel = tr("Показать текст"), onClick = open)) {
+        LyricsLines(t, lyrics, speed, position, look, family, small = open)
     }
 }

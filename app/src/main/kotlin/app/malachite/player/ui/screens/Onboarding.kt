@@ -94,7 +94,7 @@ fun StoragePermissionButton() {
     val context = LocalContext.current
     val settingsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
     val legacyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
-    Button(onClick = {
+    Button(modifier = Modifier.fillMaxWidth(), onClick = {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             try {
                 settingsLauncher.launch(Storage.allFilesAccessIntent(context))
@@ -141,7 +141,7 @@ fun OnboardingScreen() {
                         "Голосовые сообщения мессенджеров, записи диктофона, рингтоны и звуки уведомлений в плеер не попадают."),
                 )
                 Text(tr("Это предупреждение показывается один раз."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button(onClick = { step = 1 }) { Text(tr("Понятно")) }
+                Button(modifier = Modifier.fillMaxWidth(), onClick = { step = 1 }) { Text(tr("Понятно")) }
             }
             1 -> StepCard(tr("Разрешения")) {
                 Text(tr("Чтобы находить музыку по всему телефону, переносить её в главную папку и вшивать в файлы обложки и теги, нужен «Доступ ко всем файлам»."))
@@ -152,21 +152,21 @@ fun OnboardingScreen() {
                     }
                 } else StoragePermissionButton()
                 if (Build.VERSION.SDK_INT >= 33) {
-                    OutlinedButton(onClick = { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text(tr("Разрешить уведомления (плеер и прогресс)")) }
+                    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text(tr("Разрешить уведомления (плеер и прогресс)")) }
                 }
-                Button(onClick = { step = 2 }, enabled = granted) { Text(tr("Дальше")) }
+                Button(modifier = Modifier.fillMaxWidth(), onClick = { step = 2 }, enabled = granted) { Text(tr("Дальше")) }
             }
             2 -> StepCard(tr("Где будет главная папка")) {
                 val existing = remember(granted) { if (granted) Storage.locateMainFolder(context, settings.mainFolder) else null }
                 if (existing != null) {
                     Text(tr("Найдена существующая главная папка Malachite (например, перенесённая с другого телефона):\n${existing.absolutePath}"))
-                    Button(onClick = { path = existing.absolutePath }) { Text(tr("Использовать её")) }
+                    Button(modifier = Modifier.fillMaxWidth(), onClick = { path = existing.absolutePath }) { Text(tr("Использовать её")) }
                 }
                 OutlinedTextField(path, { path = it; error = null }, Modifier.fillMaxWidth(), label = { Text(tr("Путь к главной папке")) }, singleLine = true)
                 Text(tr("Можно указать полный путь (/storage/emulated/0/Music/Моя музыка) или только имя папки во внутренней памяти."),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                Button(onClick = {
+                Button(modifier = Modifier.fillMaxWidth(), onClick = {
                     val f = Storage.resolveUserPath(path)
                     if (!f.exists() && !f.mkdirs()) { error = tr("Не удалось создать папку: ${f.absolutePath}"); return@Button }
                     val st = Storage.check(context, f.absolutePath)
@@ -190,7 +190,7 @@ fun OnboardingScreen() {
                 }
                 Text(tr("Оригинал удаляется только после того, как копия сверена байт-в-байт. Разрешение можно отозвать в любой момент: Настройки → «Удалять песни вне главной папки»."),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button(onClick = {
+                Button(modifier = Modifier.fillMaxWidth(), onClick = {
                     g.openLibrary(File(settings.mainFolder))
                     step = 4
                 }) { Text(tr("Дальше")) }
@@ -205,7 +205,7 @@ fun OnboardingScreen() {
 
 /** Searches the device for music and copies it into the main folder. */
 @Composable
-fun ImportPanel(doneLabel: String = tr("Готово"), onFinished: () -> Unit = {}) {
+fun ImportPanel(doneLabel: String = tr("Готово"), atOnce: Boolean = false, onFinished: () -> Unit = {}) {
     val g = MalachiteApp.graph
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -233,6 +233,13 @@ fun ImportPanel(doneLabel: String = tr("Готово"), onFinished: () -> Unit =
         }
     }
 
+    // opened by a button that already said "find": nothing more to press
+    LaunchedEffect(Unit) {
+        if (!atOnce || found != null || busy) return@LaunchedEffect
+        val just = g.deviceScanner.justFound?.takeIf { System.currentTimeMillis() - it.first < 120_000 }?.second
+        if (just != null && just.music.isNotEmpty()) found = just else search()
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (busy) {
             LinearProgressIndicator(progress = { progress.first }, modifier = Modifier.fillMaxWidth())
@@ -241,7 +248,7 @@ fun ImportPanel(doneLabel: String = tr("Готово"), onFinished: () -> Unit =
         val f = found
         if (f == null && !busy) {
             Text(tr("Плеер просмотрит телефон (и SD-карту) и найдёт музыку."))
-            Button(onClick = { search() }) { Text(tr("Найти музыку на устройстве")) }
+            Button(modifier = Modifier.fillMaxWidth(), onClick = { search() }) { Text(tr("Найти музыку на устройстве")) }
         }
         if (f != null && result == null) {
             Text(tr("Найдено песен: ${f.music.size}"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -315,8 +322,8 @@ fun ImportPanel(doneLabel: String = tr("Готово"), onFinished: () -> Unit =
             app.malachite.player.ui.settings.DeleteOriginalsControl(compact = true)
             val toImport = f.music.filter { (it.file.parent ?: "") !in skippedFolders.value } +
                 f.rejected.filter { it.file.absolutePath in forced.value }
-            if (busy) OutlinedButton(onClick = { stopImport.set(true) }) { Text(tr("Остановить после текущего файла")) }
-            Button(enabled = toImport.isNotEmpty() && !busy, onClick = {
+            if (busy) OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { stopImport.set(true) }) { Text(tr("Остановить после текущего файла")) }
+            Button(modifier = Modifier.fillMaxWidth(), enabled = toImport.isNotEmpty() && !busy, onClick = {
                 busy = true
                 stopImport.set(false)
                 LongTaskService.start(context, tr("Сбор музыки в главную папку"), "gather")
@@ -346,7 +353,7 @@ fun ImportPanel(doneLabel: String = tr("Готово"), onFinished: () -> Unit =
             r.errors.take(5).forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             Text(tr("Совет: откройте раздел «Исцеление», чтобы исправить названия, найти обложки и удалить клоны."),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button(onClick = onFinished) { Text(doneLabel) }
+            Button(modifier = Modifier.fillMaxWidth(), onClick = onFinished) { Text(doneLabel) }
         }
     }
 }
@@ -369,7 +376,7 @@ private fun NothingFound(f: DeviceScanner.Found, minSec: Int, onAllowMessengers:
             val messenger = reasons[ImportFilter.Verdict.MESSENGER] ?: 0
             if (messenger > 0) {
                 Text(tr("В папках Telegram, WhatsApp и других мессенджеров лежит аудиофайлов: $messenger. Сами они не берутся: там обычно много лишнего — мемы, отрывки, звуки."))
-                Button(onClick = onAllowMessengers) { Text(tr("Взять музыку и из мессенджеров")) }
+                Button(modifier = Modifier.fillMaxWidth(), onClick = onAllowMessengers) { Text(tr("Взять музыку и из мессенджеров")) }
             }
             val short = reasons[ImportFilter.Verdict.TOO_SHORT] ?: 0
             if (short > 0) Text(tr("Короче $minSec секунд: $short — это обычно звуки и отрывки. Порог меняется в «Настройки → Библиотека»."))
@@ -378,7 +385,7 @@ private fun NothingFound(f: DeviceScanner.Found, minSec: Int, onAllowMessengers:
             }
             Text(tr("Песни из Telegram: откройте песню в чате → ⋮ → «Сохранить в музыку» (или «в загрузки») — тогда плеер её найдёт. То, что Telegram только скачал для прослушивания, может лежать в его закрытой папке, куда без root или Shizuku не попасть."),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedButton(onClick = onRetry) { Text(tr("Искать ещё раз")) }
+            OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = onRetry) { Text(tr("Искать ещё раз")) }
         }
     }
 }
@@ -401,7 +408,7 @@ fun ImportScreen() {
     val nav = app.malachite.player.ui.LocalNavigator.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         // after adding: to the songs (the screen of the search closes)
-        ImportPanel(doneLabel = tr("К песням"), onFinished = {
+        ImportPanel(doneLabel = tr("К песням"), atOnce = true, onFinished = {
             nav.back()
             nav.openTab(app.malachite.player.data.Tab.SONGS)
         })
@@ -438,7 +445,7 @@ fun FolderProblemScreen() {
             "Если вы перенесли папку (например, распаковали ZIP с другого телефона), укажите путь к ней — полный или неполный."))
         OutlinedTextField(path, { path = it; message = null }, Modifier.fillMaxWidth(), label = { Text(tr("Путь к главной папке")) }, singleLine = true)
         message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Button(onClick = {
+        Button(modifier = Modifier.fillMaxWidth(), onClick = {
             val f = Storage.resolveUserPath(path)
             val st = Storage.check(context, f.absolutePath)
             if (st != Storage.FolderStatus.OK) { message = "${f.absolutePath}: ${st.message}"; return@Button }
@@ -449,7 +456,7 @@ fun FolderProblemScreen() {
             g.settings.restoreFrom(f)
             g.openLibrary(f)
         }) { Text(tr("Открыть эту папку")) }
-        OutlinedButton(onClick = {
+        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
             val f = Storage.resolveUserPath(path.ifBlank { Storage.defaultMainFolder().absolutePath })
             if (!f.exists() && !f.mkdirs()) { message = tr("Не удалось создать ${f.absolutePath}"); return@OutlinedButton }
             val st = Storage.check(context, f.absolutePath)

@@ -84,22 +84,24 @@ fun rememberFlowColor(accent: Color, mode: ShimmerMode, periodMs: Int = 6000): S
         var to = target[0]
         while (to - now > 180f) to -= 360f
         while (now - to > 180f) to += 360f
-        val spec = tween<Float>(1400, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+        // in step with the rest of the menu: the big surfaces glide to a new song's colour over
+        // 450 ms (rememberGlidingColor), so the visualizer reaches it then too, not a second later
+        val spec = tween<Float>(450, easing = androidx.compose.animation.core.FastOutSlowInEasing)
         kotlinx.coroutines.coroutineScope {
             launch { hue.animateTo(to, spec) }
             launch { sat.animateTo(target[1], spec) }
             launch { bri.animateTo(target[2], spec) }
         }
     }
-    val t = rememberInfiniteTransition(label = "flow")
-    val phase = t.animateFloat(
-        0f, 1f,
-        infiniteRepeatable(tween(if (mode == ShimmerMode.RAINBOW) periodMs * 2 else periodMs, easing = LinearEasing), if (mode == ShimmerMode.RAINBOW) RepeatMode.Restart else RepeatMode.Reverse),
-        label = "flowPhase",
-    )
+    // The place in the round is taken from the phone's clock, the same for every part: parts that
+    // appeared at different moments went round each on its own and stood in different colours.
+    val phase = remember(mode, periodMs) { androidx.compose.runtime.mutableFloatStateOf(flowPhase(mode, periodMs, android.os.SystemClock.uptimeMillis())) }
+    androidx.compose.runtime.LaunchedEffect(phase) {
+        while (true) androidx.compose.runtime.withFrameMillis { phase.floatValue = flowPhase(mode, periodMs, it) }
+    }
     return remember(mode) {
         androidx.compose.runtime.derivedStateOf(androidx.compose.runtime.structuralEqualityPolicy()) {
-            val p = phase.value
+            val p = phase.floatValue
             val (h, s, v) = if (mode == ShimmerMode.RAINBOW) {
                 Triple(hue.value + p * 360f, sat.value.coerceIn(0.6f, 0.9f), bri.value.coerceIn(0.75f, 1f))
             } else {
@@ -116,6 +118,11 @@ fun rememberFlowColor(accent: Color, mode: ShimmerMode, periodMs: Int = 6000): S
         }
     }
 }
+
+/** Where in its round the flow is at [ms]: 0…1, there and back for the matched hues, round and round for the rainbow. */
+private fun flowPhase(mode: ShimmerMode, periodMs: Int, ms: Long): Float =
+    if (mode == ShimmerMode.RAINBOW) (ms % (periodMs * 2L)) / (periodMs * 2f)
+    else 1f - kotlin.math.abs((ms % (periodMs * 2L)) / periodMs.toFloat() - 1f)
 
 @Composable
 private fun <T> kotlinx.coroutines.flow.StateFlow<T>.collectAsStateValue(): T = collectAsState().value

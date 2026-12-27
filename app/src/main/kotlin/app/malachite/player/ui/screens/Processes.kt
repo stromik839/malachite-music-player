@@ -1,5 +1,6 @@
 package app.malachite.player.ui.screens
 
+import app.malachite.player.ui.components.Buttons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -59,13 +60,13 @@ fun ProcessesScreen() {
                 LinearProgressIndicator(progress = { if (p != null && p.total > 0) p.done.toFloat() / p.total else 0f }, modifier = Modifier.fillMaxWidth())
                 p?.let { Text("${it.done} / ${it.total}: ${it.message}", style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 if (heal.queued.isNotEmpty()) Text(tr("В очереди: ") + heal.queued.joinToString { HealingEngine.title(it) }, style = MaterialTheme.typography.bodySmall)
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { nav.openTab(Tab.HEAL) }) { Text(tr("Открыть исцеление")) }
-                    TextButton(onClick = { g.healing.cancel() }) { Text(tr("Остановить после текущего файла")) }
+                Buttons {
+                    androidx.compose.material3.OutlinedButton(onClick = { nav.openTab(Tab.HEAL) }) { Text(tr("Открыть исцеление")) }
+                    androidx.compose.material3.OutlinedButton(onClick = { g.healing.cancel() }) { Text(tr("Остановить после текущего файла")) }
                 }
             } else if (heal.interrupted.isEmpty()) {
                 Hint(tr("Сейчас ничего не исцеляется."))
-                TextButton(onClick = { nav.openTab(Tab.HEAL) }) { Text(tr("Открыть исцеление")) }
+                androidx.compose.material3.OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { nav.openTab(Tab.HEAL) }) { Text(tr("Открыть исцеление")) }
             }
         }
         Group(tr("Синхронизация текстов")) {
@@ -95,7 +96,7 @@ fun ProcessesScreen() {
                 Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (progress >= 0f) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
                 else LinearProgressIndicator(Modifier.fillMaxWidth())
-                TextButton(onClick = { stopDownload(id) }) { Text(tr("Остановить")) }
+                androidx.compose.material3.OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { stopDownload(id) }) { Text(tr("Остановить")) }
             }
         }
     }
@@ -120,7 +121,7 @@ private fun DraftRow(d: SyncDraft) {
             },
             style = MaterialTheme.typography.bodySmall,
         )
-        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Buttons {
             Button(enabled = track != null, onClick = {
                 val t = track ?: return@Button
                 // saved under the old name: carry the draft over to where the song is now

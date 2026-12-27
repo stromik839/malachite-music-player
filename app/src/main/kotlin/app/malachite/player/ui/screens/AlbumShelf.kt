@@ -1,5 +1,6 @@
 package app.malachite.player.ui.screens
 
+import app.malachite.player.ui.components.songsCount
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
 import app.malachite.player.ui.components.dragToChoose
@@ -151,15 +152,14 @@ fun AlbumsScreen() {
         LazyVerticalGrid(
             gridCells(),
             Modifier.fillMaxSize().dragToChoose(sel, keys, { gridState.keyAt(it) }, { gridState.scrollBy(it) }) { menuFor = it },
-            state = gridState, contentPadding = PaddingValues(8.dp),
+            state = gridState, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
         ) {
             // with a filter on, only the albums it leaves
             if (loose.isNotEmpty() && view.filters.isEmpty()) item(key = "\u0000no-album") { NoAlbumCard(loose) { nav.push(Screen.NoAlbum) } }
             // inside the grid (it takes the whole height): what to do when nothing is left
             if (albums.isEmpty() && view.filters.isNotEmpty()) item(key = "\u0000nothing", span = { GridItemSpan(maxLineSpan) }) {
                 if (app.malachite.player.data.Narrow.FAVORITE in view.filters && view.filters.size == 1) {
-                    Text(tr("Избранных альбомов пока нет. Удерживайте альбом, чтобы добавить его в избранное или закрепить."),
-                        Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    app.malachite.player.ui.components.NoteCard(tr("Избранных альбомов пока нет. Удерживайте альбом, чтобы добавить его в избранное или закрепить."), Modifier.padding(8.dp))
                 } else NothingMatches()
             }
             items(albums, key = { it.key }) { a ->
@@ -345,7 +345,7 @@ private fun NoAlbumCard(loose: List<TrackInfo>, onClick: () -> Unit) {
             }
         }
         Text(tr("Без альбома"), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
-        Text(tr("${loose.size} песен"), maxLines = 1, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(songsCount(loose.size), maxLines = 1, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -382,7 +382,7 @@ fun NoAlbumScreen() {
     LazyVerticalGrid(
         gridCells(),
         Modifier.weight(1f).fillMaxWidth().dragToChoose(sel, keys, { gridState.keyAt(it) }, { gridState.scrollBy(it) }) { menuFor = it },
-        state = gridState, contentPadding = PaddingValues(8.dp),
+        state = gridState, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) { PlayButtons(songs) }
         itemsIndexed(songs, key = { _, t -> t.path }) { i, t ->

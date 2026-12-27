@@ -1,5 +1,6 @@
 package app.malachite.player.ui.settings
 
+import app.malachite.player.ui.components.Buttons
 import app.malachite.core.i18n.tr
 import android.content.Intent
 import android.net.Uri
@@ -75,7 +76,7 @@ fun SoundIdSettingsScreen() {
                     }
                 },
             )
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Buttons {
                 Button(enabled = !saved, onClick = {
                     SoundIdKey.value = key
                     g.healing.clearSoundKeyProblem()

@@ -76,6 +76,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.malachite.player.MalachiteApp
 import app.malachite.player.data.NavPosition
 import app.malachite.player.data.PartStyle
@@ -222,7 +223,14 @@ fun MainScaffold() {
         ) { nav.openTab(it) } }
     }
     val mini: @Composable () -> Unit = {
-        if (current != null) Box(Modifier.tourTarget("mini")) { MiniPlayer(settings.miniPlayerStyle, frost, settings.animations) }
+        // it used to pop in the instant a song started; now it slides up (and away) like the song screen
+        AnimatedVisibility(
+            visible = current != null,
+            enter = if (settings.animations) slideInVertically { it } + androidx.compose.animation.fadeIn() else androidx.compose.animation.EnterTransition.None,
+            exit = if (settings.animations) slideOutVertically { it } + androidx.compose.animation.fadeOut() else androidx.compose.animation.ExitTransition.None,
+        ) {
+            Box(Modifier.tourTarget("mini")) { MiniPlayer(settings.miniPlayerStyle, frost, settings.animations) }
+        }
     }
     // the AcoustID key failed during healing: one window, wherever the user is
     app.malachite.player.ui.heal.SoundKeyProblemDialog()
@@ -451,19 +459,18 @@ private fun TopBar(style: PartStyle, frost: Bitmap?) {
         Row(Modifier.fillMaxWidth().then(app.malachite.player.ui.components.A11yGroup).height(56.dp * scale).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (nav.stack.size > 1) {
                 IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) }
-            } else Spacer(Modifier.width(12.dp))
-            Text(
-                titleOf(nav.current),
-                Modifier.weight(1f),
-                style = if (scale > 1.15f) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+            } else Spacer(Modifier.width(8.dp))
+            // a long name is written smaller or on two lines, not cut off ("Библиотека и г…")
+            val style = if (scale > 1.15f) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge
+            app.malachite.player.ui.components.FitText(
+                titleOf(nav.current), remember(style) { style.copy(lineHeight = style.fontSize * 1.25f) }, Modifier.weight(1f), maxLines = 2, minSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
-            // help is always one tap away
-            IconButton(onClick = { nav.push(Screen.Help) }, modifier = Modifier.tourTarget("help")) { Icon(Icons.Filled.QuestionMark, tr("Вопросы и ответы")) }
-            IconButton(onClick = { nav.push(Screen.Search) }, modifier = Modifier.tourTarget("search")) { Icon(Icons.Filled.Search, tr("Поиск")) }
-            IconButton(onClick = { nav.push(Screen.Settings) }, modifier = Modifier.tourTarget("settings")) { Icon(Icons.Filled.Settings, tr("Настройки")) }
+            // help is always one tap away; a screen does not offer to open itself, the settings are not offered from inside them
+            val screen = nav.current
+            if (screen != Screen.Help) IconButton(onClick = { nav.push(Screen.Help) }, modifier = Modifier.tourTarget("help")) { Icon(Icons.Filled.QuestionMark, tr("Вопросы и ответы")) }
+            if (screen != Screen.Search) IconButton(onClick = { nav.push(Screen.Search) }, modifier = Modifier.tourTarget("search")) { Icon(Icons.Filled.Search, tr("Поиск")) }
+            if (Screen.Settings !in nav.stack) IconButton(onClick = { nav.push(Screen.Settings) }, modifier = Modifier.tourTarget("settings")) { Icon(Icons.Filled.Settings, tr("Настройки")) }
         }
     }
 }
@@ -509,9 +516,13 @@ private fun MiniPlayer(style: PartStyle, frost: Bitmap?, animate: Boolean) {
                     drawRect(active, size = androidx.compose.ui.geometry.Size(size.width * progress.value.coerceIn(0f, 1f), size.height))
                 },
             )
-            Row(Modifier.fillMaxWidth().height(62.dp * scale).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                CoverImage(t, size = 46.dp * scale, corner = 10.dp)
-                Spacer(Modifier.width(10.dp))
+            // the cover, the words and the buttons stand under those of the list above
+            Row(
+                Modifier.fillMaxWidth().height(62.dp * scale).padding(start = app.malachite.player.ui.components.Edge.side, end = app.malachite.player.ui.components.Edge.icon),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CoverImage(t, size = app.malachite.player.ui.components.Edge.cover * scale)
+                Spacer(Modifier.width(app.malachite.player.ui.components.Edge.gap))
                 Column(Modifier.weight(1f)) {
                     Text(t.displayTitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                     Text(t.displayArtist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -529,21 +540,61 @@ private fun MiniPlayer(style: PartStyle, frost: Bitmap?, animate: Boolean) {
 private const val MINI_JUMP_MS = 2000L
 private const val MINI_GLIDE_MS = 450
 
-/** A pull down from the top of a list reads the main folder again (new, removed and changed songs). */
+/**
+ * A pull down from the top of a list looks for new songs: the main folder is read again and the phone
+ * is searched, as with "find now" in the settings. What it is doing is written under the circle.
+ */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun PullToRead(content: @Composable () -> Unit) {
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var reading by remember { androidx.compose.runtime.mutableStateOf(false) }
+    val g = MalachiteApp.graph
+    val nav = LocalNavigator.current
+    // the search belongs to the app, not to the list: another tab may be looked at meanwhile
+    val doing by g.scanScheduler.searching.collectAsState()
+    val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
     androidx.compose.material3.pulltorefresh.PullToRefreshBox(
-        isRefreshing = reading,
+        isRefreshing = doing != null,
+        state = pull,
+        // the circle follows the finger; once the search is on, its words stand in the circle's place
+        indicator = {
+            if (doing == null) androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(pull, false, Modifier.align(Alignment.TopCenter))
+        },
         onRefresh = {
-            reading = true
-            scope.launch {
-                runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { MalachiteApp.graph.library.rescan() } }
-                reading = false
+            g.background.launch {
+                val r = runCatching { g.scanScheduler.searchNow() }.getOrElse { e ->
+                    app.malachite.player.data.AppLog.e("scan", "Поиск песен жестом не удался", e)
+                    nav.toast(tr("Поиск не удался: ${e.message ?: e.javaClass.simpleName}"))
+                    return@launch
+                } ?: return@launch
+                when {
+                    r.found == 0 -> nav.toast(tr("Новых песен нет"))
+                    r.added > 0 -> nav.toast(tr("Добавлено новых песен: ${r.added}"))
+                    r.failed > 0 -> nav.toast(tr("Не удалось добавить песен: ${r.failed}"))
+                    // adding by itself is switched off: what was found is shown to choose from
+                    else -> nav.push(Screen.ImportScreen)
+                }
             }
         },
         modifier = Modifier.fillMaxSize(),
-    ) { content() }
+    ) {
+        content()
+        AnimatedVisibility(
+            doing != null, Modifier.align(Alignment.TopCenter).padding(top = 10.dp),
+            enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(),
+        ) {
+            // the last words stay while it fades away
+            var words by remember { androidx.compose.runtime.mutableStateOf("") }
+            doing?.let { words = it }
+            androidx.compose.material3.Surface(
+                shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.onSurface, shadowElevation = 4.dp,
+            ) {
+                Row(Modifier.padding(start = 12.dp, end = 16.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(words, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                }
+            }
+        }
+    }
 }

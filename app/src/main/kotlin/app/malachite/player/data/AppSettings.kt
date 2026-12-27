@@ -1,6 +1,7 @@
 package app.malachite.player.data
 
 import app.malachite.core.i18n.tr
+import app.malachite.player.R
 import android.content.Context
 import app.malachite.core.library.ImportFilter
 import app.malachite.core.library.LibraryStore
@@ -84,8 +85,27 @@ enum class IconColor(val title: String) {
     SYSTEM(tr("Как цвета телефона")),
 }
 
+/**
+ * The fonts to choose from: the phone's own ones, those that come with the player ([res]) and a file.
+ * [size]: by how much a font is drawn bigger or smaller, so that all look about the same size.
+ */
 @Serializable
-enum class FontChoice(val title: String) { SYSTEM(tr("Системный")), SANS(tr("Без засечек")), SERIF(tr("С засечками")), MONO(tr("Моноширинный")), CURSIVE(tr("Рукописный")), CUSTOM(tr("Свой файл шрифта")) }
+enum class FontChoice(val title: String, val res: Int = 0, val size: Float = 1f) {
+    SYSTEM(tr("Системный")), SANS(tr("Без засечек")), SERIF(tr("С засечками")), MONO(tr("Моноширинный")), CURSIVE(tr("Рукописный")),
+    UNBOUNDED("Unbounded", R.font.unbounded, 0.84f), RUBIK("Rubik", R.font.rubik), NUNITO("Nunito", R.font.nunito, 1.05f),
+    COMFORTAA("Comfortaa", R.font.comfortaa, 0.94f), OSWALD("Oswald", R.font.oswald, 0.97f), LORA("Lora", R.font.lora, 1.03f),
+    JETBRAINS("JetBrains Mono", R.font.jetbrains_mono, 0.94f), CAVEAT("Caveat", R.font.caveat, 1.25f),
+    CUSTOM(tr("Свой файл шрифта")),
+}
+
+/** The places of the app that have a font of their own; [picked]: the one chosen for them together with the others. */
+@Serializable
+enum class FontPlace(val title: String, val about: String, val picked: FontChoice) {
+    HEAD(tr("Заголовки"), tr("Названия экранов, разделов, исполнителей и альбомов"), FontChoice.UNBOUNDED),
+    NAME(tr("Песни и кнопки"), tr("Названия песен и настроек, надписи на кнопках"), FontChoice.RUBIK),
+    TEXT(tr("Подписи"), tr("Исполнитель под песней, пояснения, ответы в помощи"), FontChoice.NUNITO),
+    TIME(tr("Время и числа"), tr("Минуты под полосой перемотки, скорость, номера песен"), FontChoice.JETBRAINS),
+}
 
 @Serializable
 enum class NavPosition(val title: String) { BOTTOM(tr("Снизу")), TOP(tr("Сверху")), LEFT(tr("Слева")), RIGHT(tr("Справа")) }
@@ -270,6 +290,13 @@ data class LyricLook(
     val textScale: Float,
 )
 
+/** Whether every place of the app has its own font: unless one for all was chosen (now, or before there was a choice). */
+val AppSettings.manyFonts: Boolean get() = fontsByPlace ?: (menuFont == FontChoice.SYSTEM)
+
+/** The font of a [place] of the app, and its file when it is the user's own. */
+fun AppSettings.fontOf(place: FontPlace): Pair<FontChoice, String?> =
+    if (manyFonts) (placeFonts[place] ?: place.picked) to placeFontFiles[place] else menuFont to menuFontFile
+
 fun AppSettings.widgetLyricLook(): LyricLook = if (widget.ownLook) {
     LyricLook(
         widget.font, widget.fontFile, widget.bold, widget.align, widget.fill, widget.fade, widget.scaleActive,
@@ -339,8 +366,10 @@ data class AppSettings(
     val customSurface: Long? = null,
     val coverColorsInPlayer: Boolean = true,
     val coverPick: CoverPick = CoverPick.MOST,
-    /** The sound of a lyrics video moved by this much (ms; + later). */
-    val recordAudioShiftMs: Int = 340,
+    /** The sound of a lyrics video moved by this much (ms; + later). It is exact by itself: 0. */
+    val videoSoundShiftMs: Int = 0,
+    /** Frames in every second of a lyrics video. */
+    val recordFps: Int = 90,
     /** A lyrics video comes out of black (picture and sound) / goes into it at the end. */
     val recordFadeIn: Boolean = true,
     val recordFadeOut: Boolean = false,
@@ -354,6 +383,11 @@ data class AppSettings(
     /** Switching shuffle on again mixes the songs anew. */
     val reshuffle: Boolean = true,
     val iconColor: IconColor = IconColor.ACCENT,
+    /** Each place of the app has a font of its own ([placeFonts]); false: [menuFont] for all; null: not said yet. */
+    val fontsByPlace: Boolean? = null,
+    /** The fonts changed by the user, by place (the others are the picked ones); the files of the own ones. */
+    val placeFonts: Map<FontPlace, FontChoice> = emptyMap(),
+    val placeFontFiles: Map<FontPlace, String> = emptyMap(),
     val menuFont: FontChoice = FontChoice.SYSTEM,
     val menuFontFile: String? = null,
     val lyricsFont: FontChoice = FontChoice.MONO,
@@ -503,6 +537,8 @@ data class AppSettings(
     val tabPanelGives: Boolean = true,
     val shimmerSeek: ShimmerMode = ShimmerMode.OFF,
     val shimmerPlay: ShimmerMode = ShimmerMode.OFF,
+    /** The artist's name and the heart under the cover (null: as the buttons of the player). */
+    val shimmerTitle: ShimmerMode? = null,
     val shimmerTabs: ShimmerMode = ShimmerMode.OFF,
     val shimmerVisualizer: ShimmerMode = ShimmerMode.OFF,
     val greyTint: GreyTint = GreyTint.COLD,
@@ -649,6 +685,7 @@ class SettingsRepository(private val context: Context) {
                 termsAccepted = cur.termsAccepted,
                 lyricsFontFile = ownFont(s.lyricsFontFile),
                 menuFontFile = ownFont(s.menuFontFile),
+                placeFontFiles = s.placeFontFiles.mapNotNull { (k, v) -> ownFont(v)?.let { k to it } }.toMap(),
                 widget = s.widget.copy(fontFile = ownFont(s.widget.fontFile)),
             )
         }

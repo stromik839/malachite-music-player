@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only in the debug build: the test stand. It draws the app off the screen (nothing is shown, nothing sounds)
+     and is started from a computer by adb (the DUMP permission belongs to the shell, not to other apps). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <service
+            android:name="app.malachite.player.debug.StandService"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:foregroundServiceType="dataSync" />
+    </application>
+</manifest>

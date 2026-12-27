@@ -128,6 +128,40 @@ class ScanScheduler(
         }
     }
 
+    /** What a search asked for by a pull down on a list is doing now (null: none is running). */
+    private val _searching = MutableStateFlow<String?>(null)
+    val searching: StateFlow<String?> = _searching.asStateFlow()
+
+    /** What such a search came to: new songs found on the phone, and how many of them were added at once. */
+    data class Search(val found: Int, val added: Int, val failed: Int = 0)
+
+    /**
+     * The search a pull down on a list starts: the main folder is read again and the phone is looked
+     * through for new songs, as "find now" in the settings does (the pull used to read only the main
+     * folder, so a song just downloaded did not appear). New songs are added at once when that is
+     * switched on, otherwise they are only counted. Null when a search is running already.
+     */
+    suspend fun searchNow(): Search? {
+        if (!_searching.compareAndSet(null, tr("Читаю главную папку…"))) return null
+        try {
+            return kotlinx.coroutines.withContext(Dispatchers.IO) {
+                mutex.withLock {
+                    library.rescan()
+                    if (!library.isOpen) return@withLock Search(0, 0)
+                    _searching.value = tr("Ищу новые песни на телефоне…")
+                    val found = scanner.find(settings.value.deepScan) { d, t -> if (t > 0) _searching.value = tr("Ищу новые песни: проверено $d из $t") }
+                    if (settings.value.deepScan) prefs.edit().putLong("last_deep", System.currentTimeMillis()).apply()
+                    if (found.music.isEmpty() || !settings.value.autoImport) return@withLock Search(found.music.size, 0)
+                    val r = scanner.import(found.music) { d, t, _ -> if (t > 0) _searching.value = tr("Добавляю песни: $d из $t") }
+                    library.rescan()
+                    Search(found.music.size, r.imported, r.failed)
+                }
+            }
+        } finally {
+            _searching.value = null
+        }
+    }
+
     private fun notify(title: String, text: String) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED

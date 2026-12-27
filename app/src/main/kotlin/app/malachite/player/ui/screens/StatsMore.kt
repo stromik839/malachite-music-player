@@ -1,5 +1,6 @@
 package app.malachite.player.ui.screens
 
+import app.malachite.player.ui.components.songsCount
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -93,7 +94,7 @@ fun StatsMoreScreen(startTab: Int) {
                 .map { (a, n) -> Entry(a.cover, a.title, a.artist, n) { nav.push(Screen.AlbumDetail(a.key)) } }
             else -> artists.map { a -> a to a.tracks.sumOf { plays[it.path] ?: 0 } }
                 .filter { it.second > 0 }.sortedByDescending { it.second }
-                .map { (a, n) -> Entry(a.albums.firstOrNull()?.cover, a.name, tr("${a.tracks.size} песен"), n) { nav.push(Screen.ArtistDetail(a.key)) } }
+                .map { (a, n) -> Entry(a.albums.firstOrNull()?.cover, a.name, songsCount(a.tracks.size), n) { nav.push(Screen.ArtistDetail(a.key)) } }
         }
     }
     val q = query.trim()

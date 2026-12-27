@@ -19,7 +19,7 @@ class LibraryScanner(private val root: File, private val options: LibraryLayout.
         for ((i, f) in files.withIndex()) {
             val rel = f.relativeTo(root).invariantSeparatorsPath
             val c = byPath[rel]
-            if (c != null && c.size == f.length() && c.lastModified == f.lastModified()) out[i] = c else toRead += i
+            if (c != null && c.size == f.length() && c.lastModified == f.lastModified() && !lengthInDoubt(c)) out[i] = c else toRead += i
         }
         // Only new / changed files are read – in parallel, the slow part on big libraries.
         val done = java.util.concurrent.atomic.AtomicInteger(files.size - toRead.size)
@@ -43,6 +43,11 @@ class LibraryScanner(private val root: File, private val options: LibraryLayout.
         onProgress(files.size, files.size)
         return out.filterNotNull()
     }
+
+    /** An MP3 with half the usual sample rate read by an older version: its length came out twice too long (see TagIO). */
+    private fun lengthInDoubt(t: TrackInfo): Boolean = halfRate(t.format, t.sampleRate) && !t.lengthChecked
+
+    private fun halfRate(format: String, sampleRate: Int) = format == AudioFormat.MP3.name && sampleRate in 1..24_000
 
     fun read(f: File, rel: String = f.relativeTo(root).invariantSeparatorsPath): TrackInfo =
         fillFromLayout(readTags(f, rel))
@@ -92,6 +97,7 @@ class LibraryScanner(private val root: File, private val options: LibraryLayout.
             bitrateKbps = t?.bitrateKbps ?: 0,
             sampleRate = t?.sampleRate ?: 0,
             inferred = if (yearFromDescription) "year" else "",
+            lengthChecked = halfRate(format.name, t?.sampleRate ?: 0),
         )
     }
 

@@ -20,7 +20,10 @@ import androidx.palette.graphics.Palette
 import app.malachite.player.data.AccentPreset
 import app.malachite.player.data.AppSettings
 import app.malachite.player.data.FontChoice
+import app.malachite.player.data.FontPlace
 import app.malachite.player.data.ThemeMode
+import app.malachite.player.data.fontOf
+import app.malachite.player.data.manyFonts
 import java.io.File
 
 enum class Shade { DARK, AMOLED, LIGHT }
@@ -234,13 +237,51 @@ fun fontFamily(choice: FontChoice, file: String?): FontFamily = when (choice) {
         val f = File(file ?: "")
         if (f.isFile) FontFamily(Typeface.createFromFile(f)) else FontFamily.Default
     }.getOrDefault(FontFamily.Default)
+    else -> synchronized(ownFamilies) { ownFamilies.getOrPut(choice) { familyOf(choice.res) } }
 }
 
-private fun Typography.withFont(family: FontFamily, scale: Float): Typography {
+/** The families of the fonts that come with the player, made once each. */
+private val ownFamilies = HashMap<FontChoice, FontFamily>()
+
+/** One file holds every weight of a font: the ones the app writes with are taken from it. */
+private fun familyOf(res: Int): FontFamily = FontFamily(listOf(400, 500, 600, 700).map { WeightOf(res, androidx.compose.ui.text.font.FontWeight(it)) })
+
+/**
+ * One weight of a font that has them all in one file. (The ready-made way asks for all of them through
+ * one shared paint, which does nothing when two fonts one after the other are asked for the same
+ * weight: the second one stayed at the thinnest it has.)
+ */
+private class WeightOf(val res: Int, override val weight: androidx.compose.ui.text.font.FontWeight) : androidx.compose.ui.text.font.AndroidFont(
+    androidx.compose.ui.text.font.FontLoadingStrategy.Blocking, WeightLoader, androidx.compose.ui.text.font.FontVariation.Settings(),
+) {
+    override val style = androidx.compose.ui.text.font.FontStyle.Normal
+}
+
+private object WeightLoader : androidx.compose.ui.text.font.AndroidFont.TypefaceLoader {
+    override fun loadBlocking(context: android.content.Context, font: androidx.compose.ui.text.font.AndroidFont): Typeface? =
+        (font as WeightOf).let { weightOf(context, it.res, it.weight.weight) }
+    override suspend fun awaitLoad(context: android.content.Context, font: androidx.compose.ui.text.font.AndroidFont): Typeface? = loadBlocking(context, font)
+}
+
+private fun weightOf(context: android.content.Context, res: Int, weight: Int): Typeface? = runCatching {
+    val plain = androidx.core.content.res.ResourcesCompat.getFont(context, res) ?: return null
+    android.graphics.Paint().apply { typeface = plain; fontVariationSettings = "'wght' $weight" }.typeface
+}.getOrNull()
+
+/** A font of the player for what is drawn without Compose (the widget's lines as pictures). */
+fun ownTypeface(context: android.content.Context, choice: FontChoice, bold: Boolean): Typeface? = weightOf(context, choice.res, if (bold) 700 else 500)
+
+/** A font as it is used: the family and by how much it is drawn bigger or smaller (see [FontChoice.size]). */
+private class Face(val family: FontFamily, val size: Float)
+
+private fun AppSettings.face(place: FontPlace): Face = fontOf(place).let { (choice, file) -> Face(fontFamily(choice, file), choice.size) }
+
+private fun Typography.withFonts(head: Face, name: Face, text: Face, scale: Float): Typography {
     // Every font is centred in its line box and gets no extra padding of its own. Fonts with
-    // unusual metrics used to push text up or down next to icons and inside buttons.
-    fun TextStyle.f() = copy(
-        fontFamily = family, fontSize = fontSize * scale, lineHeight = lineHeight * scale,
+    // unusual metrics used to push text up or down next to icons and inside buttons. The height
+    // of the line does not depend on the font: rows stay as high as they were with another one.
+    fun TextStyle.f(face: Face) = copy(
+        fontFamily = face.family, fontSize = fontSize * scale * face.size, lineHeight = lineHeight * scale,
         platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
         lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
             androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
@@ -248,13 +289,18 @@ private fun Typography.withFont(family: FontFamily, scale: Float): Typography {
         ),
     )
     return Typography(
-        displayLarge = displayLarge.f(), displayMedium = displayMedium.f(), displaySmall = displaySmall.f(),
-        headlineLarge = headlineLarge.f(), headlineMedium = headlineMedium.f(), headlineSmall = headlineSmall.f(),
-        titleLarge = titleLarge.f(), titleMedium = titleMedium.f(), titleSmall = titleSmall.f(),
-        bodyLarge = bodyLarge.f(), bodyMedium = bodyMedium.f(), bodySmall = bodySmall.f(),
-        labelLarge = labelLarge.f(), labelMedium = labelMedium.f(), labelSmall = labelSmall.f(),
+        displayLarge = displayLarge.f(head), displayMedium = displayMedium.f(head), displaySmall = displaySmall.f(head),
+        headlineLarge = headlineLarge.f(head), headlineMedium = headlineMedium.f(head), headlineSmall = headlineSmall.f(head),
+        titleLarge = titleLarge.f(head), titleMedium = titleMedium.f(head), titleSmall = titleSmall.f(head),
+        bodyLarge = bodyLarge.f(name), bodyMedium = bodyMedium.f(text), bodySmall = bodySmall.f(text),
+        // the words on buttons: in the middle also when they take two lines
+        labelLarge = labelLarge.f(name).copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+        labelMedium = labelMedium.f(text), labelSmall = labelSmall.f(text),
     )
 }
+
+/** The text styles of times and counts ([FontPlace.TIME]): the same sizes as [MaterialTheme.typography]. */
+val LocalNumbers = androidx.compose.runtime.staticCompositionLocalOf { Typography() }
 
 @Composable
 fun MalachiteTheme(settings: AppSettings, scheme: ColorScheme? = null, content: @Composable () -> Unit) {
@@ -265,8 +311,12 @@ fun MalachiteTheme(settings: AppSettings, scheme: ColorScheme? = null, content: 
     // Changed at once: every change of these composes the whole app again, so never step by step.
     // The big surfaces glide to new colours while drawing instead (see rememberGlidingColor).
     val colors = scheme ?: menu
-    val typography = remember(settings.menuFont, settings.menuFontFile, settings.fontScale) {
-        Typography().withFont(fontFamily(settings.menuFont, settings.menuFontFile), settings.fontScale.coerceIn(0.8f, 1.4f))
+    val scale = settings.fontScale.coerceIn(0.8f, 1.4f)
+    val typography = remember(settings.manyFonts, settings.placeFonts, settings.placeFontFiles, settings.menuFont, settings.menuFontFile, scale) {
+        Typography().withFonts(settings.face(FontPlace.HEAD), settings.face(FontPlace.NAME), settings.face(FontPlace.TEXT), scale)
     }
-    MaterialTheme(colorScheme = colors, typography = typography, content = content)
+    val numbers = remember(typography) { settings.face(FontPlace.TIME).let { Typography().withFonts(it, it, it, scale) } }
+    androidx.compose.runtime.CompositionLocalProvider(LocalNumbers provides numbers) {
+        MaterialTheme(colorScheme = colors, typography = typography, content = content)
+    }
 }

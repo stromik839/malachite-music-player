@@ -1,5 +1,6 @@
 package app.malachite.player.ui.screens
 
+import app.malachite.player.ui.components.Buttons
 import app.malachite.core.i18n.tr
 import android.app.Activity
 import android.content.Context
@@ -332,6 +333,15 @@ fun AboutScreen() {
             }
             Hint(tr("Меняете код и выпускаете свою версию? Лицензия просит пометить её как изменённую — проще всего добавить себя в этот список (файл Credits.kt)."))
         }
+        Group(tr("Шрифты")) {
+            Hint(tr("В плеере есть свободные шрифты под лицензией SIL Open Font License 1.1. Спасибо их авторам!"))
+            Credits.FONTS.forEach { f ->
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { openLink(context, f.link) }.padding(vertical = 4.dp)) {
+                    Text(f.name, style = MaterialTheme.typography.bodyLarge)
+                    Text(f.by, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
         Group("${Credits.APP_NAME} $version") {
             Hint(tr("Без рекламы, без аккаунтов, без слежки. Все данные — в главной папке. Обновления могут оказаться невозможными в будущем."))
             NavRow(tr("Пользовательское соглашение"), tr("Условия и конфиденциальность, версия ${Terms.VERSION}")) { nav.push(Screen.Terms) }
@@ -355,7 +365,7 @@ fun SupportScreen() {
         Group(tr("Поддержать автора")) {
             Hint(tr("Плеер бесплатный и таким останется. Если он вам пригодился, автора можно поблагодарить — только по желанию."))
             if (Credits.DONATE_URL.isNotBlank()) {
-                Button(onClick = { openLink(context, Credits.DONATE_URL) }) { Text(tr("Открыть страницу для пожертвований")) }
+                Button(modifier = Modifier.fillMaxWidth(), onClick = { openLink(context, Credits.DONATE_URL) }) { Text(tr("Открыть страницу для пожертвований")) }
             }
         }
         if (Credits.DONATE_WALLETS.isNotEmpty()) {
@@ -371,7 +381,7 @@ fun SupportScreen() {
                         Text(w.address, style = MaterialTheme.typography.bodyMedium, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
                     }
                     Hint(tr("Минимальная сумма: ${w.minimum}. Меньший перевод может не дойти."))
-                    OutlinedButton(onClick = {
+                    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
                         runCatching {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("${w.coin} ${w.network}", w.address))
@@ -405,7 +415,7 @@ fun DiagnosticsScreen() {
                     "ошибки воспроизведения. В нём могут быть названия ваших файлов. Плеер никуда его не отправляет — " +
                     "вы сами прикладываете файл к сообщению об ошибке."),
             )
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Buttons {
                 OutlinedButton(onClick = {
                     val tail = AppLog.tail()
                     if (tail == null) nav.toast(tr("Журнала пока нет")) else shareText(context, tr("Журнал Malachite"), tail)
@@ -422,7 +432,7 @@ fun DiagnosticsScreen() {
         }
         Group(tr("Сообщить об ошибке")) {
             Hint(tr("Лучше всего: включите журнал, повторите ошибку, затем создайте сообщение и приложите файл журнала."))
-            Button(onClick = {
+            Button(modifier = Modifier.fillMaxWidth(), onClick = {
                 openLink(context, AppLog.issueUrl("Ошибка: ", "**Что произошло**\n\n\n**Как повторить**\n\n\n**Устройство**\n${AppLog.deviceInfo()}\n"))
             }) { Text(tr("Создать сообщение на GitHub")) }
         }

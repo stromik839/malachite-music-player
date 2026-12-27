@@ -93,6 +93,16 @@ fun helpItems(): List<HelpItem> = listOf(
         tab(Tab.SONGS), tr("Открыть песни"),
     ),
     HelpItem(
+        tr("Как отправить песню — одну или несколько?"),
+        tr("Меню ⋮ у песни → «Поделиться». Несколько: удержите песню → «Выбрать несколько», отметьте остальные (можно вести пальцем) и нажмите значок «Поделиться» вверху. Отправляются сами файлы."),
+        tab(Tab.SONGS), tr("Открыть песни"),
+    ),
+    HelpItem(
+        tr("Как сделать видео с текстом песни?"),
+        tr("На экране песни: меню ⋮ → «Видео с текстом». Выберите первую и последнюю строку и нажмите «Сделать видео» — оно рисуется в фоне, в конце придёт уведомление. Размер текста и место строки только для видео — там же. Нужен текст с временем строк."),
+        player(), tr("Открыть экран песни"),
+    ),
+    HelpItem(
         tr("Как поменять или обрезать обложку?"),
         tr("Песня: удерживайте её → «Заменить обложку» — найти в интернете, выбрать свою картинку или обрезать текущую. Альбом: удерживайте плитку альбома → «Заменить или обрезать обложку». Плейлист: откройте его и нажмите на картинку."),
         tab(Tab.SONGS), tr("Открыть песни"),
@@ -134,7 +144,7 @@ fun helpItems(): List<HelpItem> = listOf(
     ),
     HelpItem(
         tr("Как сменить тему, цвет, язык или значок приложения?"),
-        tr("Настройки → «Тема, цвета и язык»: тёмная или светлая тема, цвет акцента, свои цвета, шрифт меню, язык интерфейса и цвет значка на рабочем столе."),
+        tr("Настройки → «Вид»: тёмная или светлая тема, цвет акцента, свои цвета, шрифты, язык интерфейса и цвет значка на рабочем столе."),
         screen(Screen.SettingsAppearance), tr("Открыть «Тема, цвета и язык»"),
     ),
     HelpItem(
@@ -144,7 +154,7 @@ fun helpItems(): List<HelpItem> = listOf(
     ),
     HelpItem(
         tr("Почему не видно новых песен и как их добавить?"),
-        tr("Плеер показывает только песни из главной папки. Новые песни на телефоне он находит сам по расписанию; найти сразу — Настройки → «Главная папка и новые песни» → «Найти сейчас». Голосовые, записи и рингтоны не добавляются никогда."),
+        tr("Плеер показывает только песни из главной папки. Новые песни на телефоне он находит сам по расписанию; найти сразу — потяните список песен вниз. То же делает Настройки → «Главная папка и новые песни» → «Найти сейчас». Голосовые, записи и рингтоны не добавляются никогда."),
         screen(Screen.SettingsLibrary), tr("Открыть «Главная папка и новые песни»"),
     ),
     HelpItem(
@@ -327,7 +337,8 @@ fun settingEntries(): List<SettingEntry> {
         SettingEntry(tr("Цвета из обложки везде"), look, screen(Screen.SettingsAppearance), "цвет тема адаптация под обложку фон акцент colours theme adapt cover"), // i18n:off
         SettingEntry(tr("Цвет акцента"), look, screen(Screen.SettingsAppearance), "цвет colour color accent"),
         SettingEntry(tr("Значок приложения"), look, screen(Screen.SettingsAppearance), "иконка icon"),
-        SettingEntry(tr("Шрифт меню"), look, screen(Screen.SettingsAppearance), "font размер текста"),
+        SettingEntry(tr("Шрифты"), look, screen(Screen.SettingsAppearance), "font шрифт меню размер текста заголовки подписи цифры rubik nunito unbounded"), // i18n:off
+        SettingEntry(tr("Переливание цветов"), look, screen(Screen.SettingsAppearance), "радуга поток переливаются кнопки сердечко исполнитель shimmer rainbow flow"), // i18n:off
         SettingEntry(tr("Экран открытой песни"), look, screen(Screen.SettingsAppearance), "цвета из обложки cover colours player"),
         SettingEntry(tr("Положение панели вкладок"), menu, screen(Screen.SettingsMenu), "панель снизу сверху сбоку navigation bar"),
         SettingEntry(tr("Вкладки и их порядок"), menu, screen(Screen.SettingsMenu), "tabs вкладки порядок"),
@@ -390,7 +401,7 @@ fun SettingsSearchResults(query: String) {
     val questions = help.filter { matches(query, it.question, it.answer) }
     if (found.isEmpty() && questions.isEmpty()) {
         Text(tr("Ничего не найдено. Попробуйте другое слово или откройте «Вопросы и ответы»."), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedButton(onClick = { nav.push(Screen.Help) }) { Text(tr("Вопросы и ответы")) }
+        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { nav.push(Screen.Help) }) { Text(tr("Вопросы и ответы")) }
         return
     }
     found.forEach { e ->
@@ -440,7 +451,7 @@ fun HelpScreen() {
         OutlinedTextField(
             query, { query = it }, Modifier.fillMaxWidth(),
             placeholder = { Text(tr("Что вы ищете? Например: обложка, текст, тема")) },
-            leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true,
+            leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true, shape = app.malachite.player.ui.components.SearchFieldShape, colors = app.malachite.player.ui.components.searchFieldColors(),
         )
         if (query.isBlank()) {
             items.forEach { HelpCard(it) }

@@ -172,11 +172,21 @@ object TagIO {
             comment = get(FieldKey.COMMENT),
             releaseYear = releasedOn(tag),
             hasArtwork = try { tag?.firstArtwork != null } catch (e: Exception) { false },
-            durationMs = ((h?.preciseTrackLength ?: 0.0) * 1000).toLong(),
-            bitrateKbps = h?.bitRateAsNumber?.toInt() ?: 0,
+            durationMs = ((h?.preciseTrackLength ?: 0.0) * 1000 * (if (halfRateStereo(h)) 0.5 else 1.0)).toLong(),
+            bitrateKbps = (h?.bitRateAsNumber?.toInt() ?: 0) * (if (halfRateStereo(h) && h?.isVariableBitRate == true) 2 else 1),
             sampleRate = h?.sampleRateAsNumber ?: 0,
             channels = h?.channels?.filter { it.isDigit() }?.toIntOrNull() ?: 0,
         )
+    }
+
+    /**
+     * An MP3 with half the usual sample rate (22 050 Hz and less, MPEG-2) has half as many samples in a
+     * frame. The library takes that into account only when the song is mono: a stereo one came out
+     * twice as long as it is (and at half its real bitrate).
+     */
+    private fun halfRateStereo(h: org.jaudiotagger.audio.AudioHeader?): Boolean {
+        val mp3 = h as? org.jaudiotagger.audio.mp3.MP3AudioHeader ?: return false
+        return mp3.mpegVersion.orEmpty().startsWith("MPEG-2") && mp3.mpegLayer == "Layer 3" && mp3.channels != "Mono"
     }
 
     /**

@@ -1,5 +1,6 @@
 package app.malachite.player.ui.heal
 
+import app.malachite.player.ui.components.Buttons
 import app.malachite.core.i18n.tr
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -120,14 +121,14 @@ private val KINDS = listOf(
 fun InterruptedHealCard(kinds: List<HealKind>) {
     val g = MalachiteApp.graph
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(tr("Исцеление не закончилось"), fontWeight = FontWeight.SemiBold)
             val names = kinds.distinct().joinToString { HealingEngine.title(it) }
             Text(
                 tr("Плеер закрылся или обновился, пока шло исцеление ($names). Оно продолжится с того места, где остановилось."),
                 style = MaterialTheme.typography.bodySmall,
             )
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Buttons {
                 Button(onClick = { g.healing.resumeInterrupted() }) { Text(tr("Продолжить")) }
                 TextButton(onClick = { g.healing.forgetInterrupted() }) { Text(tr("Не продолжать")) }
             }
@@ -169,7 +170,7 @@ fun HealScreen() {
                             tr("Сомнительные случаи (возможные опечатки, неодинаковые клоны, неточные обложки) не трогаются — их можно разобрать ниже вручную."),
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
-                    Button(onClick = { choose = true }, enabled = st.running == null && st.queued.isEmpty()) {
+                    Button(modifier = Modifier.fillMaxWidth(), onClick = { choose = true }, enabled = st.running == null && st.queued.isEmpty()) {
                         Text(tr("Исцелить всё или выбрать, что именно…"))
                     }
                 }
@@ -179,7 +180,7 @@ fun HealScreen() {
         if (st.interrupted.isNotEmpty()) item { InterruptedHealCard(st.interrupted) }
         if (st.running != null || st.queued.isNotEmpty()) item {
             Card {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(tr("Выполняется: ${st.running?.let { HealingEngine.title(it) } ?: "…"}"), fontWeight = FontWeight.SemiBold)
                     val p = st.progress
                     LinearProgressIndicator(progress = { if (p != null && p.total > 0) p.done.toFloat() / p.total else 0f }, modifier = Modifier.fillMaxWidth())
@@ -196,7 +197,7 @@ fun HealScreen() {
         if (undoable.isNotEmpty()) item { UndoCard(undoable, busy = st.running != null || st.queued.isNotEmpty()) }
         if (st.reports.isNotEmpty()) item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                Column(Modifier.padding(16.dp)) {
+                Column(Modifier.padding(14.dp)) {
                     Text(tr("Журнал"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     st.reports.take(6).forEach { r ->
                         Text(tr("${HealingEngine.title(r.kind)}: исправлено ${r.changed}, пропущено ${r.skipped}, ошибок ${r.failed}"),
@@ -228,7 +229,7 @@ private fun KindCard(k: KindInfo, expanded: Boolean, onToggle: () -> Unit) {
     val st by g.healing.state.collectAsState()
     val busy = st.analyzing == k.kind
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             // a small tile: the name and its button in one row, the description in two lines under them
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(
@@ -310,7 +311,7 @@ private fun SoundIdPlan() {
             }
         }
     }
-    Button(enabled = selected > 0, onClick = { g.healing.applySoundIds(plan) }) { Text(tr("Записать отмеченные ($selected)")) }
+    Button(modifier = Modifier.fillMaxWidth(), enabled = selected > 0, onClick = { g.healing.applySoundIds(plan) }) { Text(tr("Записать отмеченные ($selected)")) }
 }
 
 /**
@@ -351,7 +352,7 @@ private fun FormatsPlan() {
     if (plan.isEmpty()) return AllGood()
     Text(tr("Файлов с неверным расширением: ${plan.size}"))
     plan.take(50).forEach { Text("• ${it.path} → .${it.real.extension}", style = MaterialTheme.typography.bodySmall) }
-    Button(onClick = { g.healing.applyFormats(plan) }) { Text(tr("Исправить расширения (${plan.size})")) }
+    Button(modifier = Modifier.fillMaxWidth(), onClick = { g.healing.applyFormats(plan) }) { Text(tr("Исправить расширения (${plan.size})")) }
 }
 
 @Composable
@@ -363,7 +364,7 @@ private fun NamesPlan() {
     var editing by remember { mutableStateOf<String?>(null) }
     val selected = plan.count { it.selected }
     Text(tr("Найдено групп: ${plan.size}. Отмечено: $selected. «Возможные» совпадения (опечатки) по умолчанию не отмечены."), style = MaterialTheme.typography.bodySmall)
-    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Buttons {
         TextButton(onClick = { g.healing.updateNames(plan.map { it.copy(selected = true) }) }) { Text(tr("Отметить все")) }
         TextButton(onClick = { g.healing.updateNames(plan.map { it.copy(selected = it.confidence != MatchConfidence.POSSIBLE) }) }) { Text(tr("Только уверенные")) }
     }
@@ -406,7 +407,7 @@ private fun NamesPlan() {
         }
     } }
     if (plan.size > 300) Text(tr("Показаны первые 300 групп. Остальные применятся при выборе «Отметить все»."), style = MaterialTheme.typography.bodySmall)
-    Button(enabled = selected > 0, onClick = { g.healing.applyNames(plan) }) { Text(tr("Исправить отмеченные ($selected)")) }
+    Button(modifier = Modifier.fillMaxWidth(), enabled = selected > 0, onClick = { g.healing.applyNames(plan) }) { Text(tr("Исправить отмеченные ($selected)")) }
 }
 
 @Composable
@@ -418,7 +419,7 @@ private fun JunkPlan() {
     val sel = plan.count { it.selected }
     Text(tr("Найдено: ${plan.size}. Отмечено: $sel (видео, кэш мессенджеров, голосовые). Короткие и музыка из мессенджеров с нормальными названиями — проверьте сами."),
         style = MaterialTheme.typography.bodySmall)
-    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Buttons {
         TextButton(onClick = { g.healing.updateJunk(plan.map { it.copy(selected = true) }) }) { Text(tr("Отметить все")) }
         TextButton(onClick = { g.healing.updateJunk(plan.map { it.copy(selected = false) }) }) { Text(tr("Снять все")) }
     }
@@ -434,7 +435,7 @@ private fun JunkPlan() {
         }
     }
     if (plan.size > 400) Text(tr("Показаны первые 400."), style = MaterialTheme.typography.bodySmall)
-    Button(enabled = sel > 0, onClick = { g.healing.applyJunk(plan) }) { Text(tr("Убрать в корзину ($sel)")) }
+    Button(modifier = Modifier.fillMaxWidth(), enabled = sel > 0, onClick = { g.healing.applyJunk(plan) }) { Text(tr("Убрать в корзину ($sel)")) }
 }
 
 @Composable
@@ -444,7 +445,7 @@ private fun MissingPlan() {
     val plan = st.missing ?: return
     val withoutAny = remember(plan) { g.healing.songsWithoutAlbumSuggestion().size }
     if (withoutAny > 0) {
-        OutlinedButton(onClick = { g.healing.findAlbumsOnline() }, enabled = st.analyzing == null) {
+        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { g.healing.findAlbumsOnline() }, enabled = st.analyzing == null) {
             Text(tr("Найти альбомы в интернете ещё для $withoutAny песен"))
         }
         Text(tr("Deezer и iTunes по исполнителю и названию. Найденное не применяется само — отметьте то, что верно."),
@@ -455,7 +456,7 @@ private fun MissingPlan() {
         value = if (st.analyzing == null) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { g.healing.oddTagSongs() } else emptyList()
     }
     if (odd.isNotEmpty()) {
-        OutlinedButton(onClick = { g.healing.checkOddTagsOnline() }, enabled = st.analyzing == null) {
+        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { g.healing.checkOddTagsOnline() }, enabled = st.analyzing == null) {
             Text(tr("Проверить странные альбомы и исполнителей (${odd.size})"))
         }
         app.malachite.player.ui.components.ExpandableText(
@@ -466,7 +467,7 @@ private fun MissingPlan() {
     if (plan.isEmpty()) return AllGood(tr("У всех песен в файлах есть альбом и исполнитель ✓"))
     val sel = plan.count { it.selected }
     Text(tr("Найдено: ${plan.size}. Уверенных: ${plan.count { it.confident }}. Отмечено: $sel."), style = MaterialTheme.typography.bodySmall)
-    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Buttons {
         TextButton(onClick = { g.healing.updateMissing(plan.map { it.copy(selected = true) }) }) { Text(tr("Отметить все")) }
         TextButton(onClick = { g.healing.updateMissing(plan.map { it.copy(selected = it.confident) }) }) { Text(tr("Только уверенные")) }
     }
@@ -492,7 +493,7 @@ private fun MissingPlan() {
         }
     }
     if (plan.size > 300) Text(tr("Показаны первые 300."), style = MaterialTheme.typography.bodySmall)
-    Button(enabled = sel > 0, onClick = { g.healing.applyMissing(plan) }) { Text(tr("Записать в файлы и разложить ($sel)")) }
+    Button(modifier = Modifier.fillMaxWidth(), enabled = sel > 0, onClick = { g.healing.applyMissing(plan) }) { Text(tr("Записать в файлы и разложить ($sel)")) }
 }
 
 @Composable
@@ -509,7 +510,7 @@ private fun FilenamesPlan() {
         }
     }
     if (plan.size > 60) Text(tr("… и ещё ${plan.size - 60}"), style = MaterialTheme.typography.bodySmall)
-    Button(onClick = { g.healing.applyFilenames(plan) }) { Text(tr("Переименовать (${plan.size})")) }
+    Button(modifier = Modifier.fillMaxWidth(), onClick = { g.healing.applyFilenames(plan) }) { Text(tr("Переименовать (${plan.size})")) }
 }
 
 @Composable
@@ -531,7 +532,7 @@ private fun DuplicatesPlan() {
             }
         }
     }
-    Button(enabled = sel > 0, onClick = { g.healing.applyDuplicates(plan) }) { Text(tr("Убрать клоны ($sel групп)")) }
+    Button(modifier = Modifier.fillMaxWidth(), enabled = sel > 0, onClick = { g.healing.applyDuplicates(plan) }) { Text(tr("Убрать клоны ($sel групп)")) }
 }
 
 @Composable
@@ -543,7 +544,7 @@ private fun CoversPlan() {
     val donors = plan.count { it.donor != null }
     Text(tr("Альбомов/песен без обложки: ${plan.size} (из них $donors можно взять у соседних песен альбома без интернета)."), style = MaterialTheme.typography.bodySmall)
     plan.take(40).forEach { Text("• ${it.artist} — ${it.album.ifBlank { it.title }} (${it.tracks.size})", style = MaterialTheme.typography.bodySmall, maxLines = 1) }
-    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Buttons {
         Button(onClick = { g.healing.applyCovers(plan) }) { Text(tr("Найти и вшить")) }
         if (donors > 0) OutlinedButton(onClick = { g.healing.applyCovers(plan.filter { it.donor != null }) }) { Text(tr("Только без интернета")) }
     }
@@ -555,7 +556,7 @@ private fun CoverReview() {
     val nav = LocalNavigator.current
     val st by g.healing.state.collectAsState()
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(tr("Обложки для ручного выбора: ${st.coverReview.size}"), fontWeight = FontWeight.SemiBold)
             Text(tr("Для них не нашлось уверенного совпадения. Нажмите, чтобы посмотреть варианты."), style = MaterialTheme.typography.bodySmall)
             st.coverReview.take(60).forEach { job ->
@@ -576,7 +577,7 @@ private fun LayoutPlan() {
     if (plan.isEmpty()) return AllGood(tr("Все файлы лежат на своих местах ✓"))
     Text(tr("Файлов не на своём месте: ${plan.size}"))
     plan.take(40).forEach { Text("• ${it.from}\n   → ${it.to}", style = MaterialTheme.typography.bodySmall) }
-    Button(onClick = { g.healing.applyLayout(plan) }) { Text(tr("Разложить (${plan.size})")) }
+    Button(modifier = Modifier.fillMaxWidth(), onClick = { g.healing.applyLayout(plan) }) { Text(tr("Разложить (${plan.size})")) }
 }
 
 @Composable
@@ -592,7 +593,7 @@ private fun LyricsPlan() {
         tr("С текстом другим алфавитом (латиницей вместо кириллицы и т. п.): $foreign — для них ищется настоящий текст."),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    Button(onClick = { g.healing.applyLyrics(plan) }) { Text(tr("Найти тексты (${plan.size})")) }
+    Button(modifier = Modifier.fillMaxWidth(), onClick = { g.healing.applyLyrics(plan) }) { Text(tr("Найти тексты (${plan.size})")) }
 }
 
 
@@ -609,7 +610,7 @@ private fun UndoCard(records: List<app.malachite.player.heal.UndoRecord>, busy: 
     fun title(r: app.malachite.player.heal.UndoRecord) =
         runCatching { HealingEngine.title(app.malachite.core.heal.HealKind.valueOf(r.kind)) }.getOrDefault(r.kind).replaceFirstChar { it.uppercase() }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(tr("Отменить исцеление"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             app.malachite.player.ui.components.ExpandableText(tr("Можно отменить последнее исцеление, затем предыдущее. Исправленные версии файлов не удаляются, а уходят в корзину."))
             records.take(5).forEachIndexed { i, r ->
@@ -663,7 +664,7 @@ private fun CompilationsPlan() {
             }
         }
     }
-    Button(enabled = selected.isNotEmpty(), onClick = { g.healing.applyCompilations(plan) }) { Text(tr("Собрать в целые альбомы (${selected.size})")) }
+    Button(modifier = Modifier.fillMaxWidth(), enabled = selected.isNotEmpty(), onClick = { g.healing.applyCompilations(plan) }) { Text(tr("Собрать в целые альбомы (${selected.size})")) }
 }
 
 @Composable
@@ -683,7 +684,7 @@ private fun BrokenPlan() {
             }
         }
     }
-    Button(enabled = selected > 0, onClick = { g.healing.applyBroken(plan) }) { Text(tr("Убрать в корзину ($selected)")) }
+    Button(modifier = Modifier.fillMaxWidth(), enabled = selected > 0, onClick = { g.healing.applyBroken(plan) }) { Text(tr("Убрать в корзину ($selected)")) }
 }
 
 @Composable
@@ -700,7 +701,7 @@ private fun TitleNumbersPlan() {
             Text("«${f.oldTitle}» → «${f.newTitle}»" + (f.track?.let { tr(", трек $it") } ?: ""), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
         }
     }
-    Button(enabled = selected > 0, onClick = { g.healing.applyTitleNumbers(plan) }) { Text(tr("Исправить отмеченные ($selected)")) }
+    Button(modifier = Modifier.fillMaxWidth(), enabled = selected > 0, onClick = { g.healing.applyTitleNumbers(plan) }) { Text(tr("Исправить отмеченные ($selected)")) }
 }
 
 @Composable
@@ -721,7 +722,7 @@ private fun NumberingPlan() {
             }
         }
     }
-    Button(enabled = selected.isNotEmpty(), onClick = { g.healing.applyNumbering(plan) }) { Text(tr("Записать номера (${selected.sumOf { it.fixes.size }})")) }
+    Button(modifier = Modifier.fillMaxWidth(), enabled = selected.isNotEmpty(), onClick = { g.healing.applyNumbering(plan) }) { Text(tr("Записать номера (${selected.sumOf { it.fixes.size }})")) }
 }
 
 @Composable
@@ -748,7 +749,7 @@ private fun LetterCasePlan() {
             }
         }
     }
-    Button(enabled = selected.isNotEmpty(), onClick = { g.healing.applyLetterCase(plan) }) { Text(tr("Исправить отмеченные (${selected.size})")) }
+    Button(modifier = Modifier.fillMaxWidth(), enabled = selected.isNotEmpty(), onClick = { g.healing.applyLetterCase(plan) }) { Text(tr("Исправить отмеченные (${selected.size})")) }
 }
 
 @Composable
@@ -792,7 +793,7 @@ private fun CoverQualityPlan() {
             }
         }
     }
-    Button(enabled = selected.isNotEmpty(), onClick = { g.healing.applyCoverQuality(plan) }) { Text(tr("Исправить отмеченные (${selected.size})")) }
+    Button(modifier = Modifier.fillMaxWidth(), enabled = selected.isNotEmpty(), onClick = { g.healing.applyCoverQuality(plan) }) { Text(tr("Исправить отмеченные (${selected.size})")) }
 }
 
 /** A small picture of a file in the main folder (read off the main thread). */
@@ -832,5 +833,5 @@ private fun LoudnessPlan() {
     if (plan.isEmpty()) return AllGood(tr("Громкость всех песен измерена ✓"))
     Text(tr("Не измерено песен: ${plan.size}. Это долго (около секунды на песню), но делается один раз; можно свернуть плеер."))
     if (!settings.levelLoudness) Text(tr("Выравнивание громкости сейчас выключено в настройках воспроизведения."), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-    Button(onClick = { g.healing.measureLoudness(plan) }) { Text(tr("Измерить (${plan.size})")) }
+    Button(modifier = Modifier.fillMaxWidth(), onClick = { g.healing.measureLoudness(plan) }) { Text(tr("Измерить (${plan.size})")) }
 }

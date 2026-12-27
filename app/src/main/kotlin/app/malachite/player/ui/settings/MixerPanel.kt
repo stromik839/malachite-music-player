@@ -103,7 +103,7 @@ fun MixerGroup() {
         }
         Hint(tr("TRIM — громкость, HI — высокие, MID — средние, LOW — басы. Ведите по ручке пальцем вверх или вправо — больше, вниз или влево — меньше; двойное нажатие возвращает её в середину. До упора влево HI, MID и LOW убирают свою часть звука целиком (KILL). FILTER: влево остаются только басы, вправо — только высокие. BAL — левый и правый канал."))
         Hint(tr("Поворот ручки слышен через долю секунды: плеер готовит звук немного заранее. Красные огоньки индикатора — звук упирается в потолок, убавьте TRIM."))
-        OutlinedButton(onClick = { live(MixerKnobs()); save() }, enabled = !knobs.centred) { Text(tr("Все ручки в середину")) }
+        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { live(MixerKnobs()); save() }, enabled = !knobs.centred) { Text(tr("Все ручки в середину")) }
     }
 }
 

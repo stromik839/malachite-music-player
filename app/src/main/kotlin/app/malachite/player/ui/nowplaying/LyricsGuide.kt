@@ -22,11 +22,18 @@ object LyricsGuide {
 
     /** The video's own text size and line place are shown (while they are being set, or recorded). */
     var videoLook by mutableStateOf(false)
-    /** A lyrics video is being recorded (the lines look the same above and below, wider margins). */
-    var recording by mutableStateOf(false)
 
-    /** Inside a video being rendered off the screen (its own clock, its own frame). */
-    val LocalRender = androidx.compose.runtime.staticCompositionLocalOf { false }
+    /** Where the line being sung stands in a video, when it has a place of its own there. */
+    fun videoShift(): Float? = app.malachite.player.MalachiteApp.graph.settings.value.recordAnchorShift
+
+    /**
+     * What a video of the lyrics is made of, decided once at its start: the look, the lyrics and the
+     * frame (top and bottom, pixels of the panel). Nothing changed in the app meanwhile gets into it.
+     */
+    class Scene(val settings: app.malachite.player.data.AppSettings, val lyrics: Lyrics?, val frame: Pair<Float, Float>)
+
+    /** Inside a video being rendered off the screen (its own clock, its own frame); null on the screen. */
+    val LocalScene = androidx.compose.runtime.staticCompositionLocalOf<Scene?> { null }
 
     /**
      * Top and bottom of the frame inside the lyrics panel (pixels from the panel's top). The

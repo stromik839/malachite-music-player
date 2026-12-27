@@ -224,7 +224,7 @@ fun FavoritesTransferControls() {
     if (t.running) FavoritesTransferProgress(t)
     else {
         val any = (what?.first ?: 0) > 0
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Buttons {
             // a phone without the system's file picker (some TV boxes) says so instead of closing the player
             Button(enabled = any, onClick = {
                 runCatching { toFolder.launch(null) }.onFailure { nav.toast(tr("На этом устройстве нет окна выбора папки")) }
@@ -234,7 +234,7 @@ fun FavoritesTransferControls() {
             }) { Text(tr("Упаковать в ZIP")) }
         }
         last?.let { (uri, name) ->
-            OutlinedButton(enabled = any, onClick = { g.favoritesTransfer.toFolder(uri) }) {
+            OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = any, onClick = { g.favoritesTransfer.toFolder(uri) }) {
                 Text(tr("Докопировать в «$name»"), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -253,6 +253,6 @@ fun FavoritesTransferProgress(t: FavoritesTransfer.State) {
         style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
     LinearProgressIndicator(progress = { if (t.total > 0) t.done.toFloat() / t.total else 0f }, modifier = Modifier.fillMaxWidth())
-    OutlinedButton(onClick = { g.favoritesTransfer.stop() }) { Text(tr("Остановить")) }
+    OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { g.favoritesTransfer.stop() }) { Text(tr("Остановить")) }
 }
 

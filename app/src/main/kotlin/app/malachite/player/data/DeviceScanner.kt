@@ -84,6 +84,10 @@ class DeviceScanner(
 
     private fun seenKey(f: File, rulesHash: Int) = "${f.length()}|${f.lastModified()}|$rulesHash"
 
+    /** The last search and when it was made: the screen of found songs opened right after it shows it at once. */
+    @Volatile var justFound: Pair<Long, Found>? = null
+        private set
+
     /** What Android's media index says about a file (album may be just the folder name). */
     data class IndexInfo(val album: String?, val artist: String?)
 
@@ -240,7 +244,7 @@ class DeviceScanner(
         saveSeen()
         findPrivileged(root, data, rules, music, rejected)
         logSearch(deep, files.size, music, rejected)
-        return Found(music, rejected, already)
+        return Found(music, rejected, already).also { justFound = System.currentTimeMillis() to it }
     }
 
     /**

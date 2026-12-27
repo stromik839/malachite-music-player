@@ -1,0 +1,445 @@
+package app.malachite.player.debug
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.PixelFormat
+import android.graphics.SurfaceTexture
+import android.hardware.HardwareBuffer
+import android.hardware.display.DisplayManager
+import android.media.ImageReader
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.os.Build
+import android.os.SystemClock
+import android.util.Size
+import android.view.MotionEvent
+import android.view.Surface
+import android.view.View
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.OnBackPressedDispatcherOwner
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.BroadcastFrameClock
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleService
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import app.malachite.player.MalachiteApp
+import app.malachite.player.data.AppSettings
+import app.malachite.player.data.Tab
+import app.malachite.player.playback.PlayerUiState
+import app.malachite.player.playback.Spectrum
+import app.malachite.player.record.VideoRender
+import app.malachite.player.ui.LocalNavigator
+import app.malachite.player.ui.MainScaffold
+import app.malachite.player.ui.Navigator
+import app.malachite.player.ui.Screen
+import app.malachite.player.ui.theme.MalachiteTheme
+import app.malachite.player.ui.theme.shade
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import java.io.File
+import java.nio.ByteBuffer
+
+/**
+ * The test stand (debug build only): the whole app is drawn off the screen with a clock of its own,
+ * tapped by made-up touches and photographed from inside – so its look and movement can be checked
+ * without touching the phone's own screen, sound or the installed player. A song "plays" there
+ * without any sound: its place moves by the clock and its samples go to the visualizer.
+ *
+ * adb shell am start-foreground-service -n app.malachite.player.stand/app.malachite.player.debug.StandService --es do shot --es name a --es id 1
+ * The answer to every order is a line "id ok …" / "id FAIL …" in files/stand.log.
+ */
+class StandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStoreOwner, OnBackPressedDispatcherOwner, ActivityResultRegistryOwner {
+    private val saved = SavedStateRegistryController.create(this)
+    override val savedStateRegistry: SavedStateRegistry get() = saved.savedStateRegistry
+    override val viewModelStore = ViewModelStore()
+    override val onBackPressedDispatcher = OnBackPressedDispatcher { }
+    override val activityResultRegistry = object : ActivityResultRegistry() {
+        override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: androidx.core.app.ActivityOptionsCompat?) = Unit
+    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val turn = Mutex()
+    private var ui: OffUi? = null
+    private var sound: SilentSong? = null
+    private val answers by lazy { File(filesDir, "stand.log") }
+
+    override fun onCreate() {
+        saved.performAttach()
+        saved.performRestore(null)
+        super.onCreate()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
+        val nm = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel("stand", "Проверка плеера", NotificationManager.IMPORTANCE_MIN))
+        val n = (if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "stand") else @Suppress("DEPRECATION") Notification.Builder(this))
+            .setSmallIcon(android.R.drawable.ic_menu_manage).setContentTitle("Malachite: проверка в фоне").build()
+        if (Build.VERSION.SDK_INT >= 29) startForeground(77, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else startForeground(77, n)
+        val i = intent ?: return START_NOT_STICKY
+        val id = i.getStringExtra("id") ?: "?"
+        scope.launch {
+            turn.withLock {
+                val r = runCatching { order(i) }
+                answers.appendText(id + r.fold({ " ok $it" }, { " FAIL " + it.stackTraceToString().lineSequence().take(12).joinToString(" | ") }) + "\n")
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+
+    private suspend fun order(i: Intent): Any? {
+        val g = MalachiteApp.graph
+        val u = ui
+        return when (val what = i.getStringExtra("do")) {
+            // settings: a piece of JSON laid over the present ones
+            "set" -> {
+                val patch = json.parseToJsonElement(i.getStringExtra("json")!!).jsonObject
+                g.settings.update { s ->
+                    json.decodeFromJsonElement(AppSettings.serializer(), JsonObject(json.encodeToJsonElement(AppSettings.serializer(), s).jsonObject + patch))
+                }
+                "settings"
+            }
+            "get" -> json.encodeToString(AppSettings.serializer(), g.settings.value)
+            "library" -> {
+                val f = File(i.getStringExtra("path") ?: File(filesDir, "lib").path)
+                g.settings.update { it.copy(termsAccepted = 999, onboardingDone = true, tourShown = true, whatsNewSeen = 999_999, autoImport = false, recapRemind = false, mainFolder = f.path) }
+                val ok = withContext(Dispatchers.IO) { g.openLibrary(f) }
+                withContext(Dispatchers.IO) { g.library.rescan() }
+                "$ok ${g.library.tracks.value.size}: " + g.library.tracks.value.joinToString(";") { it.path }
+            }
+            "ui" -> {
+                u?.close()
+                ui = OffUi(this, i.getIntExtra("w", 1080), i.getIntExtra("h", 2400), i.getIntExtra("dpi", 440), i.getIntExtra("top", 96), i.getIntExtra("bottom", 48))
+                ui!!.run(i.getIntExtra("ms", 1500).toLong())
+                "ui"
+            }
+            "close" -> { u?.close(); ui = null; "closed" }
+            "go" -> {
+                val nav = u!!.nav
+                val s = i.getStringExtra("screen")!!
+                val arg = i.getStringExtra("arg")
+                when {
+                    s == "back" -> nav.back()
+                    s == "player" -> nav.playerOpen = true
+                    s == "list" -> nav.playerOpen = false
+                    Tab.entries.any { it.name == s } -> nav.openTab(Tab.valueOf(s))
+                    else -> nav.push(screen(s, arg))
+                }
+                u.run(i.getIntExtra("ms", 900).toLong())
+                s
+            }
+            "song" -> {
+                sound?.stop()
+                val q = i.getStringExtra("song") ?: ""
+                val all = g.library.tracks.value
+                val t = all.firstOrNull { it.path.contains(q, true) || it.displayTitle.contains(q, true) } ?: throw IllegalStateException("no song: $q")
+                val song = SilentSong(File(g.library.root, t.path), i.getIntExtra("at", 0).toLong(), i.getBooleanExtra("play", true))
+                sound = song
+                g.player.stand = { song.positionMs() }
+                g.player.standState(PlayerUiState(connected = true, currentPath = t.path, isPlaying = song.playing, durationMs = t.durationMs, queue = all.map { it.path }, index = all.indexOf(t)))
+                song.start()
+                u?.run(i.getIntExtra("ms", 1200).toLong())
+                t.path
+            }
+            "nosong" -> { sound?.stop(); g.player.standState(PlayerUiState(connected = true)); u?.run(600); "none" }
+            "tap" -> { u!!.touch(listOf(i.getIntExtra("x", 0) to i.getIntExtra("y", 0)), i.getIntExtra("hold", 40).toLong()); u.run(i.getIntExtra("ms", 700).toLong()); "tap" }
+            "swipe" -> {
+                val (x0, y0) = i.getIntExtra("x", 0) to i.getIntExtra("y", 0)
+                val (x1, y1) = i.getIntExtra("x2", 0) to i.getIntExtra("y2", 0)
+                val steps = 24
+                u!!.touch((0..steps).map { k -> (x0 + (x1 - x0) * k / steps) to (y0 + (y1 - y0) * k / steps) }, i.getIntExtra("dur", 300).toLong(), i.getBooleanExtra("up", true))
+                u.run(i.getIntExtra("ms", 900).toLong())
+                "swipe"
+            }
+            // the screen shown and the words of the message at the bottom, without a picture
+            "where" -> "${u!!.nav.current} | ${u.nav.snackbar} | ${g.scanScheduler.searching.value}"
+            // how long the visualizer's measuring takes for a second of sound
+            "bench" -> withContext(Dispatchers.Default) {
+                val rate = i.getIntExtra("rate", 44_100)
+                val rnd = java.util.Random(1)
+                val b = ByteBuffer.allocateDirect(4096 * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                repeat(4096 * 2) { b.putShort((rnd.nextGaussian() * 6000).toInt().coerceIn(-32000, 32000).toShort()) }
+                Spectrum.startWatching()
+                Spectrum.flush(rate, 2, androidx.media3.common.C.ENCODING_PCM_16BIT)
+                var worst = 0L
+                val times = (0 until 12).map {
+                    val t0 = System.nanoTime()
+                    repeat(rate / 4096 + 1) { b.rewind(); val t = System.nanoTime(); Spectrum.handleBuffer(b); worst = maxOf(worst, System.nanoTime() - t) }
+                    (System.nanoTime() - t0) / 1000
+                }
+                Spectrum.stopWatching()
+                "мкс на секунду звука: " + times.joinToString(" ") + ", самый долгий кусок ${worst / 1000} мкс"
+            }
+            // the message for sharing songs is made and looked at, never sent: no window opens
+            "share" -> {
+                val q = (i.getStringExtra("song") ?: "").split("|")
+                val songs = g.library.tracks.value.filter { t -> q.any { t.path.contains(it, true) } }
+                var seen = "nothing"
+                val told = app.malachite.player.data.ShareSongs.share(songs) { chooser ->
+                    val send = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+                    val clip = send.clipData!!
+                    seen = "${send.action} ${send.type} «${chooser.getStringExtra(Intent.EXTRA_TITLE)}» " + (0 until clip.itemCount).joinToString("; ") { n ->
+                        val uri = clip.getItemAt(n).uri
+                        val name = contentResolver.query(uri, null, null, null, null)!!.use { c -> c.moveToFirst(); c.getString(c.getColumnIndexOrThrow("_display_name")) + " " + c.getLong(c.getColumnIndexOrThrow("_size")) }
+                        name + " read " + contentResolver.openInputStream(uri)!!.use { it.readBytes().size } + " " + contentResolver.getType(uri)
+                    }
+                }
+                "$told | $seen"
+            }
+            "run" -> { u!!.run(i.getIntExtra("ms", 1000).toLong()); "ran" }
+            "shot" -> { val f = File(filesDir, "shots").also { it.mkdirs() }.resolve(i.getStringExtra("name") + ".png"); u!!.shot(f, i.getFloatExtra("scale", 1f)); f.path }
+            // a series of pictures, one every [every] ms
+            "film" -> {
+                val dir = File(filesDir, "shots").also { it.mkdirs() }
+                val n = i.getIntExtra("n", 16)
+                val every = i.getIntExtra("every", 100).toLong()
+                repeat(n) { k -> u!!.run(every); u.shot(dir.resolve("%s_%03d.png".format(i.getStringExtra("name"), k)), i.getFloatExtra("scale", 0.4f)) }
+                "film $n"
+            }
+            // the background video of a song, as the app makes it; quiet: no notification with a vibration at the end
+            "render" -> {
+                val q = i.getStringExtra("song") ?: ""
+                val t = g.library.tracks.value.first { it.path.contains(q, true) }
+                val w = i.getIntExtra("w", 1080)
+                val h = i.getIntExtra("h", 1500)
+                VideoRender.panelSize = Size(w, h)
+                VideoRender.frameInPanel = 0f to h * 0.92f
+                VideoRender.cropInPanel = android.graphics.Rect(0, (h * 0.04f).toInt(), w, (h * 0.88f).toInt())
+                VideoRender.quiet = true
+                val t0 = SystemClock.elapsedRealtime()
+                val why = VideoRender.start(this, t.path, i.getIntExtra("at", 0).toLong(), i.getIntExtra("ms", 15_000).toLong())
+                if (why != null) throw IllegalStateException(why)
+                delay(500)
+                while (VideoRender.progress.value != null) delay(100)
+                "${VideoRender.lastResult} за ${SystemClock.elapsedRealtime() - t0} мс"
+            }
+            "stop" -> { sound?.stop(); u?.close(); ui = null; g.player.stand = null; stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); "stopped" }
+            else -> throw IllegalStateException("unknown order $what")
+        }
+    }
+
+    private fun screen(name: String, arg: String?): Screen = when (name) {
+        "ArtistDetail" -> Screen.ArtistDetail(arg!!)
+        "AlbumDetail" -> Screen.AlbumDetail(arg!!)
+        "PlaylistDetail" -> Screen.PlaylistDetail(arg!!)
+        "Folder" -> Screen.Folder(arg ?: "")
+        "LyricsSync" -> Screen.LyricsSync(arg!!)
+        "LyricsEdit" -> Screen.LyricsEdit(arg!!)
+        "StatsMore" -> Screen.StatsMore()
+        "Recap" -> Screen.Recap(arg == "year")
+        "Online" -> Screen.Online()
+        else -> Screen::class.java.declaredClasses.first { it.simpleName == name }.getField("INSTANCE").get(null) as Screen
+    }
+
+    override fun onDestroy() {
+        sound?.stop()
+        ui?.close()
+        viewModelStore.clear()
+        super.onDestroy()
+    }
+}
+
+/** A song that "plays" without any sound: its place goes by the clock, its samples go to the visualizer. */
+private class SilentSong(private val file: File, private val fromMs: Long, val playing: Boolean) {
+    private val t0 = SystemClock.uptimeMillis()
+    @Volatile private var stopped = false
+    fun positionMs(): Long = if (playing) fromMs + (SystemClock.uptimeMillis() - t0) else fromMs
+    fun stop() { stopped = true }
+
+    fun start() {
+        if (!playing || !file.isFile) return
+        Thread({ runCatching { feed() } }, "stand-song").start()
+    }
+
+    private fun feed() {
+        val ex = MediaExtractor().apply { setDataSource(file.path) }
+        val n = (0 until ex.trackCount).first { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
+        val f = ex.getTrackFormat(n)
+        ex.selectTrack(n)
+        ex.seekTo(fromMs * 1000, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+        val dec = MediaCodec.createDecoderByType(f.getString(MediaFormat.KEY_MIME)!!).apply { configure(f, null, null, 0); start() }
+        val info = MediaCodec.BufferInfo()
+        Spectrum.flush(f.getInteger(MediaFormat.KEY_SAMPLE_RATE), f.getInteger(MediaFormat.KEY_CHANNEL_COUNT), androidx.media3.common.C.ENCODING_PCM_16BIT)
+        var ended = false
+        while (!stopped) {
+            Spectrum.heard(positionMs() * 1000)
+            if (!ended) {
+                val i = dec.dequeueInputBuffer(2_000)
+                if (i >= 0) {
+                    val size = ex.readSampleData(dec.getInputBuffer(i)!!, 0)
+                    if (size < 0) { dec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); ended = true } else { dec.queueInputBuffer(i, 0, size, ex.sampleTime, 0); ex.advance() }
+                }
+            }
+            val o = dec.dequeueOutputBuffer(info, 2_000)
+            if (o < 0) { if (o == MediaCodec.INFO_TRY_AGAIN_LATER) Thread.sleep(2); continue }
+            // the player decodes a little ahead of what is heard
+            while (!stopped && info.presentationTimeUs / 1000 > positionMs() + 250) { Spectrum.heard(positionMs() * 1000); Thread.sleep(8) }
+            Spectrum.inputAt(info.presentationTimeUs)
+            Spectrum.handleBuffer(dec.getOutputBuffer(o)!!)
+            dec.releaseOutputBuffer(o, false)
+        }
+        dec.release(); ex.release()
+    }
+}
+
+/** The whole app composed on an invisible display of its own and drawn when asked. */
+private class OffUi(svc: StandService, private val w: Int, private val h: Int, dpi: Int, private val top: Int, private val bottom: Int) {
+    val nav = Navigator(MalachiteApp.graph.settings.value.tabs.firstOrNull() ?: Tab.SONGS)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val dummy = SurfaceTexture(0).apply { setDefaultBufferSize(w, h) }
+    private val dummySurface = Surface(dummy)
+    private val display = svc.getSystemService(DisplayManager::class.java).createVirtualDisplay("malachite-stand", w, h, dpi, dummySurface, 0)
+    private val presentation = android.app.Presentation(svc, display.display, android.R.style.Theme_Material_NoActionBar)
+    private val clock = BroadcastFrameClock()
+    private val recomposer = Recomposer(Dispatchers.Main + clock)
+    private val job = scope.launch(clock) { recomposer.runRecomposeAndApplyChanges() }
+    private val reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2, HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or HardwareBuffer.USAGE_CPU_READ_OFTEN)
+    val view: ComposeView = ComposeView(presentation.context).apply {
+        setViewTreeLifecycleOwner(svc)
+        setViewTreeSavedStateRegistryOwner(svc)
+        setViewTreeViewModelStoreOwner(svc)
+        setParentCompositionContext(recomposer)
+        setContent {
+            val g = MalachiteApp.graph
+            val settings by g.settings.state.collectAsState()
+            val player by g.player.state.collectAsState()
+            val playing = player.currentPath?.let { g.library.track(it) }
+            app.malachite.player.ui.theme.coverPick = settings.coverPick
+            val scheme = app.malachite.player.ui.theme.rememberCoverScheme(playing, settings.shade(true), settings.coverColorsEverywhere)
+            MalachiteTheme(settings, scheme) {
+                CompositionLocalProvider(
+                    LocalNavigator provides nav, LocalOnBackPressedDispatcherOwner provides svc, LocalActivityResultRegistryOwner provides svc,
+                ) {
+                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
+                        Box(Modifier.fillMaxSize()) { MainScaffold() }
+                    }
+                }
+            }
+        }
+    }
+
+    init {
+        presentation.setContentView(view)
+        presentation.show()
+    }
+
+    private fun lay() {
+        view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, w, h)
+    }
+
+    private fun insets() {
+        val i = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.statusBars(), androidx.core.graphics.Insets.of(0, top, 0, 0))
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), androidx.core.graphics.Insets.of(0, 0, 0, bottom)).build()
+        ViewCompat.dispatchApplyWindowInsets(view, i)
+    }
+
+    private suspend fun frame() {
+        Snapshot.sendApplyNotifications()
+        clock.sendFrame(System.nanoTime())
+        yield(); yield()
+        lay()
+    }
+
+    /** The app lives for [ms] of real time. */
+    suspend fun run(ms: Long) {
+        val end = SystemClock.uptimeMillis() + ms
+        insets()
+        while (SystemClock.uptimeMillis() < end) { val t = SystemClock.uptimeMillis(); frame(); delay((14 - (SystemClock.uptimeMillis() - t)).coerceAtLeast(1)) }
+    }
+
+    /** A finger that goes through [points] in [ms]. */
+    suspend fun touch(points: List<Pair<Int, Int>>, ms: Long, up: Boolean = true) {
+        val down = SystemClock.uptimeMillis()
+        fun send(action: Int, x: Int, y: Int) {
+            // a menu that is open lies over the app and takes the touch
+            val target = windows().lastOrNull { (v, at) -> x in at[0]..at[0] + v.width && y in at[1]..at[1] + v.height } ?: (view as View to intArrayOf(0, 0))
+            val e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, (x - target.second[0]).toFloat(), (y - target.second[1]).toFloat(), 0)
+            e.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+            target.first.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN, points[0].first, points[0].second)
+        val per = (ms / points.size.coerceAtLeast(1)).coerceAtLeast(1)
+        for (p in points) { run(per); if (points.size > 1) send(MotionEvent.ACTION_MOVE, p.first, p.second) }
+        if (up) send(MotionEvent.ACTION_UP, points.last().first, points.last().second)
+        frame()
+    }
+
+    /** The windows over the app (open menus), with their places. */
+    private fun windows(): List<Pair<View, IntArray>> = if (Build.VERSION.SDK_INT < 29) emptyList() else
+        android.view.inspector.WindowInspector.getGlobalWindowViews()
+            .filter { it !== view.rootView && it.display?.displayId == display.display.displayId && it.isShown }
+            .map { it to IntArray(2).also { at -> it.getLocationOnScreen(at) } }
+
+    suspend fun shot(file: File, scale: Float) {
+        frame()
+        val s = reader.surface
+        val c = s.lockHardwareCanvas()
+        c.drawColor(android.graphics.Color.BLACK)
+        view.draw(c)
+        for ((v, at) in windows()) { c.save(); c.translate(at[0].toFloat(), at[1].toFloat()); v.draw(c); c.restore() }
+        s.unlockCanvasAndPost(c)
+        withContext(Dispatchers.IO) {
+            var img = reader.acquireLatestImage()
+            var tries = 0
+            while (img == null && tries++ < 200) { Thread.sleep(5); img = reader.acquireLatestImage() }
+            val im = img ?: throw IllegalStateException("no picture")
+            val p = im.planes[0]
+            val full = Bitmap.createBitmap(p.rowStride / p.pixelStride, h, Bitmap.Config.ARGB_8888)
+            full.copyPixelsFromBuffer(p.buffer as ByteBuffer)
+            im.close()
+            val cut = Bitmap.createBitmap(full, 0, 0, w, h)
+            val out = if (scale == 1f) cut else Bitmap.createScaledBitmap(cut, (w * scale).toInt(), (h * scale).toInt(), true)
+            file.outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    fun close() {
+        runCatching { view.disposeComposition(); presentation.dismiss() }
+        recomposer.cancel(); job.cancel()
+        display.release(); dummySurface.release(); dummy.release(); reader.close()
+    }
+}

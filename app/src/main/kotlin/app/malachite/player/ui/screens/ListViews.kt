@@ -58,12 +58,6 @@ fun ListViewBar(kind: ListKind, view: ListView, modifier: Modifier = Modifier, l
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leading()
-        // back to the usual order without filters, in one tap
-        if (view != kind.default) AssistChip(
-            onClick = { set(kind.default) },
-            label = { Text(tr("Сбросить")) },
-            leadingIcon = { Icon(Icons.Filled.Close, null, Modifier.size(18.dp)) },
-        )
         Box {
             AssistChip(
                 onClick = { open = true },
@@ -98,6 +92,11 @@ fun ListViewBar(kind: ListKind, view: ListView, modifier: Modifier = Modifier, l
                 }
             }
         }
+        // back to the usual order without filters, in one tap: a small cross right after the order
+        if (view != kind.default) AssistChip(
+            onClick = { set(kind.default) },
+            label = { Icon(Icons.Filled.Close, tr("Сбросить"), Modifier.size(18.dp)) },
+        )
         if (kind.favoritesFirst) FilterChip(
             view.favoritesFirst, { set(view.copy(favoritesFirst = !view.favoritesFirst)) },
             label = { Text(tr("Сначала избранные")) },
@@ -305,11 +304,8 @@ fun titleRanks(library: List<TrackInfo>): Map<String, Int> {
 /** Shown when the filters leave nothing: the row of filters stays above it, so they can be undone. */
 @Composable
 fun NothingMatches(modifier: Modifier = Modifier) {
-    Text(
+    app.malachite.player.ui.components.NoteCard(
         tr("Ничего не подходит под выбранные фильтры"),
-        modifier.fillMaxWidth().padding(24.dp),
-        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier.padding(horizontal = app.malachite.player.ui.components.Edge.side, vertical = 8.dp),
     )
 }

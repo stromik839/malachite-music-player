@@ -1,5 +1,6 @@
 package app.malachite.player.ui.screens
 
+import app.malachite.player.ui.components.Buttons
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -205,7 +206,7 @@ fun ProtectionGroupContent() {
     when (state) {
         Protection.State.OFF -> {
             Text(tr("Защита выключена: эти данные хранятся в главной папке открытым текстом."), style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = { enabling = true }, enabled = work == null && root != null) { Text(tr("Включить защиту паролем")) }
+            Button(modifier = Modifier.fillMaxWidth(), onClick = { enabling = true }, enabled = work == null && root != null) { Text(tr("Включить защиту паролем")) }
         }
         Protection.State.ON -> {
             Text(tr("Защита включена: AES-256, ключ из пароля (PBKDF2, 600 000 повторов)."), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
@@ -236,7 +237,7 @@ fun ProtectionGroupContent() {
                     }
                 }
             }
-            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Buttons {
                 OutlinedButton(onClick = { changing = true }, enabled = work == null) { Text(tr("Сменить пароль")) }
                 OutlinedButton(onClick = { disabling = true }, enabled = work == null) { Text(tr("Выключить")) }
             }

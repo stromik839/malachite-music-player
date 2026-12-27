@@ -44,6 +44,18 @@ android {
         debug {
             applicationIdSuffix = ".debug"
         }
+        // The test stand (src/stand): the app drawn off the screen and tapped by adb, next to the
+        // installed player and without its screen or sound. Never released.
+        create("stand") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".stand"
+            // as fast as the real one: what is measured here should mean something
+            isDebuggable = false
+            // -Pshrunk: made smaller the way the release is, to see that nothing breaks by it
+            isMinifyEnabled = project.hasProperty("shrunk")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro", "src/stand/stand-rules.pro")
+            matchingFallbacks += listOf("debug", "release")
+        }
         release {
             // R8 shrinks and optimizes the code: Compose is much faster with it, which a modest
             // phone feels. Names are not changed (readable logs); the tag library, which works

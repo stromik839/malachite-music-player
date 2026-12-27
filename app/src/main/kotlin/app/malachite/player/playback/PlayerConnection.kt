@@ -68,8 +68,12 @@ class PlayerConnection(
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
+    /** Set only by the test stand of the debug build: a song "plays" on the screen without any sound (its place comes from here). */
+    @Volatile internal var stand: (() -> Long)? = null
+    internal fun standState(s: PlayerUiState) { _state.value = s }
+
     fun connect() {
-        if (future != null) return
+        if (future != null || stand != null) return
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val f = MediaController.Builder(context, token).buildAsync()
         future = f
@@ -88,6 +92,7 @@ class PlayerConnection(
     }
 
     private fun withController(action: (MediaController) -> Unit) {
+        if (stand != null) return
         // a tap acts at once: a post would wait behind the next frame, and the seek bar showed the
         // old place for that time
         val ready = controller
@@ -158,6 +163,7 @@ class PlayerConnection(
      * directly when possible: that is the exact render position, important for lyrics sync.
      */
     fun positionMs(): Long {
+        stand?.let { return it() }
         val svc = PlaybackService.instance
         if (svc != null && Looper.myLooper() == Looper.getMainLooper()) return svc.player.currentPosition
         return controller?.currentPosition ?: 0

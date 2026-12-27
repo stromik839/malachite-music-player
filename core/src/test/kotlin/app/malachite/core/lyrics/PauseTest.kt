@@ -65,4 +65,27 @@ class PauseTest {
         assertNull(ly.pauseAt(6_000, ly.pauses(), 400))
         assertEquals(0, ly.pauseAt(8_000, ly.pauses(), 400)?.after)
     }
+
+    @Test
+    fun aWrittenNoteGivesWayToTheDrawnOne() {
+        // the line would seem to end at 2.5 s by its letters; the written note says 4 s
+        val ly = l(LyricLine(1_000, null, "Двадцать букв ровно."), LyricLine(4_000, null, "♪"), LyricLine(9_000, null, "Дальше"))
+        val shown = ly.withoutPauseLines()
+        assertEquals(listOf("Двадцать букв ровно.", "Дальше"), shown.lines.map { it.text })
+        assertEquals(listOf(Pause(0, 4_000, 9_000)), shown.pauses())
+    }
+
+    @Test
+    fun aWrittenNoteBeforeTheFirstWordsIsTheIntro() {
+        val ly = l(LyricLine(0, null, "♪"), LyricLine(12_000, null, "Первая"), LyricLine(14_000, null, "Вторая"))
+        val shown = ly.withoutPauseLines()
+        assertEquals(listOf("Первая", "Вторая"), shown.lines.map { it.text })
+        assertEquals(listOf(Pause(-1, 0, 12_000)), shown.pauses())
+    }
+
+    @Test
+    fun aTextWithoutWrittenNotesStaysTheSame() {
+        val ly = l(LyricLine(1_000, 4_000, "Строка"), LyricLine(10_000, null, "Дальше"))
+        assertEquals(ly, ly.withoutPauseLines())
+    }
 }

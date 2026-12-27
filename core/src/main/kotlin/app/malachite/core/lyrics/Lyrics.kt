@@ -26,6 +26,23 @@ data class Lyrics(
     val plainText: String get() = lines.joinToString("\n") { it.text }
     val hasWordTiming: Boolean get() = lines.any { it.words.isNotEmpty() }
 
+    /**
+     * Without the lines that are nothing but a pause note ("♪", "(проигрыш)"). Those stand for a
+     * break the player already draws its own note for, so showing them as text gives two notes.
+     * Dropping them widens the gap, which [pauses] then covers with the one drawn note. Where such
+     * a line begins, the words before it have ended: the line before keeps that as its end.
+     */
+    fun withoutPauseLines(): Lyrics {
+        if (!synced || lines.none { SyncRecorder.isPauseText(it.text) }) return this
+        val kept = ArrayList<LyricLine>(lines.size)
+        for (l in lines) {
+            if (!SyncRecorder.isPauseText(l.text)) { kept += l; continue }
+            val last = kept.lastOrNull() ?: continue
+            if (last.endMs == null && l.startMs > last.startMs) kept[kept.lastIndex] = last.copy(endMs = l.startMs)
+        }
+        return copy(lines = kept)
+    }
+
     /** Index of the line that should be highlighted at [positionMs], or -1 (before first line / in a gap). */
     fun activeLine(positionMs: Long): Int {
         if (!synced || lines.isEmpty()) return -1

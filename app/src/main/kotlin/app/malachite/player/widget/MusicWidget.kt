@@ -836,7 +836,11 @@ object WidgetUpdater {
         FontChoice.SANS -> "sans-serif"
         FontChoice.SERIF -> "serif"
         FontChoice.MONO -> "monospace"
-        FontChoice.CURSIVE -> "cursive"
+        FontChoice.CURSIVE, FontChoice.CAVEAT -> "cursive"
+        // the fonts of the player itself are not known to a launcher: the nearest of the phone's own
+        FontChoice.JETBRAINS -> "monospace"
+        FontChoice.LORA -> "serif"
+        FontChoice.OSWALD -> "sans-serif-condensed"
         else -> null
     }
 
@@ -920,7 +924,7 @@ object WidgetUpdater {
             val drawn = runCatching {
                 val typeface = LyricPainter.typeface(look)
                 val dm = context.resources.displayMetrics
-                fun px(k: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, if (k == 2) m.curSp else m.sideSp, dm)
+                fun px(k: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, (if (k == 2) m.curSp else m.sideSp) * look.font.size, dm)
                 fun mark(k: Int) = if (marked(k)) LineMarkPaint(settings.lineMarkStyle, markColor, settings.lineMarkThickness * dm.density) else null
                 val texts = arrayOfNulls<CharSequence>(5)
                 fun textOf(k: Int) = texts[k] ?: text(k).also { texts[k] = it }
@@ -1020,9 +1024,10 @@ private object LyricPainter {
             FontChoice.CUSTOM -> runCatching {
                 java.io.File(look.fontFile ?: "").takeIf { it.isFile }?.let { Typeface.createFromFile(it) }
             }.getOrNull() ?: Typeface.DEFAULT
+            else -> app.malachite.player.ui.theme.ownTypeface(MalachiteApp.instance, look.font, look.bold) ?: Typeface.DEFAULT
         }
         // the player shows lyrics bold or medium
-        val tf = if (Build.VERSION.SDK_INT >= 28) Typeface.create(base, if (look.bold) 700 else 500, false)
+        val tf = if (look.font.res != 0) base else if (Build.VERSION.SDK_INT >= 28) Typeface.create(base, if (look.bold) 700 else 500, false)
         else Typeface.create(base, if (look.bold) Typeface.BOLD else Typeface.NORMAL)
         key = k
         cached = tf

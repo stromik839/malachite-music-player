@@ -103,15 +103,12 @@ fun RecentSearches(kind: SearchHistory.Kind, onPick: (String) -> Unit) {
     val recent by SearchHistory.recent(kind).collectAsState()
     if (recent.isEmpty()) return
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                tr("Недавние запросы"), Modifier.weight(1f).padding(start = 16.dp, top = 8.dp),
-                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold,
-            )
+        Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            app.malachite.player.ui.components.SectionTitle(tr("Недавние запросы"), Modifier.weight(1f))
             TextButton(onClick = { SearchHistory.clear(kind) }) { Text(tr("Очистить историю")) }
         }
         recent.forEach { q ->
-            Row(Modifier.fillMaxWidth().clickable { onPick(q) }.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clickable { onPick(q) }.padding(start = 24.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.History, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(q, Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 IconButton(onClick = { SearchHistory.remove(kind, q) }) { Icon(Icons.Filled.Close, tr("Убрать из истории")) }

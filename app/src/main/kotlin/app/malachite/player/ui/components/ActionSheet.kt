@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Sync
@@ -88,6 +89,7 @@ object ActionIcons {
     val album: ImageVector get() = Icons.Filled.Album
     val info: ImageVector get() = Icons.Filled.Info
     val delete: ImageVector get() = Icons.Filled.Delete
+    val share: ImageVector get() = Icons.Filled.Share
     val choose: ImageVector get() = Icons.Filled.CheckBox
     val heal: ImageVector get() = Icons.Filled.AutoFixHigh
     val pin: ImageVector get() = Icons.Filled.PushPin

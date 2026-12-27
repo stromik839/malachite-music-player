@@ -28,6 +28,8 @@ data class TrackInfo(
      * ("album", "artist"), e.g. "album". Healing can write them into the file.
      */
     val inferred: String = "",
+    /** An MP3 with half the usual sample rate whose length was read right (older versions made it twice too long). */
+    val lengthChecked: Boolean = false,
 ) {
     val fileName get() = path.substringAfterLast('/')
     val extension get() = fileName.substringAfterLast('.', "").lowercase()

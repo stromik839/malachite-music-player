@@ -30,6 +30,7 @@ fun songsActions(nav: Navigator, tracks: List<TrackInfo>, done: () -> Unit, extr
             g.library.setFavorite(paths, !allFavorite)
             nav.toast(if (allFavorite) tr("Убрано из избранного: ${paths.size}") else tr("В избранном: ${paths.size}"))
         },
+        shareAction(nav, tracks, done),
         run {
             val allDisliked = tracks.all { data.user(it.path).disliked }
             MenuAction(if (allDisliked) tr("Снова нравятся") else tr("Не нравятся"), if (allDisliked) app.malachite.player.ui.components.ActionIcons.dislikeOff else app.malachite.player.ui.components.ActionIcons.dislike) {

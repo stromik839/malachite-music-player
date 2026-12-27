@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -192,16 +193,12 @@ fun OnlineScreen(initialQuery: String = "") {
     val scope = rememberCoroutineScope()
 
     if (!settings.onlineEnabled) {
-        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(tr("Онлайн-раздел выключен"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(
-                tr("Плеер работает без интернета. Если включить раздел, здесь можно будет искать музыку в открытых каталогах " +
-                    "Audius и Internet Archive, слушать её и скачивать в главную папку, а остальные песни находить по " +
-                    "30-секундным отрывкам. В сеть плеер выходит только когда вы сами ищете, слушаете или скачиваете."),
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Button(onClick = { g.settings.update { it.copy(onlineEnabled = true) } }) { Text(tr("Включить онлайн-раздел")) }
-        }
+        app.malachite.player.ui.components.EmptyState(
+            Icons.Filled.Public, tr("Онлайн-раздел выключен"),
+            tr("Плеер работает без интернета. Если включить раздел, здесь можно будет искать музыку в открытых каталогах " +
+                "Audius и Internet Archive, слушать её и скачивать в главную папку, а остальные песни находить по " +
+                "30-секундным отрывкам. В сеть плеер выходит только когда вы сами ищете, слушаете или скачиваете."),
+        ) { Button(onClick = { g.settings.update { it.copy(onlineEnabled = true) } }) { Text(tr("Включить онлайн-раздел")) } }
         return
     }
 
@@ -274,20 +271,17 @@ fun OnlineScreen(initialQuery: String = "") {
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(
             query, { query = it },
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
             placeholder = { Text(tr("Исполнитель, альбом или песня")) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = { TextButton(onClick = { search() }, enabled = !busy) { Text(tr("Найти")) } },
-            singleLine = true,
+            singleLine = true, shape = app.malachite.player.ui.components.SearchFieldShape, colors = app.malachite.player.ui.components.searchFieldColors(),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { search() }),
         )
         // what to show: everything, or only artists, albums or songs
         if (release == null) {
-            androidx.compose.foundation.layout.FlowRow(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
+            app.malachite.player.ui.components.Chips(Modifier.padding(horizontal = 12.dp)) {
                 for (k in OnlineCatalog.Kind.entries) {
                     androidx.compose.material3.FilterChip(kind == k, { kind = k }, label = { Text(kindTitle(k), maxLines = 1) })
                 }
@@ -299,7 +293,7 @@ fun OnlineScreen(initialQuery: String = "") {
                 TextButton(onClick = { job?.cancel(); busy = false }) { Text(tr("Отмена")) }
             }
         }
-        message?.let { Text(it, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        message?.let { app.malachite.player.ui.components.NoteCard(it, Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) }
 
         val opened = release
         val found = results

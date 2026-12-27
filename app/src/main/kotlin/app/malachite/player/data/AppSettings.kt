@@ -187,9 +187,14 @@ enum class VisualizerStyle(val title: String) {
     LYRICS(tr("Строки песни")),
 }
 
-/** How the visualizer moves. */
+/** How the lines of the song come into the visualizer's place (its style [VisualizerStyle.LYRICS]). */
 @Serializable
-enum class VisualizerMotion(val title: String) { JUMP(tr("Подпрыгивает")), FALL(tr("Взлетает и падает")) }
+enum class LyricsCome(val title: String) {
+    /** The lines move up one after another, the ones before and after are seen too. */
+    SCROLL(tr("Листаются")),
+    /** One line at a time, each flying in: from below, from the left and the right by turns, or from anywhere. */
+    BELOW(tr("Прилетают снизу")), SIDES(tr("Прилетают с боков")), AROUND(tr("Прилетают с разных сторон")),
+}
 
 /** What the visualizer follows. */
 @Serializable
@@ -523,14 +528,11 @@ data class AppSettings(
     /** How high the bars go for the same sound (1: as measured). */
     val visualizerSensitivity: Float = 1f,
     /** How fast the bars fall back (1: like a dropped thing; less: slower, more: faster). */
-    /** How the bars move: thrown up by every beat like a ball, or up at once and falling. */
-    val visualizerMotion: VisualizerMotion = VisualizerMotion.JUMP,
-    /** How much they hop again when they land (0…1), and how far a hit runs along the neighbours (0…1). */
-    val visualizerBounce: Float = 0.6f,
-    val visualizerRipple: Float = 0.5f,
-    /** Thrown up they stretch and get narrower, landing they squash and spread. */
-    val visualizerSquash: Boolean = true,
     val visualizerFall: Float = 1f,
+    /** The lines of the song in the visualizer's place: their size (1: the usual), how they come, whether their neighbours are seen. */
+    val visualizerLyricsSize: Float = 1f,
+    val visualizerLyricsCome: LyricsCome = LyricsCome.SCROLL,
+    val visualizerLyricsAround: Boolean = true,
     /** The loudest moments of a song light the visualizer up (brighter, richer colours, a little bigger). */
     val visualizerFlare: Boolean = true,
     /** How strong that flare is (0.3 … 2.5). */

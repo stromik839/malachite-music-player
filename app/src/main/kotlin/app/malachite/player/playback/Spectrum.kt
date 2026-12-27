@@ -18,20 +18,26 @@ import kotlin.math.sin
  * mixer's meter. It is taken from the player's own decoded sound on its way to the speaker – no
  * microphone, no permission. Nothing is computed unless something on the screen shows it ([watching]).
  *
- * How a band gets its height (tuned on real songs: a concert recording, folk, pop, hardtekk):
+ * How a band gets its height (tuned on thirty pieces of real songs: a concert recording, folk, pop,
+ * hardtekk – and tried on as many others):
  *  - the energy of the whole band is taken, and higher bands get 3 dB more per octave: music has far
  *    more energy in the bass, and without this only the first bars ever move;
  *  - the bass is measured over a long window (it needs one to tell its notes apart), everything above
  *    it over a window half as long: a drum lasts a few milliseconds, and a long window smears it;
- *  - the sensitivity follows the music: the loudest band sets the top at once, and the top comes down
- *    slowly when the music gets quieter, so a quiet song and a loud one both use the height;
- *  - what is a hit is told by the band's median of the last fifth of a second (a held voice is no
- *    hit), and its strength is measured against the strongest hits of the last seconds. So a strong
- *    beat stands higher than a weak one, and the picture touches the top only at the strongest: the
- *    parts add up to little more than one. Before, they added up to one and a half, and the highest
- *    bar stood cut off at the top three quarters of the time, whatever the music did.
+ *  - every band is heard for itself, next to its own loudest of the last seconds, not next to the loudest
+ *    of all: whatever plays the rhythm – a drum, a guitar, a clap, a voice – is seen, in every song. (Next
+ *    to the loudest band of all, a quieter instrument was simply not there.) Only a band far below all the
+ *    others is not blown up to their height;
+ *  - most of the height is a beginning: how far the band stands above its own level of the last half a
+ *    second. Three dB are plain to see, six are nearly the full height. A sound that goes on without a
+ *    change sinks to its lasting part, and the next one has where to rise from;
+ *  - how loud each band has been over the last seconds is told too: it gives the bands their places when
+ *    the strong ones stand together, and how loud all of it is lights the picture up.
  *
- * [react] says how much of a band's height is the sound itself and how much the hits.
+ * The numbers were found by trying thousands of them on those pieces: a loud beginning is noticed four
+ * times out of five (two out of three before), the picture is not cut off by the top for long, and in no
+ * song does it lie on the floor. [react] says how much of a band's height is the sound itself and how
+ * much its beginnings.
  *
  * The sound is decoded well before it is heard (the phone keeps a fraction of a second of it in its
  * output buffer, more or less on every phone). So every window is stamped with its place in the
@@ -47,10 +53,6 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
 
     /** Bands below this are measured over the long window, the others over the short one. */
     private const val SPLIT_HZ = 300.0
-
-    /** How much room is left above the loudest band, and how many dB the height spans. */
-    private const val HEADROOM_DB = 5.5f
-    private const val RANGE_DB = 33f
 
     /**
      * The picture shown is this much ahead of the sound: a frame needs about two turns of the screen
@@ -78,39 +80,32 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
     /** What the bands follow: 0 all the sound, 1 balance (own ranges and hits), 2 mostly the hits. */
     @Volatile var react = 1
 
-    /** How many past levels of a band the "is this a hit" median looks at (about a quarter of a second). */
-    private const val HISTORY = 20
-    // Found by trying on 15 songs of different kinds (30 pieces): the height moves most with the beats
-    // and flickers least. A band's level goes up by [RISE] at once and down in about [SMOOTH_S].
+    /** A band's level goes up by [RISE] at once and down in about [SMOOTH_S]. */
     private const val RISE = 0.7f
-    private const val SMOOTH_S = 0.035f
-    /** The top of the picture comes down this quickly when the music gets quieter (dB a second). */
-    private const val TOP_FALL_DB = 2f
-    /** A hit is this much above the median; the strongest hit is forgotten this quickly, and never counts less than this. */
-    private const val HIT_FROM_DB = 1.5f
-    private const val HIT_FALL_DB = 0.7f
-    private const val HIT_LEAST_DB = 7f
-    /**
-     * For each [react]: the shares of the sound, of the band's hit and of the bass drum; the curve of the sound and
-     * of the whole; how much a band's hit counts for less when the drum is silent (then everything moves with the beat).
-     */
-    private val PARTS = arrayOf(
-        floatArrayOf(1.12f, 0.20f, 0.00f, 1.80f, 0.80f, 0.0f),
-        floatArrayOf(0.60f, 0.36f, 0.28f, 1.20f, 0.79f, 0.5f),
-        floatArrayOf(0.35f, 0.60f, 0.45f, 1.00f, 0.79f, 0.7f),
-    )
-    /** The bands of the bass (about 40–150 Hz): their hits kick all the bars. */
-    private const val BASS_BANDS = 8
-    private val history = Array(BANDS) { FloatArray(HISTORY) }
-    private var historyAt = 0
-    private var historyCount = 0
-    private val sorting = FloatArray(HISTORY)
-    // each band's own range: its loudest and its quietest of the last seconds (dB)
+    private const val SMOOTH_S = 0.065f
+    /** How many dB below its own loudest of the last seconds a band's lasting part begins, and its curve. */
+    private const val RANGE_DB = 22f
+    private const val LASTING_CURVE = 1.8f
+    /** That loudest is forgotten this quickly (dB a second), and is taken as at least so near the loudest of all bands. */
+    private const val OWN_FALL_DB = 2f
+    private const val OWN_BELOW_DB = 19f
+    /** The loudest of all bands is forgotten this quickly when the music gets quieter (dB a second). */
+    private const val TOP_FALL_DB = 3f
+    /** The level of the last moments, which a beginning stands above: how quickly it follows up and down. */
+    private const val USUAL_UP_S = 0.45f
+    private const val USUAL_DOWN_S = 0.33f
+    /** So many dB above it is two thirds of a beginning's height, and the curve of it. */
+    private const val BEGIN_DB = 3.5f
+    private const val BEGIN_CURVE = 1.8f
+    /** The level that gives a band its place goes over about this many seconds. */
+    private const val SLOW_S = 2.5f
+    /** For each [react]: the shares of the lasting sound and of the beginnings. */
+    private val PARTS = arrayOf(floatArrayOf(1f, 0.25f), floatArrayOf(0.7f, 0.65f), floatArrayOf(0.25f, 0.93f))
+
+    // of each band (dB): its loudest lately, its level over the last moments and over the last seconds
     private val bandTop = FloatArray(BANDS) { -40f }
-    private val bandFloor = FloatArray(BANDS) { -80f }
-    /** The strongest hit of each band in the last seconds (dB): slowly forgotten. */
-    private val bandHit = FloatArray(BANDS)
-    private var strongestKick = 0f
+    private val bandUsual = FloatArray(BANDS)
+    private val bandSlow = FloatArray(BANDS)
 
     private var rate = 44_100
     private var channels = 2
@@ -145,6 +140,7 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
     private var edgesRate = 0
     private val edges = IntArray(BANDS + 1)
     private val tilt = FloatArray(BANDS)
+    private val tiltPower = FloatArray(BANDS)
     /** The bands of the long window, and the edges of the others in the short one. */
     private var lowBands = 0
     private val shortFrom = IntArray(BANDS)
@@ -158,10 +154,6 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
 
     // worked out for every picture (kept here so that nothing is made anew eighty times a second)
     private val level = FloatArray(BANDS)
-    private val raw = FloatArray(BANDS)
-    private val whole = FloatArray(BANDS)
-    private val body = FloatArray(BANDS)
-    private val hit = FloatArray(BANDS)
     private val slices = FloatArray(256)
     private val lastShape = FloatArray(WAVE_POINTS)
 
@@ -171,7 +163,6 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
      */
     private val shown = Any()
     private val newBands = FloatArray(BANDS)
-    private val newTosses = FloatArray(BANDS)
     private val newMeter = FloatArray(4)
     private val newWave = FloatArray(WAVE_POINTS)
 
@@ -179,8 +170,10 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
     // channel levels and the shape of the sound wave
     private val times = LongArray(KEEP)
     private val bands = Array(KEEP) { FloatArray(BANDS) }
-    /** Per window: how much higher than [bands] the hits of this moment throw each band. */
-    private val tosses = Array(KEEP) { FloatArray(BANDS) }
+    /** Per window: how loud each band has been over the last seconds (dB). */
+    private val slows = Array(KEEP) { FloatArray(BANDS) }
+    /** Per window: how loud all of it is (dB). */
+    private val louds = FloatArray(KEEP)
     /** Per window: RMS left, RMS right, peak left, peak right (0…1 of the meter). */
     private val meters = Array(KEEP) { FloatArray(4) }
     /** Per window: the sound wave of its newest part, [WAVE_POINTS] values -1…1. */
@@ -212,8 +205,6 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
             monoCount = 0
             fresh = true
             synchronized(shown) { written = 0L }
-            historyCount = 0
-            historyAt = 0
             startUs = Long.MIN_VALUE
             framesSince = 0L
             sumL = 0.0; sumR = 0.0; peakL = 0f; peakR = 0f; counted = 0
@@ -309,6 +300,7 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
             val to = max(edges[k] + 1, edges[k + 1])
             val centre = (edges[k] + to) / 2.0 * binHz
             tilt[k] = (3.0 * log2(max(centre, 40.0) / 1000.0)).toFloat()
+            tiltPower[k] = pow(10f, tilt[k] / 10f)
             if (centre < SPLIT_HZ) lowBands = k + 1
             shortFrom[k] = max(1, Math.round(edges[k] / 2.0).toInt())
             shortTo[k] = max(shortFrom[k] + 1, Math.round(to / 2.0).toInt()).coerceAtMost(short / 2)
@@ -367,65 +359,46 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
         return xr * xr + xi * xi
     }
 
+    private fun share(secs: Float, over: Float) = 1f - kotlin.math.exp(-secs / over)
+
+    private fun pow(x: Float, y: Float) = Math.pow(x.toDouble(), y.toDouble()).toFloat()
+
     private fun compute() {
         prepare()
         measure()
         val out = newBands
-        val toss = newTosses
         val secs = hop.toFloat() / rate
-        val fallK = 1f - kotlin.math.exp(-secs / SMOOTH_S)
+        val fallK = share(secs, SMOOTH_S)
+        val upK = share(secs, USUAL_UP_S)
+        val downK = share(secs, USUAL_DOWN_S)
+        val slowK = share(secs, SLOW_S)
         var loudest = -120f
+        var all = 0f
         for (k in 0 until BANDS) {
-            val p = power[k]
+            // (a broken sample must not stay in the levels)
+            val p = power[k].let { if (it.isNaN() || it.isInfinite()) 0f else it }
+            all += p * tiltPower[k]
             val s = smooth[k]
             smooth[k] = if (fresh) p else if (p > s) RISE * p + (1 - RISE) * s else fallK * p + (1 - fallK) * s
             level[k] = db(smooth[k]) + tilt[k]
-            // the level of this very window, not smoothed: a hit is sharp
-            raw[k] = db(p) + tilt[k]
             if (level[k] > loudest) loudest = level[k]
+            if (fresh) { bandTop[k] = -40f; bandUsual[k] = level[k]; bandSlow[k] = level[k] }
         }
-        // the top follows the loudest band up at once and comes down slowly
-        top = max(if (loudest > top) loudest else top - TOP_FALL_DB * secs, -45f)
-        val floor = top + HEADROOM_DB - RANGE_DB
-        var kick = 0f
-        for (k in 0 until BANDS) {
-            // the band's own range: up at once, down slowly; never narrower than 15 dB
-            bandTop[k] = if (fresh || level[k] > bandTop[k]) level[k] else bandTop[k] - 4f * secs
-            bandFloor[k] = if (fresh || level[k] < bandFloor[k]) level[k] else bandFloor[k] + 3f * secs
-            if (bandTop[k] - bandFloor[k] < 15f) bandFloor[k] = bandTop[k] - 15f
-            val w = ((level[k] - floor) / RANGE_DB).coerceIn(0f, 1f)
-            // a band far below the loudest is not blown up to the full height by its own range
-            val own = ((level[k] - bandFloor[k]) / (bandTop[k] - bandFloor[k])).coerceIn(0f, 1f) * (w / 0.25f).coerceIn(0f, 1f)
-            whole[k] = w
-            body[k] = 0.5f * w + 0.5f * own
-            // a hit: louder than the band's median of the last moments, next to its strongest hits lately
-            var rise = 0f
-            if (historyCount >= 4) {
-                val n = min(historyCount, HISTORY)
-                for (i in 0 until n) sorting[i] = history[k][i]
-                java.util.Arrays.sort(sorting, 0, n)
-                rise = (raw[k] - sorting[n / 2] - HIT_FROM_DB).coerceAtLeast(0f) * (w / 0.15f).coerceIn(0f, 1f)
-            }
-            bandHit[k] = max(max(rise, bandHit[k] - HIT_FALL_DB * secs), HIT_LEAST_DB)
-            hit[k] = rise / bandHit[k]
-            history[k][historyAt] = raw[k]
-            if (k < BASS_BANDS) kick += hit[k] * hit[k]
-        }
-        historyAt = (historyAt + 1) % HISTORY
-        historyCount++
-        // the common push of a bass drum, next to the strongest one lately
-        kick = kotlin.math.sqrt(kick / BASS_BANDS)
-        strongestKick = max(max(kick, strongestKick - 0.04f * secs), 0.35f)
-        kick /= strongestKick
+        // the loudest of all lately: up at once, slowly down when the music gets quieter
+        top = max(if (loudest > top) loudest else top - TOP_FALL_DB * secs, -48f)
         val part = PARTS[react.coerceIn(0, 2)]
         for (k in 0 until BANDS) {
-            val sound = if (react == 0) whole[k] else body[k]
-            val lasting = part[0] * Math.pow(sound.toDouble(), part[3].toDouble()).toFloat()
-            val sum = lasting + part[1] * hit[k] * (1f - part[5] + part[5] * kick) + part[2] * kick * (0.35f + 0.65f * body[k])
-            fun curve(x: Float) = if (level[k] < -70f) 0f else Math.pow(x.coerceIn(0f, 1f).toDouble(), part[4].toDouble()).toFloat().let { if (it.isNaN()) 0f else it }
-            // what lasts, and what the hits add to it for a moment (broken samples must not turn into NaN bars)
-            out[k] = curve(lasting)
-            toss[k] = curve(sum) - out[k]
+            val l = level[k]
+            // next to the band's own loudest lately, which is taken as at least so near the loudest of all
+            bandTop[k] = max(l, bandTop[k] - OWN_FALL_DB * secs)
+            val own = max(bandTop[k], top - OWN_BELOW_DB)
+            val body = if (l < -70f) 0f else (1f + (l - own) / RANGE_DB).coerceIn(0f, 1f)
+            // a beginning: how far above its level of the last moments
+            val over = (l - bandUsual[k]).coerceAtLeast(0f)
+            bandUsual[k] += (l - bandUsual[k]) * (if (l > bandUsual[k]) upK else downK)
+            bandSlow[k] += (max(l, top - 40f) - bandSlow[k]) * slowK
+            val begins = (1f - kotlin.math.exp(-pow(over / BEGIN_DB, BEGIN_CURVE))) * min(1f, body / 0.2f)
+            out[k] = part[0] * pow(body, LASTING_CURVE) + part[1] * begins
         }
         fresh = false
         // the meter: -48 dB … 0 dB as 0 … 1, the RMS and the peak of each channel
@@ -446,7 +419,8 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
         synchronized(shown) {
             val slot = (written % KEEP).toInt()
             newBands.copyInto(bands[slot])
-            newTosses.copyInto(tosses[slot])
+            bandSlow.copyInto(slows[slot])
+            louds[slot] = db(all)
             newMeter.copyInto(meters[slot])
             newWave.copyInto(waves[slot])
             times[slot] = at
@@ -504,11 +478,16 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
         return if (best < 0 || nowUs - bestUs > 400_000) -1 else best
     }
 
+    /** How loud all the sound is at the place the last [now] told (dB). */
+    @Volatile var loud = -120f
+        private set
+
     /**
-     * The bands heard now, between two pictures a mix of both: what lasts of the sound (into [into]) and
-     * how much higher the hits of this moment throw each band (into [thrown]); false when there is nothing fresh.
+     * The bands heard now, between two pictures a mix of both (into [into]), and how loud each of them has
+     * been over the last seconds (dB, into [slow]); false when there is nothing fresh. The bands go from 0 to
+     * about 1, now and then a little higher: whoever draws them fits them to the height.
      */
-    fun now(into: FloatArray, thrown: FloatArray): Boolean = synchronized(shown) {
+    fun now(into: FloatArray, slow: FloatArray): Boolean = synchronized(shown) {
         val best = heardNow(AHEAD_US)
         if (best < 0) return false
         val next = (best + 1) % KEEP
@@ -516,11 +495,9 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
         val b = times[next]
         // the next picture is there already when the sound of it was decoded
         val f = if (b > a && b - a < 40_000) ((placeUs - a).toFloat() / (b - a)).coerceIn(0f, 1f) else 0f
-        for (k in 0 until BANDS) {
-            into[k] = bands[best][k] * (1 - f) + bands[next][k] * f
-            // the hit itself is not blurred between two pictures: the stronger of the two
-            thrown[k] = if (f > 0f) max(tosses[best][k], tosses[next][k] * f) else tosses[best][k]
-        }
+        for (k in 0 until BANDS) into[k] = bands[best][k] * (1 - f) + bands[next][k] * f
+        slows[best].copyInto(slow)
+        loud = louds[best]
         true
     }
 

@@ -277,10 +277,6 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
             react = settings.visualizerReact,
             sensitivity = settings.visualizerSensitivity,
             fall = settings.visualizerFall,
-            move = settings.visualizerMotion,
-            bounce = settings.visualizerBounce,
-            ripple = settings.visualizerRipple,
-            squash = settings.visualizerSquash,
             flare = settings.visualizerFlare,
             flareStrength = settings.visualizerFlareStrength,
             flareLook = FlareLook(
@@ -303,7 +299,11 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
         ) { lyricsNow ->
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (lyricsNow) {
-                LyricsPanel(t, st.speed) { pos.longValue }
+                // a tap on an empty place goes back to the cover, as a tap on the cover opens the lyrics
+                Box(
+                    Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { if (!LyricsGuide.adjusting) showLyrics = false } },
+                    contentAlignment = Alignment.Center,
+                ) { LyricsPanel(t, st.speed, onEmpty = { showLyrics = false }) { pos.longValue } }
             } else if (ring) {
                 visualizer(Modifier.fillMaxSize())
                 Box(Modifier.fillMaxSize(RING_COVER), contentAlignment = Alignment.Center) {
@@ -315,8 +315,11 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
         }
         }
     }
+    // the lines of the song made bigger get the room for two rows of them
+    val visualizerHeight = if (settings.visualizerStyle != app.malachite.player.data.VisualizerStyle.LYRICS) settings.visualizerHeightDp.coerceIn(48, 200).dp
+        else with(androidx.compose.ui.platform.LocalDensity.current) { maxOf(settings.visualizerHeightDp.coerceIn(48, 320).dp, (smallLyricsSize(settings) * settings.lyricsFont.size * 2.6f).sp.toDp() + 34.dp) }
     val bars: @Composable () -> Unit = {
-        if (visualizerOn && !ring) visualizer(Modifier.fillMaxWidth().height(settings.visualizerHeightDp.coerceIn(48, 200).dp).padding(top = 8.dp))
+        if (visualizerOn && !ring) visualizer(Modifier.fillMaxWidth().height(visualizerHeight).padding(top = 8.dp))
     }
     // the artist's name and the heart flow with the buttons below (they stood in one colour among them)
     val title: @Composable (Int) -> Unit = { lines -> app.malachite.player.ui.theme.FlowAccent(settings.shimmerTitle ?: settings.shimmerPlay) {
@@ -424,7 +427,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                     // so everything down to the bottom buttons fits without being cut
                     // too low a window (a 2×1 one on a phone): no bars, so the bottom buttons fit
                     if (visualizerOn && !ring && roomHeight >= 420.dp) {
-                        visualizer(Modifier.fillMaxWidth().height(minOf(settings.visualizerHeightDp.coerceIn(48, 200).dp, roomHeight * 0.2f)).padding(top = 4.dp))
+                        visualizer(Modifier.fillMaxWidth().height(minOf(visualizerHeight, roomHeight * (if (settings.visualizerStyle == app.malachite.player.data.VisualizerStyle.LYRICS) 0.3f else 0.2f))).padding(top = 4.dp))
                     }
                     title(2)
                     seek()
@@ -1332,6 +1335,10 @@ private fun rememberSyncedLyrics(t: TrackInfo): SongLyrics {
     return kept
 }
 
+/** The letters of the lines in the visualizer's place (sp): smaller than in the full lyrics, or as much bigger as set. */
+private fun smallLyricsSize(s: app.malachite.player.data.AppSettings): Int =
+    (s.lyricsFontSize * 0.72f * s.visualizerLyricsSize.coerceIn(0.5f, 2.5f)).toInt().coerceIn(10, 72)
+
 /**
  * The lyrics in the visualizer's place: the very lines of the full lyrics (their font, colours, the
  * way they are filled, softened and moved), only smaller. A tap opens the full ones.
@@ -1340,10 +1347,11 @@ private fun rememberSyncedLyrics(t: TrackInfo): SongLyrics {
 private fun MiniLyrics(t: TrackInfo, lyrics: app.malachite.core.lyrics.Lyrics, speed: Float, modifier: Modifier, position: () -> Long, open: () -> Unit) {
     val settings by MalachiteApp.graph.settings.state.collectAsState()
     val family = remember(settings.lyricsFont, settings.lyricsFontFile) { app.malachite.player.ui.theme.fontFamily(settings.lyricsFont, settings.lyricsFontFile) }
-    // smaller than the full ones, so the line being sung (often of two rows) and its neighbours fit
-    val look = remember(settings) { settings.copy(lyricsFontSize = (settings.lyricsFontSize * 0.72f).toInt().coerceIn(13, 30), lyricsAnchorShift = 0f) }
+    // so that the line being sung (often of two rows) and its neighbours fit; as much bigger as set
+    val look = remember(settings) { settings.copy(lyricsFontSize = smallLyricsSize(settings), lyricsAnchorShift = 0f) }
     // a tap between the lines or on the note opens the full lyrics too
     Box(modifier.fillMaxWidth().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClickLabel = tr("Показать текст"), onClick = open)) {
-        LyricsLines(t, lyrics, speed, position, look, family, small = open)
+        if (settings.visualizerLyricsCome == app.malachite.player.data.LyricsCome.SCROLL) LyricsLines(t, lyrics, speed, position, look, family, small = open, around = settings.visualizerLyricsAround)
+        else FlyingLyrics(t, lyrics, speed, position, look, family, settings.visualizerLyricsCome, open)
     }
 }

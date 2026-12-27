@@ -29,7 +29,7 @@ object FrameWatch {
 
     /** The detailed log is on: other parts add their own details (player events, timings). */
     val isOn: Boolean get() = on
-    private var window: Window? = null
+    @Volatile private var window: Window? = null
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
     private var listener: Window.OnFrameMetricsAvailableListener? = null
@@ -295,6 +295,9 @@ object FrameWatch {
         val main = Looper.getMainLooper().thread
         try {
             while (!me.isInterrupted) {
+                // nothing of the app is on the screen: no one waits for its main thread, and looking at it
+                // three hundred times a second only warmed the phone while the music played
+                if (window == null) { Thread.sleep(300); samples.clear(); ended.clear(); continue }
                 val start = taskStart
                 val seq = taskSeq
                 if (start > 0 && SystemClock.uptimeMillis() - start >= SAMPLE_AFTER_MS) {

@@ -4717,9 +4717,6 @@ Strongest right, weaker left
 Расположение
 Arrangement
 
-«Сильные…» расставляют полосы не по частоте, а по силе звука в эту секунду: самые громкие собираются в середине или с одного края.
-"Strongest…" arranges the bars not by frequency but by how loud they are this second: the loudest gather in the middle or at one edge.
-
 Появление и исчезание
 Appearing and fading
 
@@ -5281,9 +5278,6 @@ Choose all found
 Что показывать
 What to show
 
-Весь звук — как раньше: протяжный голос и подложка тоже держат полосы. Баланс — у каждой полосы свой размах, а удары добавляются сверху: подходит к песням с голосом. Ритм — почти только удары: полосы прыгают в такт и падают между ударами.
-All the sound — as before: a held voice and pads hold the bars up too. Balance — every band has its own range and the hits are added on top: suits songs with singing. Rhythm — almost only the hits: the bars jump on the beat and fall in between.
-
 Чувствительность
 Sensitivity
 
@@ -5358,9 +5352,6 @@ Favourites first
 
 Ничего не подходит под выбранные фильтры
 Nothing matches the chosen filters
-
-Полосы — со свечением, отражением и «шапочками», которые ненадолго задерживаются на самой высокой точке. Светодиоды — как индикатор на пульте. Волна — плавная, отражённая от середины. Горы — залитый график частот. Точки — круглые огоньки. Осциллограф — сама звуковая волна, а не частоты. Пульс — громкость последних секунд бежит справа налево, удары видны всплесками. Круг — полосы расходятся лучами от круга, который дышит с басом; он занимает всё место между обложкой и названием. Вокруг обложки — те же лучи расходятся от самой обложки, она становится круглой.
-Bars — with a glow, a reflection and caps that rest at the highest point for a moment. LEDs — like the meter of a mixing desk. Wave — smooth, mirrored around its middle. Mountains — a filled graph of the frequencies. Dots — round lights. Oscilloscope — the sound wave itself, not the frequencies. Pulse — the loudness of the last seconds runs from right to left, beats show as spikes. Circle — the bars shoot out like rays from a circle that breathes with the bass; it takes all the room between the cover and the title. Around the cover — the same rays shoot out from the cover itself, which becomes round.
 
 Одна сортировка и фильтры везде
 One sorting and filters everywhere
@@ -6715,23 +6706,11 @@ Adding songs: {} of {}
 По одной строке. Пометки [Припев], (Куплет), «Текст песни…» удаляются автоматически.
 One line each. Marks such as [Chorus], (Verse), «Lyrics of…» are removed by themselves.
 
-Подпрыгивает
-Bounces
-
-Взлетает и падает
-Rises and falls
-
 Отпустите — поищу новые песни
 Let go to look for new songs
 
 Плеер показывает только песни из главной папки. Новые песни на телефоне он находит сам по расписанию; найти сразу — потяните список песен вниз, пока точки не закружатся, и отпустите. То же делает Настройки → «Главная папка и новые песни» → «Найти сейчас». Голосовые, записи и рингтоны не добавляются никогда.
 The player shows only the songs in the main folder. It finds new songs on the phone by itself on a schedule; to find them right away, pull the list of songs down until the dots whirl and let go. Settings → «Main folder and new songs» → «Find now» does the same. Voice messages, recordings and ringtones are never added.
-
-Визуализатор подпрыгивает
-The visualizer bounces
-
-Каждый удар подбрасывает полосы: они взлетают, падают и ещё раз подскакивают, соседние тянутся следом, как волна. Прыгучесть, рябь и мягкость настраиваются в Настройки → «Воспроизведение»; там же можно вернуть прежнее движение.
-Every beat throws the bars up: they fly, fall and hop once more, and the ones beside them follow like a wave. Bounce, ripple and softness are set in Settings → «Playback»; the movement as it was is there too.
 
 Точки вместо стрелки
 Dots instead of the arrow
@@ -6775,23 +6754,56 @@ already in the player
 Известные шрифты…
 Well-known fonts…
 
-Движение
-Movement
-
-Подпрыгивает — каждый удар подбрасывает полосы тем выше, чем он сильнее: они взлетают, зависают, падают и подскакивают ещё раз, а толчок расходится по соседям. Взлетает и падает — как раньше: сразу вверх, потом вниз.
-Bounces: every beat throws the bars up, the stronger the higher; they fly, hang for a moment, fall and hop once more, and the push spreads to their neighbours. Rises and falls: as before, up at once and then down.
-
-Прыгучесть
-Bounce
-
-Рябь по соседям
-Ripple to the neighbours
-
-Мягкие
-Soft
-
-В полёте полосы вытягиваются, при приземлении чуть сплющиваются
-The bars stretch in flight and flatten a little as they land
-
 Нашлись новые песни: {}
 New songs found: {}
+
+Листаются
+Scroll by
+
+Прилетают снизу
+Fly in from below
+
+Прилетают с боков
+Fly in from the sides
+
+Прилетают с разных сторон
+Fly in from all around
+
+Как приходят строки
+How the lines come
+
+Соседние строки
+Lines around
+
+Размытые строки сверху и снизу от той, что поётся
+The blurred lines above and below the one being sung
+
+Шрифт, цвета и закрашивание — как в большом тексте. Строка, которой не хватает места, пишется мельче. Если у песни нет текста по времени, вместо строк идёт волна — настройки ниже для неё.
+The font, the colours and the way the words are filled are those of the full lyrics. A line that lacks room is written smaller. A song without timed lyrics shows a wave instead of lines; the settings below are for it.
+
+Визуализатор слышит всё
+The visualizer hears everything
+
+Каждый громкий звук поднимает картинку — в любой песне и каким бы инструментом его ни играли. Вид прежний, но ровнее: без одинокого пика в середине и мелочи по бокам. Прыжков больше нет.
+Every loud sound lifts the picture, in any song and whatever instrument plays it. The look is the same, only smoother: no lone peak in the middle with tiny ones beside it. No more jumping.
+
+Строки песни: крупнее и прилетают
+Song lines: bigger, and flying in
+
+У вида визуализатора «Строки песни» теперь есть размер строк и выбор, как они приходят: листаются, прилетают снизу, с боков или с разных сторон. Размытые соседние строки можно убрать.
+The visualizer's look «Song lines» now has a size for its lines and a choice of how they come: they scroll by, or fly in from below, from the sides or from all around. The blurred lines around can be taken away.
+
+Назад к обложке одним касанием
+Back to the cover with one tap
+
+Нажмите в тексте песни на пустое место, мимо слов, — вернётся обложка. Нажатие на саму строку, как и раньше, включает песню с неё.
+Tap an empty place in the lyrics, beside the words, and the cover comes back. A tap on a line itself plays the song from there, as before.
+
+Полосы — со свечением, отражением и «шапочками», которые ненадолго задерживаются на самой высокой точке. Светодиоды — как индикатор на пульте. Волна — плавная, отражённая от середины. Горы — залитый график частот. Точки — круглые огоньки. Осциллограф — сама звуковая волна, а не частоты. Пульс — громкость последних секунд бежит справа налево, удары видны всплесками. Круг — полосы расходятся лучами от круга, который дышит с басом; он занимает всё место между обложкой и названием. Вокруг обложки — те же лучи расходятся от самой обложки, она становится круглой. Строки песни — вместо полос та строка, что сейчас поётся.
+Bars — with a glow, a reflection and caps that rest at the highest point for a moment. LEDs — like the meter of a mixing desk. Wave — smooth, mirrored around its middle. Mountains — a filled graph of the frequencies. Dots — round lights. Oscilloscope — the sound wave itself, not the frequencies. Pulse — the loudness of the last seconds runs from right to left, beats show as spikes. Circle — the bars shoot out like rays from a circle that breathes with the bass; it takes all the room between the cover and the title. Around the cover — the same rays shoot out from the cover itself, which becomes round. Song lines: the line being sung now instead of bars.
+
+Ритм — начала звуков: любой громкий звук, какой бы инструмент его ни играл, поднимает полосы, и они падают до следующего. Весь звук — протяжный голос и подложка тоже держат полосы. Баланс — и то и другое.
+Rhythm: the beginnings of sounds. Any loud sound, whatever instrument plays it, lifts the bars, and they fall until the next one. All the sound: a long-held voice and a pad hold the bars up too. Balance: both.
+
+«Сильные…» расставляют полосы не по частоте, а по громкости за последние секунды: самые громкие собираются в середине или с одного края ровным холмом.
+«Strong…» places the bars not by frequency but by how loud they have been over the last seconds: the loudest gather in the middle or at one side as an even hill.

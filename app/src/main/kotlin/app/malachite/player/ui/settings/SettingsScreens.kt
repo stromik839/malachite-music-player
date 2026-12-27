@@ -691,7 +691,22 @@ fun SettingsPlaybackScreen() {
                         FilterChip(s.visualizerStyle == v, { up { it.copy(visualizerStyle = v) } }, label = { Text(v.title) })
                     }
                 }
-                Hint(tr("Полосы — со свечением, отражением и «шапочками», которые ненадолго задерживаются на самой высокой точке. Светодиоды — как индикатор на пульте. Волна — плавная, отражённая от середины. Горы — залитый график частот. Точки — круглые огоньки. Осциллограф — сама звуковая волна, а не частоты. Пульс — громкость последних секунд бежит справа налево, удары видны всплесками. Круг — полосы расходятся лучами от круга, который дышит с басом; он занимает всё место между обложкой и названием. Вокруг обложки — те же лучи расходятся от самой обложки, она становится круглой."))
+                Hint(tr("Полосы — со свечением, отражением и «шапочками», которые ненадолго задерживаются на самой высокой точке. Светодиоды — как индикатор на пульте. Волна — плавная, отражённая от середины. Горы — залитый график частот. Точки — круглые огоньки. Осциллограф — сама звуковая волна, а не частоты. Пульс — громкость последних секунд бежит справа налево, удары видны всплесками. Круг — полосы расходятся лучами от круга, который дышит с басом; он занимает всё место между обложкой и названием. Вокруг обложки — те же лучи расходятся от самой обложки, она становится круглой. Строки песни — вместо полос та строка, что сейчас поётся."))
+                val lines = s.visualizerStyle == app.malachite.player.data.VisualizerStyle.LYRICS
+                if (lines) {
+                    SliderRow(
+                        tr("Размер строк"), s.visualizerLyricsSize, 0.5f..2.5f, { tr("%d %%").format((it * 100).toInt()) },
+                    ) { v -> up { it.copy(visualizerLyricsSize = (v * 20).toInt() / 20f) } }
+                    Text(tr("Как приходят строки"), style = MaterialTheme.typography.bodyLarge)
+                    Chips {
+                        app.malachite.player.data.LyricsCome.entries.forEach { c ->
+                            FilterChip(s.visualizerLyricsCome == c, { up { it.copy(visualizerLyricsCome = c) } }, label = { Text(c.title) })
+                        }
+                    }
+                    if (s.visualizerLyricsCome == app.malachite.player.data.LyricsCome.SCROLL)
+                        SwitchRow(tr("Соседние строки"), s.visualizerLyricsAround, tr("Размытые строки сверху и снизу от той, что поётся")) { v -> up { it.copy(visualizerLyricsAround = v) } }
+                    Hint(tr("Шрифт, цвета и закрашивание — как в большом тексте. Строка, которой не хватает места, пишется мельче. Если у песни нет текста по времени, вместо строк идёт волна — настройки ниже для неё."))
+                }
                 if (s.visualizerStyle != app.malachite.player.data.VisualizerStyle.SCOPE && s.visualizerStyle != app.malachite.player.data.VisualizerStyle.PULSE) {
                     Text(tr("Что показывать"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
                     Chips {
@@ -699,23 +714,10 @@ fun SettingsPlaybackScreen() {
                             FilterChip(s.visualizerReact == r, { up { it.copy(visualizerReact = r) } }, label = { Text(r.title) })
                         }
                     }
-                    Hint(tr("Весь звук — как раньше: протяжный голос и подложка тоже держат полосы. Баланс — у каждой полосы свой размах, а удары добавляются сверху: подходит к песням с голосом. Ритм — почти только удары: полосы прыгают в такт и падают между ударами."))
+                    Hint(tr("Ритм — начала звуков: любой громкий звук, какой бы инструмент его ни играл, поднимает полосы, и они падают до следующего. Весь звук — протяжный голос и подложка тоже держат полосы. Баланс — и то и другое."))
                     SliderRow(
                         tr("Чувствительность"), s.visualizerSensitivity, 0.5f..2f, { tr("%d %%").format((it * 100).toInt()) },
                     ) { v -> up { it.copy(visualizerSensitivity = (v * 20).toInt() / 20f) } }
-                    Text(tr("Движение"), style = MaterialTheme.typography.bodyLarge)
-                    Chips {
-                        app.malachite.player.data.VisualizerMotion.entries.forEach { m ->
-                            FilterChip(s.visualizerMotion == m, { up { it.copy(visualizerMotion = m) } }, label = { Text(m.title) })
-                        }
-                    }
-                    Hint(tr("Подпрыгивает — каждый удар подбрасывает полосы тем выше, чем он сильнее: они взлетают, зависают, падают и подскакивают ещё раз, а толчок расходится по соседям. Взлетает и падает — как раньше: сразу вверх, потом вниз."))
-                    if (s.visualizerMotion == app.malachite.player.data.VisualizerMotion.JUMP) {
-                        fun share(v: Float) = tr("%d %%").format((v * 100).toInt())
-                        SliderRow(tr("Прыгучесть"), s.visualizerBounce, 0f..1f, { share(it) }) { v -> up { it.copy(visualizerBounce = (v * 20).toInt() / 20f) } }
-                        SliderRow(tr("Рябь по соседям"), s.visualizerRipple, 0f..1f, { share(it) }) { v -> up { it.copy(visualizerRipple = (v * 20).toInt() / 20f) } }
-                        SwitchRow(tr("Мягкие"), s.visualizerSquash, tr("В полёте полосы вытягиваются, при приземлении чуть сплющиваются")) { v -> up { it.copy(visualizerSquash = v) } }
-                    }
                     SliderRow(
                         tr("Скорость падения"), s.visualizerFall, 0.4f..2.5f,
                         { v -> when { v < 0.8f -> tr("медленно"); v > 1.4f -> tr("быстро"); else -> tr("обычно") } },
@@ -753,9 +755,10 @@ fun SettingsPlaybackScreen() {
                         }
                     }
                 }
+                val highest = if (lines) 288f else 192f
                 SliderRow(
-                    tr("Высота"), s.visualizerHeightDp.toFloat(), 64f..160f, { tr("${it.toInt()} dp") }, steps = 5,
-                ) { v -> up { it.copy(visualizerHeightDp = v.toInt()) } }
+                    tr("Высота"), s.visualizerHeightDp.toFloat().coerceAtMost(highest), 64f..highest, { tr("${it.toInt()} dp") }, steps = ((highest - 64f) / 16f).toInt() - 1,
+                ) { v -> up { it.copy(visualizerHeightDp = kotlin.math.round(v).toInt()) } }
                 val byBands = s.visualizerStyle != app.malachite.player.data.VisualizerStyle.SCOPE && s.visualizerStyle != app.malachite.player.data.VisualizerStyle.PULSE
                 if (byBands) {
                     Text(tr("Расположение"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 6.dp))
@@ -764,7 +767,7 @@ fun SettingsPlaybackScreen() {
                             FilterChip(s.visualizerOrder == o, { up { it.copy(visualizerOrder = o) } }, label = { Text(o.title) })
                         }
                     }
-                    Hint(tr("«Сильные…» расставляют полосы не по частоте, а по силе звука в эту секунду: самые громкие собираются в середине или с одного края."))
+                    Hint(tr("«Сильные…» расставляют полосы не по частоте, а по громкости за последние секунды: самые громкие собираются в середине или с одного края ровным холмом."))
                 }
                 SliderRow(
                     tr("Появление и исчезание"), s.visualizerFadeMs / 1000f, 0.1f..3f, { tr("%.1f с").format(it) },

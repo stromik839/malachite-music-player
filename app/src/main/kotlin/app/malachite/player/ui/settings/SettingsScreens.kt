@@ -71,6 +71,9 @@ import app.malachite.player.data.AccentPreset
 import app.malachite.player.data.FontChoice
 import app.malachite.player.data.FontPlace
 import app.malachite.player.data.manyFonts
+import app.malachite.player.data.widgetLyricLook
+import app.malachite.player.data.greyMatters
+import app.malachite.player.data.coversColour
 import app.malachite.player.data.LyricsAlign
 import app.malachite.player.data.NavPosition
 import app.malachite.player.data.PartStyle
@@ -164,7 +167,8 @@ fun SettingsAppearanceScreen() {
             }
             Hint(tr("Авто: русский, если язык телефона русский, иначе английский. После смены языка плеер перезапустится (музыка остановится)."))
         }
-        Group(tr("Графики статистики")) {
+        // (seen on the tab of the statistics only)
+        if (Tab.STATS in s.tabs) Group(tr("Графики статистики")) {
             app.malachite.player.ui.screens.ChartStyleChips(s.statsChart) { v -> up { it.copy(statsChart = v) } }
             app.malachite.player.ui.screens.ChartPreview(s.statsChart)
             Hint(tr("Как рисуются графики на вкладке «Статистика»: время по дням, по часам и сравнение недель. Календарь и ритм недели всегда плитками"))
@@ -188,7 +192,7 @@ fun SettingsAppearanceScreen() {
             ) { v -> up { it.copy(coverColorsEverywhere = v) } }
         }
         // (only while something takes its colours from the cover)
-        if (s.coverColorsInPlayer || s.coverColorsEverywhere) Group(tr("Акцент из обложки")) {
+        if (s.coversColour || (s.widget.useCoverColors && remember { WidgetUpdater.hasWidgets(context) })) Group(tr("Акцент из обложки")) {
             RadioRow(tr("Цвет, которого больше всего"), s.coverPick, app.malachite.player.data.CoverPick.MOST) { v -> up { it.copy(coverPick = v) } }
             RadioRow(tr("Самый яркий цвет"), s.coverPick, app.malachite.player.data.CoverPick.VIVID) { v -> up { it.copy(coverPick = v) } }
             RadioRow(tr("Спокойный цвет"), s.coverPick, app.malachite.player.data.CoverPick.SOFT) { v -> up { it.copy(coverPick = v) } }
@@ -196,25 +200,25 @@ fun SettingsAppearanceScreen() {
         Group(tr("Переливание цветов")) {
             Hint(tr("Весь элемент вместе со значками плавно меняет цвет. «Подобранные» — ближайшие к акценту оттенки: красный → оранжевый и розовый, синий → голубой и бирюзовый. «Радуга» — по всему кругу цветов. «Поток» — несколько цветов сразу текут по элементу."))
             @Composable
-            fun ShimmerRow(title: String, mode: app.malachite.player.data.ShimmerMode, set: (app.malachite.player.data.ShimmerMode) -> Unit) {
+            fun ShimmerRow(title: String, mode: app.malachite.player.data.ShimmerMode, /** Whether the part can be drawn with several colours at once. */ flows: Boolean = true, set: (app.malachite.player.data.ShimmerMode) -> Unit) {
                 Text(title, style = MaterialTheme.typography.bodyLarge)
+                val now = if (!flows && mode == app.malachite.player.data.ShimmerMode.FLOW) app.malachite.player.data.ShimmerMode.OFF else mode
                 Chips {
                     listOf(
                         app.malachite.player.data.ShimmerMode.OFF to tr("Нет"),
                         app.malachite.player.data.ShimmerMode.HARMONY to tr("Подобранные"),
                         app.malachite.player.data.ShimmerMode.RAINBOW to tr("Радуга"),
                         app.malachite.player.data.ShimmerMode.FLOW to tr("Поток"),
-                    ).forEach { (m, label) -> app.malachite.player.ui.components.FilterChip(mode == m, { set(m) }, label = { Text(label) }) }
+                    ).filter { flows || it.first != app.malachite.player.data.ShimmerMode.FLOW }
+                        .forEach { (m, label) -> app.malachite.player.ui.components.FilterChip(now == m, { set(m) }, label = { Text(label) }) }
                 }
             }
             ShimmerRow(tr("Полоса перемотки"), s.shimmerSeek) { m -> up { it.copy(shimmerSeek = m) } }
             ShimmerRow(tr("Кнопки плеера"), s.shimmerPlay) { m -> up { it.copy(shimmerPlay = m) } }
-            ShimmerRow(tr("Исполнитель и сердечко"), s.shimmerTitle ?: s.shimmerPlay) { m -> up { it.copy(shimmerTitle = m) } }
+            ShimmerRow(tr("Исполнитель и сердечко"), s.shimmerTitle ?: s.shimmerPlay, flows = false) { m -> up { it.copy(shimmerTitle = m) } }
             ShimmerRow(tr("Таблетка вкладок"), s.shimmerTabs) { m -> up { it.copy(shimmerTabs = m) } }
-            if (s.visualizer) ShimmerRow(tr("Визуализатор"), s.shimmerVisualizer) { m -> up { it.copy(shimmerVisualizer = m) } }
-            // a grey cover asks for a tint only where colours are made from its own
-            val flows = listOf(s.shimmerSeek, s.shimmerPlay, s.shimmerTitle ?: s.shimmerPlay, s.shimmerTabs, s.shimmerVisualizer).any { it != app.malachite.player.data.ShimmerMode.OFF }
-            if (flows || (s.visualizer && s.visualizerFlare && s.visualizerFlareColor == app.malachite.player.data.FlareColor.OPPOSITE)) {
+            if (s.visualizer) ShimmerRow(tr("Визуализатор"), s.shimmerVisualizer, flows = false) { m -> up { it.copy(shimmerVisualizer = m) } }
+            if (s.greyMatters) {
                 Text(tr("Серые и белые обложки"), style = MaterialTheme.typography.bodyLarge)
                 Hint(tr("У чёрно-белой обложки своего цвета нет: переливание и вспышка визуализатора берут холодные или тёплые оттенки"))
                 Chips {
@@ -233,6 +237,13 @@ fun SettingsAppearanceScreen() {
             RadioRow(tr("Как в системе"), s.themeMode, ThemeMode.SYSTEM) { v -> up { it.copy(themeMode = v) } }
         }
         Group(tr("Цвет акцента")) {
+            // with the covers' colours everywhere these are only for what has no cover: out of the way until asked for
+            var spare by rememberSaveable { mutableStateOf(false) }
+            if (s.coverColorsEverywhere) {
+                Hint(tr("Сейчас цвета берутся из обложки («Цвета из обложки везде»). Свои — только для песен без обложки и когда ничего не играет."))
+                TextButton(onClick = { spare = !spare }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text(if (spare) tr("Скрыть свои цвета") else tr("Настроить свои цвета")) }
+                if (!spare) return@Group
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 AccentPreset.entries.filter { it != AccentPreset.CUSTOM }.forEach { p ->
                     ColorDot(Color(p.argb.toInt()), s.accent == p) { up { it.copy(accent = p) } }
@@ -288,7 +299,8 @@ fun SettingsAppearanceScreen() {
                     "значок сам окрашивается в цвета обоев — для этого у него есть одноцветный вариант."),
             )
         }
-        Group(tr("Экран открытой песни")) {
+        // (with the covers' colours everywhere the song screen has them too)
+        if (!s.coverColorsEverywhere) Group(tr("Экран открытой песни")) {
             SwitchRow(tr("Цвета из обложки"), s.coverColorsInPlayer, tr("Выключите, чтобы и там была тема из настроек")) { v -> up { it.copy(coverColorsInPlayer = v) } }
         }
         Group(tr("Шрифты")) {
@@ -340,9 +352,6 @@ fun SyncedLyricsLook(s: app.malachite.player.data.AppSettings, up: ((app.malachi
         Chips {
             app.malachite.player.data.LyricsPass.entries.forEach { p -> FilterChip(s.lyricsPass == p, { up { it.copy(lyricsPass = p) } }, label = { Text(p.title) }) }
         }
-        if (s.lyricsPass == app.malachite.player.data.LyricsPass.BLUR && android.os.Build.VERSION.SDK_INT < 31) {
-            Hint(tr("Размытие есть на Android 12 и новее; здесь строки просто тускнеют."))
-        }
         if (s.lyricsPass == app.malachite.player.data.LyricsPass.SHRINK) SwitchRow(tr("Увеличивать текущую строку"), s.lyricsScaleActive) { v -> up { it.copy(lyricsScaleActive = v) } }
         Hint(tr("Нота в проигрышах — где играет только музыка, во вступлении и между куплетами"))
         Chips {
@@ -357,7 +366,8 @@ fun SyncedLyricsLook(s: app.malachite.player.data.AppSettings, up: ((app.malachi
         )
         SliderRow(tr("Яркость остальных строк"), s.lyricsInactiveAlpha, 0.15f..0.9f, { "%.0f%%".format(it * 100) }) { v -> up { it.copy(lyricsInactiveAlpha = v) } }
         ColorSetting(tr("Цвет спетых слов (по умолчанию — акцент)"), s.lyricsSungColor) { c -> up { it.copy(lyricsSungColor = c) } }
-        ColorSetting(tr("Цвет текущей строки (по умолчанию — цвет текста)"), s.lyricsActiveColor) { c -> up { it.copy(lyricsActiveColor = c) } }
+        // (a line lit up as a whole has the colour of the sung words at once)
+        if (s.lyricsWordFill != app.malachite.player.data.WordFill.LINE) ColorSetting(tr("Цвет текущей строки (по умолчанию — цвет текста)"), s.lyricsActiveColor) { c -> up { it.copy(lyricsActiveColor = c) } }
     }
     Group(tr("Любимые строки")) {
         Hint(tr("Удерживайте строку в тексте песни, чтобы отметить её как любимую; ещё раз — чтобы снять отметку. Отметка видна и в виджете."))
@@ -390,7 +400,8 @@ fun SettingsMenuScreen() {
                 app.malachite.player.data.WideNav.entries.forEach { w -> FilterChip(s.navWide == w, { up { it.copy(navWide = w) } }, label = { Text(w.title) }) }
             }
             SwitchRow(tr("Мини-плеер над содержимым"), s.miniPlayerOnTop, tr("Иначе — под содержимым, рядом с панелью")) { v -> up { it.copy(miniPlayerOnTop = v) } }
-            SwitchRow(
+            // (at the side already, it has nowhere to go)
+            if (s.navPosition == NavPosition.BOTTOM || s.navPosition == NavPosition.TOP) SwitchRow(
                 tr("На широком экране — сбоку сама"), s.navAuto,
                 tr("Планшет, ноутбук или телефон на боку: панель встаёт слева, чтобы не отнимать высоту"),
             ) { v -> up { it.copy(navAuto = v) } }
@@ -398,8 +409,15 @@ fun SettingsMenuScreen() {
                 tr("Переключать вкладки, ведя пальцем"), s.tabSlide,
                 tr("Задержите палец на панели вкладок — подсветка поднимется и поедет за пальцем; отпустите над нужной вкладкой. Обычное нажатие работает как раньше"),
             ) { v -> up { it.copy(tabSlide = v) } }
-            if (s.tabSlide) {
-                // the pill is taken at once now; how it feels on its way instead
+            // the pill glides after a tap too: how it does is there whenever it moves
+            val glides = s.animations && s.tabSlideAnim != app.malachite.player.data.TabSlideAnim.NONE
+            if (s.animations) {
+                Hint(tr("Как подсветка доезжает до вкладки"))
+                Chips {
+                    app.malachite.player.data.TabSlideAnim.entries.forEach { a -> FilterChip(s.tabSlideAnim == a, { up { it.copy(tabSlideAnim = a) } }, label = { Text(a.title) }) }
+                }
+            }
+            if (s.tabSlide || glides) {
                 Text(tr("Желе таблетки"), style = MaterialTheme.typography.bodyLarge)
                 Chips {
                     listOf(
@@ -412,12 +430,10 @@ fun SettingsMenuScreen() {
                     SliderRow(tr("Сила желе"), s.tabJellyStrength, 0.2f..2.5f, { tr("%d %%").format((it * 100).toInt()) }) { v -> up { it.copy(tabJellyStrength = (v * 10).toInt() / 10f) } }
                     SwitchRow(tr("Панель тоже пружинит"), s.tabPanelGives, tr("Когда таблетку тянут за край или быстро ведут, сама панель чуть поддаётся и возвращается")) { v -> up { it.copy(tabPanelGives = v) } }
                 }
-                Hint(tr("Как подсветка доезжает до вкладки"))
-                Chips {
-                    app.malachite.player.data.TabSlideAnim.entries.forEach { a -> FilterChip(s.tabSlideAnim == a, { up { it.copy(tabSlideAnim = a) } }, label = { Text(a.title) }) }
-                }
             }
-            SwitchRow(
+            // (a screen that has only its 60 Hz has nothing to be asked for)
+            val view = androidx.compose.ui.platform.LocalView.current
+            if (remember(view) { view.display?.supportedModes.orEmpty().any { it.refreshRate > 65f } }) SwitchRow(
                 tr("Самая высокая частота экрана"), s.highRefreshRate,
                 tr("Просить у телефона 90 или 120 Гц, пока плеер открыт: анимации и текст плавнее. Некоторые телефоны иначе держат приложения на 60 Гц"),
             ) { v -> up { it.copy(highRefreshRate = v) } }
@@ -444,7 +460,7 @@ fun SettingsMenuScreen() {
         PartEditor(tr("Панель вкладок"), s.navStyle) { v -> up { it.copy(navStyle = v) } }
         PartEditor(tr("Мини-плеер"), s.miniPlayerStyle) { v -> up { it.copy(miniPlayerStyle = v) } }
         PartEditor(tr("Верхняя строка"), s.topBarStyle) { v -> up { it.copy(topBarStyle = v) } }
-        Group(tr("Альбомы")) {
+        if (Tab.ALBUMS in s.tabs) Group(tr("Альбомы")) {
             SliderRow(tr("Колонок в сетке"), s.albumGridColumns.toFloat(), 1f..4f, { it.toInt().toString() }, steps = 2) { v -> up { it.copy(albumGridColumns = v.toInt()) } }
         }
     }
@@ -456,7 +472,9 @@ private fun PartEditor(title: String, style: PartStyle, onChange: (PartStyle) ->
     Group(title) {
         // (with the cover's colours or the frosted glass everywhere the parts have none of their own)
         if (!all.coverColorsEverywhere) ColorSetting(tr("Цвет"), style.color) { c -> onChange(style.copy(color = c)) }
-        SliderRow(tr("Непрозрачность"), style.alpha, 0f..1f, { "%.0f%%".format(it * 100) }) { v -> onChange(style.copy(alpha = v)) }
+        // through a frosted panel the cover has to be seen: more than this it never covers
+        val most = if (all.blur) 0.5f else if (style.blur) 0.72f else 1f
+        SliderRow(tr("Непрозрачность"), style.alpha.coerceAtMost(most), 0f..most, { "%.0f%%".format(it * 100) }) { v -> onChange(style.copy(alpha = v)) }
         SliderRow(tr("Размер"), style.scale, 0.7f..1.6f, { "%.0f%%".format(it * 100) }) { v -> onChange(style.copy(scale = v)) }
         if (!all.blur) SwitchRow(tr("Размытие (обложка за панелью)"), style.blur, tr("Матовое стекло из обложки текущей песни")) { v -> onChange(style.copy(blur = v)) }
     }
@@ -571,7 +589,8 @@ fun SettingsLibraryScreen() {
         Group(tr("Папка «Избранное»")) { app.malachite.player.ui.components.FavoritesFolderControls() }
         Group(tr("Сортировка и фильтры")) {
             Hint(tr("Над каждым списком — строка с порядком, «Сначала избранные» и фильтрами. Отмеченные списки помнят их и после выхода из приложения, остальные — только пока оно открыто: при следующем запуске они в обычном порядке и без фильтров."))
-            app.malachite.player.data.ListKind.entries.forEach { k ->
+            // the lists that are on the panel (the search and what opens inside a list are always there)
+            app.malachite.player.data.ListKind.entries.filter { it.tab == null || it.tab in s.tabs }.forEach { k ->
                 SwitchRow(k.title, k.key !in s.forgetViews) { on -> g.settings.rememberView(k, on) }
             }
             OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
@@ -669,9 +688,11 @@ fun SettingsPlaybackScreen() {
     fun up(f: (app.malachite.player.data.AppSettings) -> app.malachite.player.data.AppSettings) = g.settings.update(f)
     SettingsPage {
         Group(tr("Скорость и питч по умолчанию")) {
-            SliderRow(tr("Скорость"), s.speed, 0.25f..3f, { "%.2fx".format(it) }) { v -> up { it.copy(speed = v) }; g.player.restoreSpeed() }
-            SliderRow(tr("Питч"), s.pitchSemitones, -12f..12f, { tr("%+.1f полутона").format(it) }) { v -> up { it.copy(pitchSemitones = v) }; g.player.restoreSpeed() }
-            SwitchRow(tr("Питч следует за скоростью"), s.linkPitchToSpeed, tr("Как пластинка: быстрее — выше («nightcore»), медленнее — ниже («slowed»)")) { v -> up { it.copy(linkPitchToSpeed = v) } }
+            // a pitch that follows the speed is not set by hand
+            fun linked(it: app.malachite.player.data.AppSettings) = if (it.linkPitchToSpeed) it.copy(pitchSemitones = (12 * kotlin.math.log2(it.speed.toDouble())).toFloat().coerceIn(-12f, 12f)) else it
+            SliderRow(tr("Скорость"), s.speed, 0.25f..3f, { "%.2fx".format(it) }) { v -> up { linked(it.copy(speed = v)) }; g.player.restoreSpeed() }
+            if (!s.linkPitchToSpeed) SliderRow(tr("Питч"), s.pitchSemitones, -12f..12f, { tr("%+.1f полутона").format(it) }) { v -> up { it.copy(pitchSemitones = v) }; g.player.restoreSpeed() }
+            SwitchRow(tr("Питч следует за скоростью"), s.linkPitchToSpeed, tr("Как пластинка: быстрее — выше («nightcore»), медленнее — ниже («slowed»)")) { v -> up { linked(it.copy(linkPitchToSpeed = v)) }; g.player.restoreSpeed() }
             SwitchRow(tr("Запоминать скорость/питч для каждой песни"), s.rememberSpeedPerSong) { v -> up { it.copy(rememberSpeedPerSong = v) } }
         }
         Group(tr("Одинаковая громкость")) {
@@ -697,7 +718,8 @@ fun SettingsPlaybackScreen() {
             ) { v -> up { it.copy(reshuffle = v) } }
             SwitchRow(tr("Продолжать с того же места после перезапуска"), s.resumeLastSession) { v -> up { it.copy(resumeLastSession = v) } }
             SwitchRow(tr("Предлагать итоги"), s.recapRemind, tr("В конце месяца — итоги месяца, с 25 декабря — итоги года")) { v -> up { it.copy(recapRemind = v) } }
-            SwitchRow(
+            // (from Android 13 on the system paints it by itself)
+            if (android.os.Build.VERSION.SDK_INT < 33) SwitchRow(
                 tr("Цвета обложки в уведомлении"), s.notificationCoverColors,
                 tr("Там, где это умеет система. Изменение видно со следующей песни"),
             ) { v -> up { it.copy(notificationCoverColors = v) } }
@@ -743,9 +765,9 @@ private fun DislikedGroup() {
     val data by g.library.data.collectAsState()
     val tracks by g.library.tracks.collectAsState()
     val songs = remember(data, tracks) { tracks.filter { data.user(it.path).disliked } }
+    if (songs.isEmpty() && data.dislikedArtists.isEmpty()) return
     Group(tr("Не нравится")) {
         Hint(tr("Песни и исполнители с отметкой «Не нравится» не играют вперемешку и не попадают в умные плейлисты. Файлы остаются, нажатие на песню играет её как обычно. Отметить — в меню песни или на странице исполнителя (👎)."))
-        if (songs.isEmpty() && data.dislikedArtists.isEmpty()) Hint(tr("Пока ничего не отмечено."))
         data.dislikedArtists.values.sorted().forEach { name ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Исполнитель: $name"), Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -776,6 +798,7 @@ fun EqualizerScreen() {
         }
         Group(tr("Эквалайзер телефона")) {
             SwitchRow(tr("Включён"), enabled) { v -> AudioEffects.enabled = v; enabled = v }
+            if (!enabled) return@Group
             Chips {
                 AudioEffects.presets().forEachIndexed { i, p ->
                     FilterChip(false, { AudioEffects.usePreset(i); bands = AudioEffects.bands() }, label = { Text(p) })
@@ -833,7 +856,9 @@ fun SettingsWidgetsScreen() {
                 tr("Закрашивать слова по мере пения"), w.wordFill,
                 tr("Как в плеере; нужен текст с отметками слов"),
             ) { v -> up { it.copy(wordFill = v) } }
-            SwitchRow(
+            // (coloured letter by letter, a line has its colours already; one with a colour of its own takes that)
+            val look = s.widgetLyricLook()
+            if (!(w.wordFill && look.fill == app.malachite.player.data.WordFill.SWEEP) && look.activeColor == null) SwitchRow(
                 tr("Текущая строка цветом акцента"), w.accentCurrentLine,
                 tr("Для текстов без отметок слов. Выключено — как в плеере: обычным цветом текста"),
             ) { v -> up { it.copy(accentCurrentLine = v) } }
@@ -865,14 +890,17 @@ fun SettingsWidgetsScreen() {
                 Chips {
                     LyricsAlign.entries.forEach { a -> FilterChip(w.align == a, { up { it.copy(align = a) } }, label = { Text(a.title) }) }
                 }
-                Hint(tr("Выделение слов в такт песне"))
-                Chips {
-                    app.malachite.player.data.WordFill.entries.forEach { f -> FilterChip(w.fill == f, { up { it.copy(fill = f) } }, label = { Text(f.title) }) }
+                if (w.wordFill) {
+                    Hint(tr("Выделение слов в такт песне"))
+                    // a launcher draws a few steps a second: «fast» and «the whole line» are «at once» there
+                    val can = listOf(app.malachite.player.data.WordFill.INSTANT, app.malachite.player.data.WordFill.SMOOTH, app.malachite.player.data.WordFill.SWEEP)
+                    val now = if (w.fill in can) w.fill else app.malachite.player.data.WordFill.INSTANT
+                    Chips { can.forEach { f -> FilterChip(now == f, { up { it.copy(fill = f) } }, label = { Text(f.title) }) } }
                 }
                 SwitchRow(tr("Плавная смена строки"), w.fade, tr("Старая строка гаснет, новая проявляется")) { v -> up { it.copy(fade = v) } }
                 SwitchRow(tr("Увеличивать текущую строку"), w.scaleActive) { v -> up { it.copy(scaleActive = v) } }
                 SliderRow(tr("Яркость остальных строк"), w.inactiveAlpha, 0.15f..0.9f, { "%.0f%%".format(it * 100) }) { v -> up { it.copy(inactiveAlpha = v) } }
-                ColorSetting(tr("Цвет спетых слов (по умолчанию — акцент)"), w.sungColor) { c -> up { it.copy(sungColor = c) } }
+                if (w.wordFill || w.accentCurrentLine) ColorSetting(tr("Цвет спетых слов (по умолчанию — акцент)"), w.sungColor) { c -> up { it.copy(sungColor = c) } }
                 ColorSetting(tr("Цвет текущей строки (по умолчанию — цвет текста)"), w.activeColor) { c -> up { it.copy(activeColor = c) } }
                 androidx.compose.material3.OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { up { fromPlayer(it) } }) { Text(tr("Взять вид из плеера")) }
             }
@@ -1009,19 +1037,19 @@ fun SettingsAdvancedScreen() {
             }
             status?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         }
-        val usable = s.privilegedMode != Privileged.Mode.NONE
-        Group(tr("Возможности")) {
+        // (without root and Shizuku there is nothing they could do)
+        if (s.privilegedMode != Privileged.Mode.NONE) Group(tr("Возможности")) {
             SwitchRow(
                 tr("Искать музыку в закрытых папках приложений"), s.scanAppData,
                 tr("Android/data, например «Telegram Audio» в новом Telegram (без root/Shizuku туда не попасть). Голосовые всё равно отсеиваются."),
             ) { v -> up { it.copy(scanAppData = v) } }
-            OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = usable, onClick = {
+            OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
                 scope.launch {
                     val r = withContext(Dispatchers.IO) { Privileged.keepAlive(s.privilegedMode, context.packageName) }
                     status = if (r.ok) tr("Плеер добавлен в исключения энергосбережения") else tr("Не удалось: ${r.err.take(200)}")
                 }
             }) { Text(tr("Не давать системе выгружать плеер")) }
-            OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = usable, onClick = {
+            OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
                 scope.launch {
                     val r = withContext(Dispatchers.IO) { Privileged.grantOwnPermissions(s.privilegedMode, context.packageName) }
                     status = tr("Разрешения выданы") + if (r.err.isNotBlank()) tr(" (часть команд не поддерживается этой версией Android — это нормально)") else ""

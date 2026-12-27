@@ -1,17 +1,15 @@
 package app.malachite.player.ui.components
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -29,7 +27,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -53,9 +50,12 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -90,6 +91,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.launch
 
 /**
  * How things come, go and change places: the same few movements everywhere, all of them off with
@@ -292,26 +294,100 @@ fun <T> Swapping(
     /** Whether the place glides to the size of the new content, or has it at once. */
     resize: Boolean = true,
     content: @Composable (T) -> Unit,
-) {
-    val motion = LocalMotion.current
-    AnimatedContent(
-        state, modifier, contentAlignment = align, contentKey = key, label = "swap",
-        transitionSpec = { if (motion) swapping(swap, resize) else ContentTransform(EnterTransition.None, ExitTransition.None, sizeTransform = null) },
-    ) { content(it) }
-}
+) = Instead(state, modifier, align, key, resize, move = { _, _ -> swapping(swap) }, content = content)
 
-private fun <T> AnimatedContentTransitionScope<T>.swapping(swap: Swap, resize: Boolean): ContentTransform {
+private fun swapping(swap: Swap): Movement {
     val into = fadeIn(tween(USUAL, delayMillis = 60))
     val out = fadeOut(tween(130))
     val glide = tween<IntOffset>(300, easing = Arrive)
     val away = tween<IntOffset>(200, easing = FastOutSlowInEasing)
-    val both = when (swap) {
-        Swap.FADE -> into togetherWith out
-        Swap.RISE -> (into + slideInVertically(glide) { it / 2 }) togetherWith (out + slideOutVertically(away) { -it / 2 })
-        Swap.FORTH -> (into + slideInHorizontally(glide) { it / 5 }) togetherWith (out + slideOutHorizontally(away) { -it / 6 })
-        Swap.BACK -> (into + slideInHorizontally(glide) { -it / 5 }) togetherWith (out + slideOutHorizontally(away) { it / 6 })
+    return when (swap) {
+        Swap.FADE -> Movement(into, out)
+        Swap.RISE -> Movement(into + slideInVertically(glide) { it / 2 }, out + slideOutVertically(away) { -it / 2 })
+        Swap.FORTH -> Movement(into + slideInHorizontally(glide) { it / 5 }, out + slideOutHorizontally(away) { -it / 6 })
+        Swap.BACK -> Movement(into + slideInHorizontally(glide) { -it / 5 }, out + slideOutHorizontally(away) { it / 6 })
     }
-    return both using if (resize) SizeTransform(clip = false) { _, _ -> Settle } else null
+}
+
+/** How the next thing comes and the one before it leaves. */
+class Movement(val come: EnterTransition, val leave: ExitTransition)
+
+/** One of the things in the place: the one that belongs there now, or one that is still leaving. */
+private class There(val key: Any?, var state: Any?, on: Boolean) {
+    val on = MutableTransitionState(on)
+    var come by mutableStateOf(EnterTransition.None)
+    var leave by mutableStateOf(ExitTransition.None)
+}
+
+/**
+ * [content] of [state]; when its [key] changes, the new one comes and the old one leaves as [move] says (asked at
+ * that moment: from which key to which).
+ *
+ * Each thing leaves by itself, however many of them there are. AnimatedContent knows only two, the one before
+ * and the one now: as soon as a third one came – the next song tapped before the name of the one before had
+ * gone, or its words read a moment after its name – the oldest was thrown out in one frame. That is how the
+ * movements were "sometimes" not there.
+ */
+@Composable
+fun <T> Instead(
+    state: T, modifier: Modifier = Modifier, align: Alignment = Alignment.TopStart, key: (T) -> Any? = { it },
+    /** Whether the place glides to the size of the new content, or has it at once. */
+    resize: Boolean = false,
+    /** It has a switch of its own: «Анимации интерфейса» does not stop it. */
+    always: Boolean = false,
+    move: (Any?, Any?) -> Movement,
+    content: @Composable (T) -> Unit,
+) {
+    val motion = always || LocalMotion.current
+    val now = key(state)
+    val all = remember { mutableStateListOf(There(now, state, true)) }
+    val before = remember { arrayOf(now) }
+    if (before[0] != now) {
+        val how = if (motion) move(before[0], now) else Movement(EnterTransition.None, ExitTransition.None)
+        before[0] = now
+        all.forEach { if (it.on.targetState) { it.leave = how.leave; it.on.targetState = false } }
+        // back to what is still leaving: it turns round where it is
+        val here = all.firstOrNull { it.key == now } ?: There(now, state, false).also { all += it }
+        here.come = how.come
+        here.on.targetState = true
+    }
+    LaunchedEffect(all) {
+        snapshotFlow { all.filter { it.on.isIdle && !it.on.currentState && !it.on.targetState } }.collect { gone -> if (gone.isNotEmpty()) all.removeAll(gone) }
+    }
+    val size = remember { Animatable(IntSize.Zero, IntSize.VectorConverter) }
+    val goal = remember { arrayOf(IntSize.Zero) }
+    val scope = rememberCoroutineScope()
+    Layout(
+        content = {
+            all.forEach { one ->
+                androidx.compose.runtime.key(one.key) {
+                    AnimatedVisibility(one.on, Modifier.layoutId(if (one.key == now) 1 else 0), one.come, one.leave, label = "instead") {
+                        // what is leaving keeps the last thing that had its key
+                        if (one.key == now) one.state = state
+                        @Suppress("UNCHECKED_CAST")
+                        content(one.state as T)
+                    }
+                }
+            }
+        },
+        modifier,
+    ) { things, room ->
+        val placed = things.map { it.measure(room) }
+        val main = placed.getOrNull(things.indexOfFirst { it.layoutId == 1 })
+        val want = if (main == null) IntSize(room.minWidth, room.minHeight) else IntSize(main.width, main.height)
+        val shown = if (!resize || !motion) want else {
+            if (goal[0] != want) {
+                val known = size.value != IntSize.Zero
+                goal[0] = want
+                scope.launch { if (known) size.animateTo(want, Settle) else size.snapTo(want) }
+            }
+            // (nothing is known yet the first time: it simply has the size it needs)
+            if (size.value == IntSize.Zero) want else size.value
+        }
+        val w = room.constrainWidth(shown.width)
+        val h = room.constrainHeight(shown.height)
+        layout(w, h) { placed.forEach { p -> p.place(align.align(IntSize(p.width, p.height), IntSize(w, h), layoutDirection)) } }
+    }
 }
 
 /** Which way the next song comes in: from the right when it stands further on in the queue ([index]), from the left when before. */
@@ -418,19 +494,29 @@ fun PlayPauseIcon(playing: Boolean, label: String, size: Dp, tint: Color = Local
     )
 }
 
-/** A heart to mark what one likes: filled, it swells and throws off sparks; emptied, it draws in for a moment. */
+/**
+ * A heart to mark what one likes: filled, it swells and throws off sparks; emptied, it draws in for a moment.
+ * [of]: whose heart it is – that of another song is only blended in, it does not beat.
+ */
 @Composable
-fun Heart(on: Boolean, label: String, modifier: Modifier = Modifier, size: Dp = 24.dp, tint: Color = MaterialTheme.colorScheme.primary, offTint: Color = tint) {
+fun Heart(on: Boolean, label: String, modifier: Modifier = Modifier, size: Dp = 24.dp, tint: Color = MaterialTheme.colorScheme.primary, offTint: Color = tint, of: Any? = null) {
     val motion = LocalMotion.current
     val beat = remember { Animatable(1f) }
-    var before by remember { mutableStateOf(on) }
-    LaunchedEffect(on) {
-        if (on == before) return@LaunchedEffect
-        before = on
-        if (!motion) return@LaunchedEffect
+    // how full it is drawn: between the empty heart and the full one while another song's comes in
+    val full = remember { Animatable(if (on) 1f else 0f) }
+    var before by remember { mutableStateOf(on to of) }
+    LaunchedEffect(on, of) {
+        val (was, whose) = before
+        before = on to of
+        val to = if (on) 1f else 0f
+        if (whose != of) { beat.snapTo(1f); if (motion) full.animateTo(to, tween(USUAL)) else full.snapTo(to); return@LaunchedEffect }
+        full.snapTo(to)
+        if (on == was || !motion) return@LaunchedEffect
         beat.snapTo(0f)
         beat.animateTo(1f, tween(if (on) 520 else 220, easing = LinearEasing))
     }
+    val filled = androidx.compose.ui.graphics.vector.rememberVectorPainter(Icons.Filled.Favorite)
+    val empty = androidx.compose.ui.graphics.vector.rememberVectorPainter(Icons.Filled.FavoriteBorder)
     Box(
         modifier.drawBehind {
             val t = beat.value
@@ -448,8 +534,13 @@ fun Heart(on: Boolean, label: String, modifier: Modifier = Modifier, size: Dp = 
                 on -> through(t, BEAT)
                 else -> 1f - 0.3f * sin(t * Math.PI.toFloat())
             }
+        }.size(size).semantics { contentDescription = label; role = Role.Image }.drawBehind {
+            val k = full.value
+            // the full heart lies over the empty one: only between two songs both are seen
+            if (k < 1f) with(empty) { draw(this@drawBehind.size, 1f - k, androidx.compose.ui.graphics.ColorFilter.tint(offTint)) }
+            if (k > 0f) with(filled) { draw(this@drawBehind.size, k, androidx.compose.ui.graphics.ColorFilter.tint(tint)) }
         },
-    ) { Icon(if (on) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, label, Modifier.size(size), tint = if (on) tint else offTint) }
+    )
 }
 
 /** When and how big the heart is while it beats: drawn in, swollen, a little small, itself. */

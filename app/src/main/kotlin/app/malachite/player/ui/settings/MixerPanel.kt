@@ -89,6 +89,7 @@ fun MixerGroup() {
             Mixer.on = v
             g.settings.update { it.copy(mixerOn = v) }
         }
+        if (!s.mixerOn) return@Group
         LevelMeter(Modifier.fillMaxWidth().height(30.dp))
         val on = s.mixerOn
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {

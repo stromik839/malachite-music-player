@@ -169,6 +169,20 @@ class PlayerConnection(
         return controller?.currentPosition ?: 0
     }
 
+    /** Set only by the test stand: which song its [stand] is in (null: the one shown). */
+    @Volatile internal var standPath: (() -> String?)? = null
+
+    /**
+     * The place in the song [path] – null while the player itself is still at the song before it or already at
+     * the next one: the screen hears of a change a few frames before the player makes it, or after. (A text got
+     * the other song's time for that moment: a wrong line or its first note flashed up and was gone.)
+     */
+    fun positionIn(path: String?): Long? {
+        stand?.let { at -> return if (standPath?.invoke().let { it == null || it == path }) at() else null }
+        val player: Player = PlaybackService.instance?.player?.takeIf { Looper.myLooper() == Looper.getMainLooper() } ?: controller ?: return 0
+        return if (player.currentMediaItem?.mediaId == path) player.currentPosition else null
+    }
+
     // ------------------------------------------------------------------ commands
 
     fun play(tracks: List<TrackInfo>, start: Int = 0, shuffle: Boolean = false) {

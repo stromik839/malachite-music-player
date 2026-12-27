@@ -207,16 +207,16 @@ enum class VisualizerReact(val title: String) {
     BEAT(tr("Ритм")),
 }
 
-/** In which order the bands stand in the visualizer. */
-enum class VisualizerOrder(val title: String) {
-    FREQUENCY(tr("Басы слева, высокие справа")),
-    REVERSED(tr("Басы справа, высокие слева")),
+/** In which order the bands stand in the visualizer; [round]: what that is in a look that goes round (each half of it from the top down). */
+enum class VisualizerOrder(val title: String, val round: String) {
+    FREQUENCY(tr("Басы слева, высокие справа"), tr("Басы сверху, высокие снизу")),
+    REVERSED(tr("Басы справа, высокие слева"), tr("Басы снизу, высокие сверху")),
     /** The bass in the middle, the highs towards both edges (each band twice). */
-    MIRROR(tr("Басы в центре, высокие по краям")),
+    MIRROR(tr("Басы в центре, высокие по краям"), tr("Басы по бокам, высокие сверху и снизу")),
     /** By strength at this moment: the loudest in the middle, quieter towards the edges. */
-    STRONG_CENTER(tr("Сильные в центре, слабые по краям")),
-    STRONG_LEFT(tr("Сильные слева, слабые справа")),
-    STRONG_RIGHT(tr("Сильные справа, слабые слева")),
+    STRONG_CENTER(tr("Сильные в центре, слабые по краям"), tr("Сильные лепестками")),
+    STRONG_LEFT(tr("Сильные слева, слабые справа"), tr("Сильные сверху, слабые снизу")),
+    STRONG_RIGHT(tr("Сильные справа, слабые слева"), tr("Сильные снизу, слабые сверху")),
 }
 
 /** Speed of scrolling and of the current-line highlight. */
@@ -330,12 +330,12 @@ fun AppSettings.widgetLyricLook(): LyricLook = if (widget.ownLook) {
  */
 fun wordFillProgress(
     line: app.malachite.core.lyrics.LyricLine, i: Int, posMs: Long, nextLineStartMs: Long?, mode: WordFill,
-    /** When the highlight moves to the next line (Lyrics.switchMs): the last word is filled by then. */
-    switchAtMs: Long? = null,
+    /** When the line is sung through (Lyrics.doneMs): the last word is filled by then. */
+    doneMs: Long? = null,
 ): Float {
     val w = line.words[i]
     var end = w.endMs ?: line.words.getOrNull(i + 1)?.startMs ?: line.endMs ?: nextLineStartMs ?: (w.startMs + 400)
-    if (i == line.words.lastIndex && switchAtMs != null) end = minOf(end, switchAtMs).coerceAtLeast(w.startMs + 120)
+    if (i == line.words.lastIndex && doneMs != null) end = minOf(end, doneMs).coerceAtLeast(w.startMs + 120)
     // "smooth": the word fills in over the time it is sung; "fast": a short flash; "instant": at once;
     // "letter by letter": the edge runs through the word for as long as it is sung (a long held
     // word fills slowly, the way the singer holds it)
@@ -604,6 +604,32 @@ data class AppSettings(
     /** Also look for music in other apps' private folders (Android/data). */
     val scanAppData: Boolean = false,
 )
+
+// ---- Which settings change anything with the others as they are: the pages show only those.
+
+/** Colours are taken from the covers somewhere: in the player or in the whole app. */
+val AppSettings.coversColour: Boolean get() = coverColorsInPlayer || coverColorsEverywhere
+
+/** The looks made of bands of the sound; the others (the wave itself, the pulse, the lines) have no bands to set. */
+val VisualizerStyle.ofBands get() = this != VisualizerStyle.SCOPE && this != VisualizerStyle.PULSE && this != VisualizerStyle.LYRICS
+
+/** The looks that go round: no left and right in them, but a top and a bottom. */
+val VisualizerStyle.round get() = this == VisualizerStyle.CIRCLE || this == VisualizerStyle.RING
+
+/** The looks the visualizer may show: the one chosen and, for songs without words, the one instead of the lines. */
+val AppSettings.visualizerLooks: List<VisualizerStyle>
+    get() = if (!visualizer) emptyList() else if (visualizerStyle == VisualizerStyle.LYRICS) listOf(visualizerStyle, visualizerInstead) else listOf(visualizerStyle)
+
+/** Whether a part flows in colours of its own round the wheel («Поток» is a brush of several, only for the parts that draw with it). */
+val ShimmerMode.turns get() = this == ShimmerMode.HARMONY || this == ShimmerMode.RAINBOW
+
+/** A grey cover asks for a tint only where colours are made from its own. */
+val AppSettings.greyMatters: Boolean
+    get() = coversColour && (
+        listOf(shimmerSeek, shimmerPlay, shimmerTitle ?: shimmerPlay, shimmerTabs).any { it.turns } ||
+            (visualizer && shimmerVisualizer.turns) ||
+            (visualizerLooks.any { it.ofBands } && visualizerFlare && visualizerFlareColor == FlareColor.OPPOSITE && !shimmerVisualizer.turns)
+        )
 
 fun AppSettings.layoutOptions() = app.malachite.core.library.LibraryLayout.Options(
     trackNumberPrefix = trackNumberPrefix,

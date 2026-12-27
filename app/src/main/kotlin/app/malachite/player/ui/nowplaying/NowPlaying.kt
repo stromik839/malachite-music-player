@@ -98,6 +98,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,6 +107,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -130,49 +132,78 @@ import app.malachite.player.ui.components.rememberCoverState
 import app.malachite.player.ui.theme.shade
 
 /**
- * Position of the player, refreshed every frame while visible (smooth lyrics and slider).
- * Returned as a state: only the composable that actually reads it is redrawn every frame,
- * not the whole screen.
+ * Where the player is: in which song, and how far in it. It changes every frame, so it is read only while
+ * drawing or in derived states – what reads it is drawn again, not the whole screen composed.
+ */
+@androidx.compose.runtime.Stable
+class PlayerPosition internal constructor(path: String?, ms: Long) {
+    var path by mutableStateOf(path)
+        internal set
+    var ms by mutableLongStateOf(ms)
+        internal set
+}
+
+/**
+ * The place in the song [path]; once the player is in another one, the place this one was left at. So the words
+ * of a song that is just leaving the screen stay where they were, and those of a new one stand at its start
+ * until the player is there.
  */
 @Composable
-fun rememberPlayerPositionState(): androidx.compose.runtime.LongState {
+fun PlayerPosition.of(path: String): () -> Long = remember(this, path) {
+    val last = longArrayOf(0L)
+    val place = { if (this.path == path) ms.also { last[0] = it } else last[0] }
+    place
+}
+
+/** The place of the player, renewed every frame while visible (smooth lyrics and slider). */
+@Composable
+fun rememberPlayerPositionState(): PlayerPosition {
     val g = MalachiteApp.graph
-    val pos = remember { mutableLongStateOf(g.player.positionMs()) }
+    val pos = remember { g.player.state.value.currentPath.let { PlayerPosition(it, g.player.positionIn(it) ?: 0L) } }
     LaunchedEffect(Unit) {
         // The player's position comes in steps (the sound is handed over in chunks): read as it is,
         // the colouring of a line now stood still, now jumped a letter or two. Between the steps the
         // position runs on by the clock and is drawn gently to the real one; a seek or a pause is
         // taken at once.
-        var shown = pos.longValue.toDouble()
+        var shown = pos.ms.toDouble()
         var lastT = -1L
+        fun playing() = app.malachite.player.playback.PlaybackService.instance?.player?.isPlaying ?: (g.player.stand != null && g.player.state.value.isPlaying)
         while (true) {
             withFrameMillis { frame ->
                 // the song does not wait for a busy screen: the phone's own time
                 val t = frame + app.malachite.player.ui.SteadyClock.lostMs
-                val raw = g.player.positionMs()
-                val player = app.malachite.player.playback.PlaybackService.instance?.player
-                val running = player?.isPlaying == true
-                val speed = player?.playbackParameters?.speed ?: 1f
-                if (!running || lastT < 0) shown = raw.toDouble()
-                else {
-                    shown += (t - lastT) * speed
-                    val off = raw - shown
-                    shown = if (kotlin.math.abs(off) > 120) raw.toDouble() else shown + off * 0.12
+                val path = g.player.state.value.currentPath
+                val raw = g.player.positionIn(path)
+                when {
+                    // the player comes to a new song a moment later than the screen: it stands at its start …
+                    path != pos.path -> shown = (raw ?: 0L).toDouble()
+                    // … or it is in the next one already: this one stays where it was
+                    raw == null -> {}
+                    !playing() || lastT < 0 -> shown = raw.toDouble()
+                    else -> {
+                        val speed = app.malachite.player.playback.PlaybackService.instance?.player?.playbackParameters?.speed ?: 1f
+                        shown += (t - lastT) * speed
+                        val off = raw - shown
+                        shown = if (kotlin.math.abs(off) > 120) raw.toDouble() else shown + off * 0.12
+                    }
                 }
                 lastT = t
-                pos.longValue = shown.toLong()
+                pos.path = path
+                pos.ms = shown.toLong()
             }
             // paused: nothing moves, so no frame is asked for on every refresh of the screen –
-            // a look five times a second is enough to notice a seek or the play button
-            val player = app.malachite.player.playback.PlaybackService.instance?.player
-            if (player?.isPlaying != true) { kotlinx.coroutines.delay(200); lastT = -1L }
+            // a look five times a second is enough to notice a seek or the play button (another song is seen at once)
+            if (!playing()) {
+                kotlinx.coroutines.withTimeoutOrNull(200) { g.player.state.first { it.currentPath != pos.path || playing() } }
+                lastT = -1L
+            }
         }
     }
     return pos
 }
 
 @Composable
-fun rememberPlayerPosition(): Long = rememberPlayerPositionState().longValue
+fun rememberPlayerPosition(): Long = rememberPlayerPositionState().ms
 
 @Composable
 fun NowPlayingScreen() {
@@ -197,7 +228,7 @@ fun NowPlayingScreen() {
             contentColor = MaterialTheme.colorScheme.onBackground,
         ) {
         Box(Modifier.fillMaxSize().clickable(enabled = false) {}) {
-            if (settings.coverColorsInPlayer) FrostLayer(rememberFrost(t), 0.25f, settings.animations)
+            if (settings.coverColorsInPlayer || settings.coverColorsEverywhere) FrostLayer(rememberFrost(t), 0.25f, settings.animations)
             NowPlayingContent(t, st)
         }
         }
@@ -217,6 +248,9 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
     var menu by remember { mutableStateOf(false) }
     var recordDialog by remember { mutableStateOf(false) }
     val pos = rememberPlayerPositionState()
+    val here = pos.of(t.path)
+    // which way the next song comes from: the name, the album and the words all go that way
+    val swap = rememberSongSwap(st.index)
     /** Not null while a song from the online section is playing (it is not a file of the library). */
     val online = g.library.onlineItem(t.path)
 
@@ -233,14 +267,17 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                 Text(tr("Сейчас играет"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // its lowest pixels (the baseline) are the top of the frame the lyrics are centred in
                 var albumBaseline by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-                Swapping(t, align = Alignment.TopCenter, key = { it.album }, resize = false) { song ->
-                    Text(song.album.ifBlank { "—" }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
-                        onTextLayout = { albumBaseline = it.lastBaseline },
-                        modifier = Modifier.clickable { nav.push(Screen.AlbumDetail(TextFold.strictKey(song.groupArtist) + "|" + TextFold.strictKey(song.album))) }
-                            .onGloballyPositioned { c ->
-                                val p = c.positionInRoot()
-                                LyricsGuide.headerText = androidx.compose.ui.geometry.Rect(p.x, p.y, p.x + c.size.width, p.y + albumBaseline)
-                            })
+                // (the place of the whole line, not of the name in it, which moves as the songs change)
+                val measured = Modifier.fillMaxWidth().onGloballyPositioned { c ->
+                    val p = c.positionInRoot()
+                    LyricsGuide.headerText = androidx.compose.ui.geometry.Rect(p.x, p.y, p.x + c.size.width, p.y + albumBaseline)
+                }
+                Swapping(t, measured, swap, Alignment.TopCenter, key = { it.album }, resize = false) { song ->
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                        Text(song.album.ifBlank { "—" }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
+                            onTextLayout = { albumBaseline = it.lastBaseline },
+                            modifier = Modifier.clickable { nav.push(Screen.AlbumDetail(TextFold.strictKey(song.groupArtist) + "|" + TextFold.strictKey(song.album))) })
+                    }
                 }
             }
             IconButton(onClick = { menu = true }, Modifier.offset(x = ICON_MARGIN)) { Icon(Icons.Filled.MoreVert, tr("Ещё")) }
@@ -249,8 +286,8 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                 menu, { menu = false }, t.displayTitle,
                 listOf(t.displayArtist, t.album).filter { it.isNotBlank() }.joinToString(" • "),
                 leading = { app.malachite.player.ui.components.CoverImage(t, size = 44.dp) },
-            ) { nowPlayingActions(nav, t, online, { pos.longValue }, { recordDialog = true }) { sleepDialog = true } }
-            if (recordDialog) RecordDialog(t, { pos.longValue }, { recordDialog = false }) { showLyrics = true }
+            ) { nowPlayingActions(nav, t, online, { pos.ms }, { recordDialog = true }) { sleepDialog = true } }
+            if (recordDialog) RecordDialog(t, { pos.ms }, { recordDialog = false }) { showLyrics = true }
         }
     }
     val settings by g.settings.state.collectAsState()
@@ -268,29 +305,27 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
     val ring = settings.visualizer && style == app.malachite.player.data.VisualizerStyle.RING
     // the round one under the cover takes all the room the cover leaves, between it and the title
     val circle = settings.visualizer && style == app.malachite.player.data.VisualizerStyle.CIRCLE
-    val visualizer: @Composable (Modifier) -> Unit = { place -> app.malachite.player.ui.theme.FlowAccent(settings.shimmerVisualizer) {
+    val underNow = UnderCover(style, t, words?.value?.takeIf { style == app.malachite.player.data.VisualizerStyle.LYRICS })
+    // what stood under the cover last: it fades away there while the rays come out around the cover
+    val kept = remember { arrayOf(underNow) }
+    val underLast = if (ring) kept[0] else underNow.also { kept[0] = it }
+    val visualizer: @Composable (Modifier, UnderCover, Gap?) -> Unit = { place, now, gap -> app.malachite.player.ui.theme.FlowAccent(settings.shimmerVisualizer, glides = true) {
         // Its place is always there: it used to be gone until the next song's words were read, and the
         // cover jumped down and up again at every change of songs. Lines and pictures come and go softly in it.
-        androidx.compose.animation.AnimatedContent(
-            UnderCover(style, t, words?.value?.takeIf { style == app.malachite.player.data.VisualizerStyle.LYRICS }),
-            place,
-            contentKey = { it.key },
-            transitionSpec = {
-                (if (!settings.animations) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
-                else androidx.compose.animation.fadeIn(tween(240, delayMillis = 70)) togetherWith androidx.compose.animation.fadeOut(tween(150))) using null
-            },
-            label = "under the cover",
+        app.malachite.player.ui.components.Instead(
+            now, place, key = { it.key },
+            // (a picture has its style for a key, words have their song)
+            move = { from, to -> underCover(swap, from !is app.malachite.player.data.VisualizerStyle, to !is app.malachite.player.data.VisualizerStyle) },
         ) { shown ->
             if (shown.style == app.malachite.player.data.VisualizerStyle.LYRICS) {
                 // the lines of the song before stay where they were while they go
-                val current = androidx.compose.runtime.rememberUpdatedState(shown.track.path == t.path)
-                val last = remember { longArrayOf(0L) }
-                shown.lyrics?.let { l -> MiniLyrics(shown.track, l, st.speed, Modifier.fillMaxSize().flowing(), { if (current.value) pos.longValue.also { last[0] = it } else last[0] }) { showLyrics = true } }
+                shown.lyrics?.let { l -> MiniLyrics(shown.track, l, st.speed, Modifier.fillMaxSize().flowing(), pos.of(shown.track.path)) { showLyrics = true } }
                     ?: Spacer(Modifier.fillMaxSize())
             } else Visualizer(
                 shown.style,
                 settings.visualizerOrder,
-                Modifier.fillMaxSize(),
+                // the words stand in the middle of all the room under the cover, a picture on the floor of its own place
+                (if (gap != null) Modifier.standingIn(gap).padding(top = if (shown.style == app.malachite.player.data.VisualizerStyle.CIRCLE) 4.dp else 8.dp, bottom = if (shown.style == app.malachite.player.data.VisualizerStyle.CIRCLE) 4.dp else 0.dp) else Modifier).fillMaxSize(),
                 low = MaterialTheme.colorScheme.primary,
                 high = MaterialTheme.colorScheme.tertiary,
                 tip = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onSurface, 0.7f),
@@ -314,7 +349,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
         androidx.compose.animation.Crossfade(ring, Modifier.fillMaxSize(), if (settings.animations) tween(260) else androidx.compose.animation.core.snap(), label = "ring") { rays ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 if (rays) {
-                    if (ring) visualizer(Modifier.fillMaxSize())
+                    if (ring) visualizer(Modifier.fillMaxSize(), underNow, null)
                     Box(Modifier.fillMaxSize(RING_COVER), contentAlignment = Alignment.Center) { CoverArea(t, round = true) { showLyrics = true } }
                 } else CoverArea(t) { showLyrics = true }
             }
@@ -337,12 +372,8 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                 contentAlignment = Alignment.Center,
             ) {
                 // one song's words go as the next one's come; while they go they stay where they were
-                Swapping(t, Modifier.fillMaxSize(), align = Alignment.Center, key = { it.path }, resize = false) { song ->
-                    val current = androidx.compose.runtime.rememberUpdatedState(song.path == t.path)
-                    val last = remember { longArrayOf(0L) }
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        LyricsPanel(song, st.speed, onEmpty = { showLyrics = false }) { if (current.value) pos.longValue.also { last[0] = it } else last[0] }
-                    }
+                Swapping(t, Modifier.fillMaxSize(), swap, Alignment.Center, key = { it.path }, resize = false) { song ->
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LyricsPanel(song, st.speed, onEmpty = { showLyrics = false }, pos = pos.of(song.path)) }
                 }
             }
             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { other() }
@@ -352,10 +383,10 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
     val visualizerHeight = if (style != app.malachite.player.data.VisualizerStyle.LYRICS) settings.visualizerHeightDp.coerceIn(48, 200).dp
         else with(androidx.compose.ui.platform.LocalDensity.current) { maxOf(settings.visualizerHeightDp.coerceIn(48, 320).dp, (smallLyricsSize(settings) * settings.lyricsFont.size * 2.6f).sp.toDp() + 34.dp) }
     // the artist's name and the heart flow with the buttons below (they stood in one colour among them)
-    val title: @Composable (Int) -> Unit = { lines -> app.malachite.player.ui.theme.FlowAccent(settings.shimmerTitle ?: settings.shimmerPlay) {
+    val title: @Composable (Int) -> Unit = { lines -> app.malachite.player.ui.theme.FlowAccent(settings.shimmerTitle ?: settings.shimmerPlay, glides = true) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp).flowing(), verticalAlignment = Alignment.CenterVertically) {
             // the next song's name comes from the side it lies on in the queue
-            Swapping(t, Modifier.weight(1f), rememberSongSwap(st.index), key = { it.path }, resize = false) { song ->
+            Swapping(t, Modifier.weight(1f), swap, key = { it.path }, resize = false) { song ->
                 Column(Modifier.fillMaxWidth()) {
                     // a long name is written smaller before it is cut, in a row as high as always
                     if (lines > 1) Text(song.displayTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = lines, overflow = TextOverflow.Ellipsis)
@@ -367,8 +398,8 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                 }
             }
             if (online == null) IconButton(onClick = { g.library.toggleFavorite(t.path) }, Modifier.offset(x = ICON_MARGIN)) {
-                // each song has its own heart: another song's one is simply there, only a tap makes it beat
-                androidx.compose.runtime.key(t.path) { Heart(fav, tr("Избранное")) }
+                // another song's heart is softly blended in, only a tap makes it beat
+                Heart(fav, tr("Избранное"), of = t.path)
             }
         }
     } }
@@ -378,19 +409,19 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
     val lyricsId = data.user(t.path).lyricsId
     val lyricsOffset = data.user(t.path).lyricsOffsetMs
     val lyricsTempo = data.user(t.path).lyricsTempo
-    val chorusState = remember(t.path) { mutableStateOf<Long?>(null) }
+    val chorus = remember(t.path) { BestFound() }
     LaunchedEffect(t.path, lyricsId, lyricsOffset, lyricsTempo) {
-        chorusState.value = if (online != null) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        chorus.at = if (online != null) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { g.library.loadLyrics(t)?.let { app.malachite.core.lyrics.BestMoment.guess(it) } }.getOrNull()
         }
+        chorus.known = true
     }
-    val chorus = chorusState.value
     val seek: @Composable () -> Unit = {
         app.malachite.player.ui.theme.FlowAccent(settings.shimmerSeek) {
-            SeekBar(t.path, { pos.longValue }, st.durationMs, best = marked ?: chorus, animate = settings.animations) { g.player.seekTo(it) }
+            SeekBar(t.path, here, st.durationMs, marked ?: chorus.at, marked != null || chorus.known, settings.animations) { g.player.seekTo(it) }
         }
     }
-    val transport: @Composable () -> Unit = { app.malachite.player.ui.theme.FlowAccent(settings.shimmerPlay) {
+    val transport: @Composable () -> Unit = { app.malachite.player.ui.theme.FlowAccent(settings.shimmerPlay, glides = true) {
         Row(Modifier.fillMaxWidth().flowing(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             ModeButton(st.shuffle, Icons.Filled.Shuffle, tr("Перемешать"), settings.animations) { g.player.setShuffle(!st.shuffle) }
             IconButton(onClick = { g.player.previous() }) { Icon(Icons.Filled.SkipPrevious, tr("Назад"), Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary) }
@@ -424,7 +455,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
             ) { g.player.cycleRepeat() }
         }
     } }
-    val bottom: @Composable () -> Unit = { app.malachite.player.ui.theme.FlowAccent(settings.shimmerPlay) {
+    val bottom: @Composable () -> Unit = { app.malachite.player.ui.theme.FlowAccent(settings.shimmerPlay, glides = true) {
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).flowing(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val pitched = kotlin.math.abs(st.pitchSemitones) > 0.01f
             LowerButton(pitched || kotlin.math.abs(st.speed - 1f) > 0.001f, tr("Скорость и тон"), settings.animations, { speedSheet = true }) { tint ->
@@ -459,8 +490,8 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                     // a low window (a 2×1 one): the bars are lower and the title may take two lines,
                     // so everything down to the bottom buttons fits without being cut
                     // too low a window (a 2×1 one on a phone): no bars, so the bottom buttons fit
-                    if (settings.visualizer && !showLyrics && !ring && roomHeight >= 420.dp) {
-                        visualizer(Modifier.fillMaxWidth().height(minOf(visualizerHeight, roomHeight * (if (style == app.malachite.player.data.VisualizerStyle.LYRICS) 0.3f else 0.2f))).padding(top = 4.dp))
+                    SoftPlace(settings.visualizer && !showLyrics && !ring && roomHeight >= 420.dp) {
+                        visualizer(Modifier.fillMaxWidth().height(minOf(visualizerHeight, roomHeight * (if (style == app.malachite.player.data.VisualizerStyle.LYRICS) 0.3f else 0.2f))).padding(top = 4.dp), underLast, null)
                     }
                     title(2)
                     seek()
@@ -486,7 +517,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                                 }
                             },
                             settings.animations, cover,
-                        ) { if (settings.visualizer && !ring) visualizer(Modifier.fillMaxSize().padding(top = if (circle) 4.dp else 8.dp, bottom = if (circle) 4.dp else 0.dp)) }
+                        ) { gap -> SoftPlace(settings.visualizer && !ring, fades = true) { visualizer(Modifier.fillMaxSize(), underLast, gap) } }
                     }
                 }
                 title(1)
@@ -595,6 +626,29 @@ private class UnderCover(val style: app.malachite.player.data.VisualizerStyle, v
     val key: Any get() = if (style != app.malachite.player.data.VisualizerStyle.LYRICS) style else lyrics?.let { track.path to it.lines.size } ?: "reading"
 }
 
+/** The chorus found in the words of a song: [known] once it has been looked for. */
+@androidx.compose.runtime.Stable
+private class BestFound {
+    var at by mutableStateOf<Long?>(null)
+    var known by mutableStateOf(false)
+}
+
+/**
+ * How what stands under the cover changes: the words of a song leave the way its name does and those of the
+ * next one come from the other side ([leave], [come]: whether it is words that do); a look of the visualizer
+ * fades in and out in its place.
+ */
+private fun underCover(swap: app.malachite.player.ui.components.Swap, leave: Boolean, come: Boolean): app.malachite.player.ui.components.Movement {
+    val way = if (swap == app.malachite.player.ui.components.Swap.BACK) -1 else 1
+    val ease = androidx.compose.animation.core.FastOutSlowInEasing
+    // (the words before are nearly gone when the new ones can be read: two texts over one another are none)
+    var into = androidx.compose.animation.fadeIn(tween(280, delayMillis = 100))
+    var out = androidx.compose.animation.fadeOut(tween(180))
+    if (come) into += androidx.compose.animation.slideInHorizontally(tween(380, easing = ease)) { way * it / 5 }
+    if (leave) out += androidx.compose.animation.slideOutHorizontally(tween(240, easing = ease)) { -way * it / 6 }
+    return app.malachite.player.ui.components.Movement(into, out)
+}
+
 /**
  * Which look stands under the cover: with "the lines of the song" a song without timed lyrics has the one
  * chosen instead. Until the words of the next song are read it stays as it was.
@@ -612,24 +666,60 @@ private fun rememberVisualizerStyle(s: app.malachite.player.data.AppSettings, wo
     return style
 }
 
+/** What is there only sometimes: it comes and goes softly, by itself ([fades]) or making room for itself in a column. */
+@Composable
+private fun SoftPlace(visible: Boolean, fades: Boolean = false, content: @Composable () -> Unit) {
+    val motion = LocalMotion.current
+    androidx.compose.animation.AnimatedVisibility(
+        visible,
+        enter = if (!motion) androidx.compose.animation.EnterTransition.None else androidx.compose.animation.fadeIn(tween(260)).let { if (fades) it else it + androidx.compose.animation.expandVertically(tween(300)) },
+        exit = if (!motion) androidx.compose.animation.ExitTransition.None else androidx.compose.animation.fadeOut(tween(200)).let { if (fades) it else it + androidx.compose.animation.shrinkVertically(tween(300)) },
+        label = "place",
+    ) { content() }
+}
+
+/** The room under the cover: how much of it lies above the place of a picture and how much below, among the title's own margin (pixels, known while laying out). */
+private class Gap { var above = 0; var below = 0 }
+
+/** Takes only the picture's own place in the room of [gap]. */
+private fun Modifier.standingIn(gap: Gap): Modifier = layout { it, room ->
+    val h = (room.maxHeight - gap.above - gap.below).coerceAtLeast(0)
+    val p = it.measure(room.copy(minHeight = h, maxHeight = h))
+    layout(p.width, room.maxHeight) { p.place(0, gap.above) }
+}
+
+/** The free margin of the cover in its place, above and below. */
+private val COVER_MARGIN = 8.dp
+
+/** From the end of the cover's place to the letters of the title. */
+private val TITLE_TOP = 16.dp
+
 /**
  * [cover] with [under] standing under it; [height]: how high that is, of the width and the height there
  * are. A new height is reached smoothly: only this place is laid out anew, nothing is composed again.
+ * [under] gets all the room from the edge of the cover to the letters of the title, so that what stands in
+ * the middle of it stands in the middle for the eye: the cover is the biggest square its place has room for,
+ * and the words used to stand lower by half of what was left of it.
  */
 @Composable
 private fun CoverOver(
     height: (androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> androidx.compose.ui.unit.Dp, animate: Boolean,
-    cover: @Composable () -> Unit, under: @Composable () -> Unit,
+    cover: @Composable () -> Unit, under: @Composable (Gap) -> Unit,
 ) {
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val wanted = height(maxWidth, maxHeight).value
         val now = remember { androidx.compose.animation.core.Animatable(wanted) }
+        val gap = remember { Gap() }
         LaunchedEffect(wanted) { if (animate) now.animateTo(wanted, tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)) else now.snapTo(wanted) }
-        androidx.compose.ui.layout.Layout(content = { Box(propagateMinConstraints = true) { cover() }; Box(propagateMinConstraints = true) { under() } }, Modifier.fillMaxSize()) { (a, b), room ->
+        androidx.compose.ui.layout.Layout(content = { Box(propagateMinConstraints = true) { cover() }; Box(propagateMinConstraints = true) { under(gap) } }, Modifier.fillMaxSize()) { (a, b), room ->
             val low = now.value.dp.roundToPx().coerceIn(0, room.maxHeight)
-            val top = a.measure(androidx.compose.ui.unit.Constraints.fixed(room.maxWidth, room.maxHeight - low))
-            val bottom = b.measure(androidx.compose.ui.unit.Constraints.fixed(room.maxWidth, low))
-            layout(room.maxWidth, room.maxHeight) { top.place(0, 0); bottom.place(0, room.maxHeight - low) }
+            val high = room.maxHeight - low
+            val top = a.measure(androidx.compose.ui.unit.Constraints.fixed(room.maxWidth, high))
+            val side = minOf(room.maxWidth, high - 2 * COVER_MARGIN.roundToPx()).coerceAtLeast(0)
+            gap.above = (high - side) / 2
+            gap.below = TITLE_TOP.roundToPx()
+            val bottom = b.measure(androidx.compose.ui.unit.Constraints.fixed(room.maxWidth, gap.above + low + gap.below))
+            layout(room.maxWidth, room.maxHeight) { top.place(0, 0); bottom.place(0, high - gap.above) }
         }
     }
 }
@@ -647,7 +737,7 @@ private fun CoverArea(t: TrackInfo, round: Boolean = false, onLyrics: () -> Unit
     val shape = if (round) androidx.compose.foundation.shape.CircleShape else RoundedCornerShape(22.dp)
     // the biggest square that fits: also when the place is wider than it is tall
     // as wide as the seek bar and the words under it
-    Box(Modifier.padding(vertical = 8.dp).aspectRatio(1f), contentAlignment = Alignment.Center) {
+    Box(Modifier.padding(vertical = COVER_MARGIN).aspectRatio(1f), contentAlignment = Alignment.Center) {
         androidx.compose.animation.Crossfade(
             look,
             animationSpec = if (animate) androidx.compose.animation.core.tween(260) else androidx.compose.animation.core.snap(),
@@ -692,7 +782,12 @@ private fun CoverArea(t: TrackInfo, round: Boolean = false, onLyrics: () -> Unit
 }
 
 @Composable
-private fun SeekBar(song: String, position: () -> Long, duration: Long, best: Long? = null, animate: Boolean, onSeek: (Long) -> Unit) {
+private fun SeekBar(
+    song: String, position: () -> Long, duration: Long,
+    /** The best moment of the song; [bestKnown]: whether it has been looked for already. */
+    best: Long?, bestKnown: Boolean,
+    animate: Boolean, onSeek: (Long) -> Unit,
+) {
     // where a finger holds the bar (0..1), or -1
     var held by remember { mutableFloatStateOf(-1f) }
     // Where the bar was let go: shown until the player has got there (or a moment has passed).
@@ -720,8 +815,6 @@ private fun SeekBar(song: String, position: () -> Long, duration: Long, best: Lo
         }
     }
     val live: () -> Float = { durationNow.value.let { d -> if (d > 0) (place().toFloat() / d).coerceIn(0f, 1f) else 0f } }
-    // read only while drawing (the time under the bar): nothing here is composed again every second
-    val seconds by remember { androidx.compose.runtime.derivedStateOf { place() / 1000 } }
     // A screen reader hears where the song is every second; any other accessibility service gets it
     // in tenths: each change makes such a service's copy of the whole screen be built anew.
     val a11yFraction by remember {
@@ -738,64 +831,64 @@ private fun SeekBar(song: String, position: () -> Long, duration: Long, best: Lo
     // the bar – is not shown as a jump: the thumb glides there and keeps up with the music meanwhile.
     // A finger holding the bar always wins at once.
     val glide = remember { androidx.compose.animation.core.Animatable(1f) }
-    val drawn = remember { SeekGlide(song, if (best != null && duration > 0) song else null) }
+    val drawn = remember { SeekGlide(song) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     fun startGlide(ms: Int = SEEK_GLIDE_MS) {
         if (!animateNow.value) return
-        drawn.from = drawn.shown
+        if (!drawn.holds()) drawn.from = drawn.shown
         // started at once, not at the next turn of the main thread: no frame shows the jump itself
         scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             glide.snapTo(0f)
+            drawn.go()
             glide.animateTo(1f, androidx.compose.animation.core.tween(ms, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         }
     }
-    LaunchedEffect(song) {
-        if (drawn.song != song) {
-            drawn.song = song
-            startGlide()
-        }
-    }
+    // What starts a glide runs a frame after the jump: until then the thumb waits where it was. (That one
+    // frame used to be drawn at the new place already, and the glide then began there – there was none.)
+    if (drawn.song != song) { drawn.song = song; if (animate) drawn.hold() }
+    LaunchedEffect(song) { if (drawn.holds()) startGlide() }
     LaunchedEffect(Unit) {
         var last = positionNow.value()
+        var lastSong = song
         androidx.compose.runtime.snapshotFlow { positionNow.value() }.collect { now ->
-            // the position moved by more than the music could have: a seek made elsewhere (or the next song)
-            if (held < 0f && target < 0 && kotlin.math.abs(now - last) > SEEK_JUMP_MS) startGlide()
+            // the position moved by more than the music could have: a seek made elsewhere
+            if (held < 0f && target < 0 && lastSong == drawn.song && kotlin.math.abs(now - last) > SEEK_JUMP_MS) startGlide()
             last = now
+            lastSong = drawn.song
         }
+    }
+    /** Where the thumb is on its way: at [l], or between where it set off and there. */
+    fun onTheWay(l: Float): Float {
+        val g = glide.value
+        return if (held >= 0f) l else if (drawn.holds()) drawn.from else if (g < 1f) drawn.from + (l - drawn.from) * g else l
     }
     val shown: () -> Float = {
         val l = live()
-        val g = glide.value
-        val f = if (g < 1f && held < 0f) drawn.from + (l - drawn.from) * g else l
-        drawn.shown = f
-        f
+        // a jump seen for the first time here, while drawing: a seek from the headset, "to the start"
+        if (animateNow.value && held < 0f && target < 0 && !drawn.holds() && drawn.live >= 0f && kotlin.math.abs(l - drawn.live) * durationNow.value > SEEK_JUMP_MS) drawn.hold()
+        drawn.live = l
+        onTheWay(l).also { drawn.shown = it }
+    }
+    // the time under the bar runs along with the thumb, back to the start of a new song too (read only
+    // while drawing: nothing here is composed again every second)
+    val seconds by remember {
+        androidx.compose.runtime.derivedStateOf { (if (held < 0f && (drawn.holds() || glide.value < 1f)) (onTheWay(live()) * durationNow.value).toLong() else place()) / 1000 }
     }
 
-    // The best moment's notch: at another song it fades out where it was and fades in at the new
-    // place (it used to stay a moment on the new song's bar at the old song's place, then jump);
-    // marked anew in the same song, it moves there.
+    // The best moment's notch rides to where the next song has its own, together with the thumb. Until that
+    // is known it waits where it is; where there is none it goes out, and comes again out of nothing.
     val bestFraction = if (best != null && duration > 0) (best.toFloat() / duration).coerceIn(0f, 1f) else -1f
     val notchAlpha = remember { androidx.compose.animation.core.Animatable(if (bestFraction >= 0f) 1f else 0f) }
     val notchAt = remember { androidx.compose.animation.core.Animatable(bestFraction.coerceAtLeast(0f)) }
-    LaunchedEffect(song, bestFraction, animate) {
-        val fadeOut = androidx.compose.animation.core.tween<Float>(NOTCH_OUT_MS)
-        val fadeIn = androidx.compose.animation.core.tween<Float>(NOTCH_IN_MS)
+    LaunchedEffect(song, bestFraction, bestKnown, animate) {
         when {
-            bestFraction < 0f -> if (animate) notchAlpha.animateTo(0f, fadeOut) else notchAlpha.snapTo(0f)
-            drawn.notchSong == song && notchAlpha.value > 0.01f -> if (animate) {
-                kotlinx.coroutines.coroutineScope {
-                    launch { notchAt.animateTo(bestFraction, androidx.compose.animation.core.tween(NOTCH_MOVE_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
-                    launch { notchAlpha.animateTo(1f, fadeIn) }
-                }
-            } else {
-                notchAt.snapTo(bestFraction)
-                notchAlpha.snapTo(1f)
-            }
-            else -> {
-                if (animate && notchAlpha.value > 0.01f) notchAlpha.animateTo(0f, fadeOut)
-                notchAt.snapTo(bestFraction)
-                drawn.notchSong = song
-                if (animate) notchAlpha.animateTo(1f, fadeIn) else notchAlpha.snapTo(1f)
+            bestFraction < 0f && !bestKnown -> {}
+            !animate -> { if (bestFraction >= 0f) notchAt.snapTo(bestFraction); notchAlpha.snapTo(if (bestFraction >= 0f) 1f else 0f) }
+            bestFraction < 0f -> notchAlpha.animateTo(0f, tween(NOTCH_OUT_MS))
+            else -> kotlinx.coroutines.coroutineScope {
+                if (notchAlpha.value < 0.01f) notchAt.snapTo(bestFraction)
+                launch { notchAt.animateTo(bestFraction, tween(NOTCH_RIDE_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+                launch { notchAlpha.animateTo(1f, tween(NOTCH_IN_MS)) }
             }
         }
     }
@@ -823,15 +916,24 @@ private fun SeekBar(song: String, position: () -> Long, duration: Long, best: Lo
         Row(Modifier.fillMaxWidth()) {
             app.malachite.player.ui.components.TickingTime({ seconds * 1000 }, duration, app.malachite.player.ui.theme.LocalNumbers.current.labelMedium)
             Spacer(Modifier.weight(1f))
-            Text(formatTime(duration), style = app.malachite.player.ui.theme.LocalNumbers.current.labelMedium)
+            app.malachite.player.ui.components.RollingText(formatTime(duration), app.malachite.player.ui.theme.LocalNumbers.current.labelMedium)
         }
     }
 }
 
 /** What the seek bar keeps between frames: the song it showed, where the thumb was drawn, where a glide started. */
-private class SeekGlide(var song: String, var notchSong: String?) {
+private class SeekGlide(var song: String) {
     var shown = 0f
     var from = 0f
+
+    /** The place of the music at the last drawing (-1: not drawn yet). */
+    var live = -1f
+    private var since = 0L
+
+    /** The thumb stays where it is until its glide has begun (a moment; should none begin, it goes on by itself). */
+    fun hold() { from = shown; since = android.os.SystemClock.uptimeMillis() }
+    fun holds() = since > 0L && android.os.SystemClock.uptimeMillis() - since < 150
+    fun go() { since = 0L }
 }
 
 /** The thumb glides this long after a jump (another song, "to the start"), and this long to a tapped place. */
@@ -839,9 +941,9 @@ private const val SEEK_GLIDE_MS = 420
 private const val SEEK_TAP_GLIDE_MS = 240
 /** A move of the position larger than this between two frames is a jump, not the music playing on. */
 private const val SEEK_JUMP_MS = 1500L
-private const val NOTCH_OUT_MS = 180
+private const val NOTCH_OUT_MS = 220
 private const val NOTCH_IN_MS = 320
-private const val NOTCH_MOVE_MS = 360
+private const val NOTCH_RIDE_MS = 520
 
 /**
  * The seek bar itself, drawn like the standard one. The standard slider sometimes ended a tap
@@ -1044,26 +1146,23 @@ fun SpeedPitchSheet(st: PlayerUiState, onDismiss: () -> Unit) {
                 }
             }
             HorizontalDivider()
-            Text(
-                if (settings.linkPitchToSpeed) tr("Питч следует за скоростью") else tr("Питч: %+.1f полутона").format(pitch),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            Slider(
-                pitch, { pitch = (Math.round(it * 2) / 2f); g.player.setSpeedPitch(speed, pitch) },
-                valueRange = -12f..12f, enabled = !settings.linkPitchToSpeed,
-            )
-            app.malachite.player.ui.components.Chips {
-                listOf(-3f, -2f, -1f, 0f, 1f, 2f, 3f).forEach { v ->
-                    FilterChip(
-                        selected = pitch == v, enabled = !settings.linkPitchToSpeed,
-                        onClick = { pitch = v; g.player.setSpeedPitch(speed, pitch) },
-                        label = {
-                            Text(if (v > 0) "+${v.toInt()}" else "${v.toInt()}", Modifier.width(26.dp),
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1)
-                        },
-                    )
+            // a pitch that follows the speed has nothing to be set by hand
+            SoftPlace(!settings.linkPitchToSpeed) { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(tr("Питч: %+.1f полутона").format(pitch), style = MaterialTheme.typography.titleMedium)
+                Slider(pitch, { pitch = (Math.round(it * 2) / 2f); g.player.setSpeedPitch(speed, pitch) }, valueRange = -12f..12f)
+                app.malachite.player.ui.components.Chips {
+                    listOf(-3f, -2f, -1f, 0f, 1f, 2f, 3f).forEach { v ->
+                        FilterChip(
+                            selected = pitch == v,
+                            onClick = { pitch = v; g.player.setSpeedPitch(speed, pitch) },
+                            label = {
+                                Text(if (v > 0) "+${v.toInt()}" else "${v.toInt()}", Modifier.width(26.dp),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1)
+                            },
+                        )
+                    }
                 }
-            }
+            } }
             app.malachite.player.ui.settings.SwitchRow(tr("Связать питч со скоростью (эффект «nightcore» / «slowed»)"), settings.linkPitchToSpeed) { v ->
                 g.settings.update { it.copy(linkPitchToSpeed = v) }; g.player.setSpeedPitch(speed, pitch)
             }

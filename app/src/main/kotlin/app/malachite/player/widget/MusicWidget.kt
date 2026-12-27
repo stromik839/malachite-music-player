@@ -374,8 +374,7 @@ object WidgetUpdater {
             val ln = l.lines[line]
             val shown = sweepText(ln)
             val reach = LineSweep.reach(
-                shown, ln, snap.position - l.offsetMs + FILL_AHEAD_MS, l.lines.getOrNull(line + 1)?.startMs, l.switchMs(line, (LEAD_MS * snap.speed).toLong()),
-                settings.lyricsWordPace,
+                shown, ln, snap.position - l.offsetMs + FILL_AHEAD_MS, l.doneMs(line, (LEAD_MS * snap.speed).toLong()), settings.lyricsWordPace,
             )
             fillKey = (reach * 2).toInt()
             filling = reach > 0f && reach < shown.length
@@ -392,7 +391,7 @@ object WidgetUpdater {
             val p = snap.position - l.offsetMs + FILL_AHEAD_MS
             val nextLine = l.lines.getOrNull(line + 1)?.startMs
             words.forEachIndexed { i, w ->
-                val f = wordFillProgress(l.lines[line], i, p, nextLine, mode, l.switchMs(line, (LEAD_MS * snap.speed).toLong()))
+                val f = wordFillProgress(l.lines[line], i, p, nextLine, mode, l.doneMs(line, (LEAD_MS * snap.speed).toLong()))
                 fillKey = fillKey * (FILL_STEPS + 1) + (f * FILL_STEPS).toInt()
                 if (f > 0f && f < 1f) filling = true
                 if (nextWord == null && w.startMs > p) nextWord = w.startMs + l.offsetMs - FILL_AHEAD_MS
@@ -871,7 +870,7 @@ object WidgetUpdater {
             // the whole line, letter after letter with a soft edge: each word at its own pace when
             // the words are timed (and so set), else at an even pace
             val shown = sweepText(line)
-            val reach = LineSweep.reach(shown, line, posMs, l.lines.getOrNull(i + 1)?.startMs, l.switchMs(i, LEAD_MS), MalachiteApp.graph.settings.value.lyricsWordPace)
+            val reach = LineSweep.reach(shown, line, posMs, l.doneMs(i, LEAD_MS), MalachiteApp.graph.settings.value.lyricsWordPace)
             val sb = SpannableStringBuilder(shown)
             for (j in shown.indices) {
                 val t = LineSweep.mix(j, shown.length, reach, SWEEP_SOFT_LETTERS)
@@ -886,7 +885,7 @@ object WidgetUpdater {
             if (k > 0) sb.append(' ')
             val from = sb.length
             sb.append(w.text)
-            val f = wordFillProgress(line, k, posMs, next, mode, l.switchMs(i, LEAD_MS))
+            val f = wordFillProgress(line, k, posMs, next, mode, l.doneMs(i, LEAD_MS))
             sb.setSpan(ForegroundColorSpan(ColorUtils.blendARGB(waiting, sung, f)), from, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         return sb

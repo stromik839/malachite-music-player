@@ -6879,3 +6879,51 @@ Both the beginnings of sounds and what goes on
 
 Полосы стоят не по частоте, а по громкости за последние секунды
 The bars stand not by frequency but by how loud they have been over the last seconds
+
+Басы сверху, высокие снизу
+Bass at the top, highs at the bottom
+
+Басы снизу, высокие сверху
+Bass at the bottom, highs at the top
+
+Басы по бокам, высокие сверху и снизу
+Bass at the sides, highs at the top and the bottom
+
+Сильные лепестками
+The strongest as petals
+
+Сильные сверху, слабые снизу
+The strongest at the top, the weakest at the bottom
+
+Сильные снизу, слабые сверху
+The strongest at the bottom, the weakest at the top
+
+Название, альбом и строки текста уезжают, и на их место приезжают новые, сколько раз подряд ни нажми «дальше». Черта лучшего момента едет к своему месту в новой песне, время под полосой добегает вместе с ползунком. Обложка больше не прыгает.
+The title, the album and the song lines slide away and new ones slide in, however many times in a row you press «next». The best-moment mark rides to its place in the new song, and the time under the bar runs along with the thumb. The cover no longer jumps.
+
+На всех страницах видно лишь то, что сейчас что-то меняет: у визуализатора — настройки выбранного вида, у панели, виджета и эквалайзера — то, что включено. А для «Строк песни» можно выбрать, что показать, если у песни нет текста.
+Every page shows only what changes something now: for the visualizer, the settings of the look you chose; for the panel, the widget and the equalizer, what is switched on. And for «Song lines» you can pick what is shown when a song has no lyrics.
+
+Слова заливаются ровно
+Words fill evenly
+
+Край цвета идёт по слову с одной скоростью: раньше он замедлялся на гласных, а запятую или точку в конце пролетал рывком. Строка всегда успевает залиться до того, как её сменит нота проигрыша.
+The edge of the colour goes through a word at one speed: it used to slow down at the vowels and leap over a comma or a full stop at the end. A line is always filled before the note of an instrumental break takes its place.
+
+К виду текста
+To the look of the lyrics
+
+Сейчас цвета берутся из обложки («Цвета из обложки везде»). Свои — только для песен без обложки и когда ничего не играет.
+Now the colours come from the cover («Cover colours everywhere»). Your own ones are only for songs without a cover and while nothing plays.
+
+Скрыть свои цвета
+Hide my own colours
+
+Настроить свои цвета
+Set my own colours
+
+Шрифт, цвета, закрашивание и скорость смены строк — как в большом тексте. Строка, которой не хватает места, пишется мельче.
+The font, the colours, the way the words are filled and how fast the lines change are those of the full lyrics. A line that lacks room is written smaller.
+
+Мягкий свет вокруг визуализатора
+A soft light around the visualizer

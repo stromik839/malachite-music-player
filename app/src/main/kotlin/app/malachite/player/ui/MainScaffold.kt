@@ -512,16 +512,19 @@ private fun MiniPlayer(style: PartStyle, frost: Bitmap?, animate: Boolean) {
     val st = if (nav.covered) kept[0] else live.value.also { kept[0] = it }
     val t = st.currentPath?.let { graph.library.track(it) } ?: return
     val scale = style.scale.coerceIn(0.7f, 1.6f)
-    fun fractionNow(duration: Long) = if (duration > 0) (graph.player.positionMs().toFloat() / duration).coerceIn(0f, 1f) else 0f
+    /** Null for the moment in which the player is in another song than the one shown here. */
+    fun fractionNow(duration: Long) = if (duration > 0) graph.player.positionIn(st.currentPath)?.let { (it.toFloat() / duration).coerceIn(0f, 1f) } else 0f
     // The thin progress line, renewed twice a second (read only while drawing). A jump – the next
     // song, a seek – glides instead of jumping: the line used to flick back to the start at once.
-    val progress = remember { androidx.compose.animation.core.Animatable(fractionNow(st.durationMs)) }
+    val progress = remember { androidx.compose.animation.core.Animatable(fractionNow(st.durationMs) ?: 0f) }
     LaunchedEffect(st.currentPath, st.durationMs, animate) {
         val duration = st.durationMs
+        // a new song stands at its start until the player is there; at the end of one it stays where it was
+        var kept = 0f
         while (true) {
             // waits for a frame first: with the app in the background (no frames) the line rests
             androidx.compose.runtime.withFrameMillis { }
-            val f = fractionNow(duration)
+            val f = fractionNow(duration)?.also { kept = it } ?: kept
             val gap = kotlin.math.abs(f - progress.value)
             val jump = if (duration > 0) gap * duration > MINI_JUMP_MS else gap > 0.01f
             if (animate && jump) {

@@ -111,9 +111,15 @@ class StandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStore
         val t = all.firstOrNull { it.path.contains(q, true) || it.displayTitle.contains(q, true) } ?: throw IllegalStateException("no song: $q")
         val song = SilentSong(File(g.library.root, t.path), i.getIntExtra("at", 0).toLong(), i.getBooleanExtra("play", true))
         sound = song
-        g.player.stand = { song.positionMs() }
-        g.player.standState(PlayerUiState(connected = true, currentPath = t.path, isPlaying = song.playing, durationMs = t.durationMs, queue = all.map { it.path }, index = all.indexOf(t)))
-        song.start()
+        val hear = { g.player.stand = { song.positionMs() }; g.player.standPath = { t.path }; song.start() }
+        val tell = { g.player.standState(PlayerUiState(connected = true, currentPath = t.path, isPlaying = song.playing, durationMs = t.durationMs, queue = all.map { it.path }, index = all.indexOf(t))) }
+        // [lag]: so many frames pass between the screen hearing of the song and the player being in it (less than 0: the player is there first)
+        val lag = i.getIntExtra("lag", 0)
+        when {
+            lag > 0 -> { tell(); ui!!.later(lag) { song.restart(); hear() } }
+            lag < 0 -> { hear(); ui!!.later(-lag) { tell() } }
+            else -> { hear(); tell() }
+        }
         return t.path
     }
 
@@ -232,6 +238,29 @@ class StandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStore
             }
             // what a picture costs the main thread: composing and laying out, then drawing
             "cost" -> u!!.cost(i.getIntExtra("n", 300))
+            // something is done, and every frame after it is compared with the one before: where the picture leaps instead of moving.
+            // The clock goes by whole frames here. Into files/shots/NAME.txt: the change of each cell of the screen, frame by frame
+            "leaps" -> {
+                val dir = File(filesDir, "shots").also { it.mkdirs() }
+                val u1 = u!!
+                val name = i.getStringExtra("name")!!
+                val keep = i.getIntExtra("keep", 0)
+                val out = u1.leaps(i.getIntExtra("n", 70), i.getIntExtra("cols", 12), i.getIntExtra("rows", 40), { k, b -> if (keep > 0 && k % keep == 0) dir.resolve("%s_%03d.png".format(name, k)).outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }) {
+                    if (i.hasExtra("song")) putOn(i)
+                    // and more songs after it, one every [gap] frames: somebody taps "next" quickly
+                    i.getStringExtra("then")?.split("|")?.forEachIndexed { k, q -> u1.later((k + 1) * i.getIntExtra("gap", 8)) { putOn(Intent(i).putExtra("song", q)) } }
+                    if (i.hasExtra("toggle")) g.player.standState(g.player.state.value.let { it.copy(isPlaying = !it.isPlaying) })
+                    if (i.hasExtra("shuffle")) g.player.standState(g.player.state.value.let { it.copy(shuffle = !it.shuffle) })
+                    if (i.hasExtra("repeat")) g.player.standState(g.player.state.value.let { it.copy(repeatMode = (it.repeatMode + 1) % 3) })
+                    if (i.hasExtra("fav")) g.library.toggleFavorite(g.player.state.value.currentPath!!)
+                    i.getStringExtra("json")?.let { j -> g.settings.update { s -> json.decodeFromJsonElement(AppSettings.serializer(), JsonObject(json.encodeToJsonElement(AppSettings.serializer(), s).jsonObject + json.parseToJsonElement(j).jsonObject)) } }
+                    if (i.hasExtra("x")) u1.poke(i.getIntExtra("x", 0), i.getIntExtra("y", 0))
+                    when (val to = i.getStringExtra("screen")) { null -> {}; "back" -> u1.nav.back(); "player" -> u1.nav.playerOpen = true; "list" -> u1.nav.playerOpen = false
+                        else -> if (Tab.entries.any { it.name == to }) u1.nav.openTab(Tab.valueOf(to)) else u1.nav.push(screen(to, i.getStringExtra("arg"))) }
+                }
+                dir.resolve("$name.txt").writeText(out)
+                "leaps $name"
+            }
             // another song: how long every frame of the change keeps the main thread
             "change" -> { val u1 = u!!; u1.change(i.getIntExtra("n", 70)) { putOn(i) } }
             // and what the main thread was doing in the meantime, by our own functions (a share of the looks at it)
@@ -313,11 +342,18 @@ class StandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStore
     }
 }
 
+/** The time of the stand: the phone's own without what was spent on taking pictures, or whole frames one after another. */
+private object StandTime {
+    @Volatile var skew = 0L
+    fun ms() = (System.nanoTime() - skew) / 1_000_000
+}
+
 /** A song that "plays" without any sound: its place goes by the clock, its samples go to the visualizer. */
 private class SilentSong(private val file: File, private val fromMs: Long, val playing: Boolean) {
-    private val t0 = SystemClock.uptimeMillis()
+    @Volatile private var t0 = StandTime.ms()
     @Volatile private var stopped = false
-    fun positionMs(): Long = if (playing) fromMs + (SystemClock.uptimeMillis() - t0) else fromMs
+    fun positionMs(): Long = if (playing) fromMs + (StandTime.ms() - t0) else fromMs
+    fun restart() { t0 = StandTime.ms() }
     fun stop() { stopped = true }
 
     fun start() {
@@ -437,7 +473,13 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
     private val parts = LongArray(4)
 
     /** Time that passed while pictures were taken: the app's movements do not notice it. */
-    private var skew = 0L
+    private var skew by StandTime::skew
+    private var sent = 0L
+    private var count = 0
+    private val todo = ArrayList<Pair<Int, () -> Unit>>()
+
+    /** [act] is done at the start of the [frames]-th frame from now. */
+    fun later(frames: Int, act: () -> Unit) { todo += count + frames to act }
 
     suspend fun still(work: suspend () -> Unit) { val t = System.nanoTime(); work(); skew += System.nanoTime() - t }
 
@@ -445,7 +487,10 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
         val a = System.nanoTime()
         Snapshot.sendApplyNotifications()
         val b = System.nanoTime()
-        clock.sendFrame(System.nanoTime() - skew)
+        count++
+        todo.filter { it.first <= count }.let { due -> if (due.isNotEmpty()) { todo.removeAll(due); due.forEach { it.second() }; Snapshot.sendApplyNotifications() } }
+        sent = System.nanoTime() - skew
+        clock.sendFrame(sent)
         val c = System.nanoTime()
         yield(); yield()
         val d = System.nanoTime()
@@ -533,8 +578,63 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
         return "всего ${all / 1_000_000} мс, коротких $short, долгие (когда:сборка+рисование):$said"
     }
 
+    /** A tap without waiting for anything after it. */
+    fun poke(x: Int, y: Int) {
+        val t = SystemClock.uptimeMillis()
+        for ((a, at) in listOf(MotionEvent.ACTION_DOWN to t, MotionEvent.ACTION_UP to t + 40)) {
+            val e = MotionEvent.obtain(t, at, a, x.toFloat(), y.toFloat(), 0); e.source = android.view.InputDevice.SOURCE_TOUCHSCREEN; view.dispatchTouchEvent(e); e.recycle()
+        }
+    }
+
+    /**
+     * [act], then [n] frames of a 60 Hz screen, each compared with the one before: the mean change (of 255) of
+     * each of [cols] × [rows] cells, one line a cell, one number a frame. [each] gets the pictures.
+     */
+    suspend fun leaps(n: Int, cols: Int, rows: Int, each: (Int, Bitmap) -> Unit, act: () -> Unit): String {
+        insets()
+        suspend fun step() { skew = System.nanoTime() - (sent + 16_666_667L); frame() }
+        repeat(6) { step(); delay(4) }
+        var last = picture()
+        val a = IntArray(w * h)
+        val b = IntArray(w * h)
+        last.getPixels(a, 0, w, 0, 0, w, h)
+        val sums = Array(cols * rows) { FloatArray(n) }
+        act()
+        for (k in 0 until n) {
+            step()
+            val now = picture()
+            each(k, now)
+            now.getPixels(b, 0, w, 0, 0, w, h)
+            withContext(Dispatchers.Default) {
+                val add = LongArray(cols * rows)
+                for (y in 0 until h) {
+                    val r = y * rows / h * cols
+                    val from = y * w
+                    for (x in 0 until w) {
+                        val p = a[from + x]; val q = b[from + x]
+                        if (p != q) add[r + x * cols / w] += maxOf(kotlin.math.abs((p shr 16 and 255) - (q shr 16 and 255)), kotlin.math.abs((p shr 8 and 255) - (q shr 8 and 255)), kotlin.math.abs((p and 255) - (q and 255))).toLong()
+                    }
+                }
+                val area = (w.toFloat() / cols) * (h.toFloat() / rows)
+                for (c in add.indices) sums[c][k] = add[c] / area
+            }
+            b.copyInto(a)
+            last = now
+        }
+        return "$cols $rows $n $w $h\n" + sums.joinToString("\n") { it.joinToString(" ") { v -> if (v == 0f) "0" else "%.2f".format(java.util.Locale.US, v) } }
+    }
+
     suspend fun shot(file: File, scale: Float) {
         frame()
+        val cut = picture()
+        withContext(Dispatchers.IO) {
+            val out = if (scale == 1f) cut else Bitmap.createScaledBitmap(cut, (w * scale).toInt(), (h * scale).toInt(), true)
+            file.outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    /** The app as it is drawn now. */
+    private suspend fun picture(): Bitmap {
         // a picture left from before is not taken for this one
         while (true) (reader.acquireLatestImage() ?: break).close()
         val s = reader.surface
@@ -543,7 +643,7 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
         view.draw(c)
         for ((v, at) in windows()) { c.save(); c.translate(at[0].toFloat(), at[1].toFloat()); v.draw(c); c.restore() }
         s.unlockCanvasAndPost(c)
-        withContext(Dispatchers.IO) {
+        return withContext(Dispatchers.IO) {
             var img = reader.acquireLatestImage()
             var tries = 0
             while (img == null && tries++ < 200) { Thread.sleep(5); img = reader.acquireLatestImage() }
@@ -552,9 +652,7 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
             val full = Bitmap.createBitmap(p.rowStride / p.pixelStride, h, Bitmap.Config.ARGB_8888)
             full.copyPixelsFromBuffer(p.buffer as ByteBuffer)
             im.close()
-            val cut = Bitmap.createBitmap(full, 0, 0, w, h)
-            val out = if (scale == 1f) cut else Bitmap.createScaledBitmap(cut, (w * scale).toInt(), (h * scale).toInt(), true)
-            file.outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            Bitmap.createBitmap(full, 0, 0, w, h)
         }
     }
 

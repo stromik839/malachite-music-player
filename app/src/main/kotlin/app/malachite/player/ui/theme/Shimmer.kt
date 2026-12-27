@@ -70,6 +70,9 @@ class Flow internal constructor(val base: Color, val now: State<Color>) {
     private var made: Color? = null
     private val matrix = android.graphics.ColorMatrix()
 
+    /** Whether the colour of the moment is the one the part is composed in: nothing has to be turned. */
+    internal fun rests() = now.value == base
+
     /** What turns [base] into the colour of the moment (read while drawing). */
     internal fun matrix(): android.graphics.ColorMatrix {
         val c = now.value
@@ -134,9 +137,10 @@ fun Modifier.flowing(and: (() -> android.graphics.ColorMatrix?)? = null): Modifi
         .graphicsLayer { }
         .drawWithContent {
             val more = and?.invoke()
-            if (flow == null && more == null) { drawContent(); return@drawWithContent }
+            val turns = flow != null && !flow.rests()
+            if (!turns && more == null) { drawContent(); return@drawWithContent }
             both.reset()
-            if (flow != null) both.set(flow.matrix())
+            if (turns) both.set(flow!!.matrix())
             if (more != null) both.preConcat(more)
             paint.colorFilter = android.graphics.ColorMatrixColorFilter(both)
             // room for what reaches over the edge (the bars grow and shake in loud moments)
@@ -212,6 +216,13 @@ private fun rememberFlow(accent: Color, mode: ShimmerMode, periodMs: Int = 6000)
     return remember(target, now) { Flow(flowColor(mode, target[0], target[1], target[2]), now) }
 }
 
+/** No flow of its own: the part is drawn in [accent], and a new one is reached as softly as the big surfaces reach theirs. */
+@Composable
+private fun rememberStill(accent: Color): Flow {
+    val now = rememberGlidingColor(accent, app.malachite.player.ui.components.LocalMotion.current)
+    return remember(accent, now) { Flow(accent, now) }
+}
+
 /** A colour of the flow: never too pale or too dark to be seen flowing, its hue rounded to half a degree. */
 private fun flowColor(mode: ShimmerMode, h: Float, s: Float, v: Float): Color {
     val rainbow = mode == ShimmerMode.RAINBOW
@@ -241,11 +252,16 @@ private fun <T> kotlinx.coroutines.flow.StateFlow<T>.collectAsStateValue(): T = 
  * [Modifier.flowing] – the row of buttons, the name with the heart, the visualizer.
  */
 @Composable
-fun FlowAccent(mode: ShimmerMode, content: @Composable () -> Unit) {
+fun FlowAccent(
+    mode: ShimmerMode,
+    /** A part whose colour stands still: the accent of a new song is reached softly there too (its buttons changed colour in one frame). */
+    glides: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     val scheme = androidx.compose.material3.MaterialTheme.colorScheme
     val flow = rememberFlow(scheme.primary, mode)
     if (flow == null) {
-        androidx.compose.runtime.CompositionLocalProvider(LocalFlow provides null, content = content)
+        androidx.compose.runtime.CompositionLocalProvider(LocalFlow provides if (glides) rememberStill(scheme.primary) else null, content = content)
         return
     }
     val own = remember(scheme, flow.base) {

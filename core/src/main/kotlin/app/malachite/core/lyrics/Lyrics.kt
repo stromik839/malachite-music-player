@@ -129,10 +129,43 @@ data class Lyrics(
         return pauses.firstOrNull { it.after == ahead && p >= it.fromMs + appearMs && p < it.toMs }
     }
 
+    /**
+     * How long a letter of this song is sung (ms): the middle one of all its lines, so that the lines with a
+     * silence after them do not count. Songs go from 60 to 270 ms.
+     */
+    private val letterMs: Float by lazy {
+        val all = ArrayList<Float>()
+        for (i in 0 until lines.size - 1) {
+            val line = lines[i]
+            val n = line.text.trim().length
+            val sung = (line.endMs ?: line.words.lastOrNull()?.endMs ?: lines[i + 1].startMs) - line.startMs
+            if (n >= 4 && sung > 200) all += sung.toFloat() / n
+        }
+        if (all.size < 5) LETTER_MS else all.sorted()[all.size / 2].coerceIn(40f, 320f)
+    }
+
+    /** When a line whose end nobody wrote down has been sung: by the pace of the other lines of the song. */
     private fun guessEnd(line: LyricLine): Long {
-        line.words.lastOrNull()?.let { return it.startMs + LAST_WORD_MS }
-        // about 13 letters a second is how fast a line is usually sung
-        return line.startMs + (line.text.length * 75L).coerceIn(1500L, 7000L)
+        line.words.lastOrNull()?.let { return it.startMs + (it.text.length * letterMs * 1.5f).toLong().coerceIn(LAST_WORD_MS, 3000L) }
+        return line.startMs + (line.text.trim().length * letterMs).toLong().coerceIn(1000L, 9000L)
+    }
+
+    /**
+     * When (lyrics time, without the offset) line [i] has been sung through: its colour is complete by then.
+     * That is its own end when it is known, else the moment the next line takes over ([leadMs] of lead, see
+     * [switchMs]) or the break after it begins – but a line is not stretched over a silence much longer
+     * than such a line takes in this song.
+     */
+    fun doneMs(i: Int, leadMs: Long): Long {
+        val line = lines[i]
+        var done = listOfNotNull(line.endMs, line.words.lastOrNull()?.endMs).minOrNull()
+        if (done == null) {
+            val end = guessEnd(line)
+            val next = lines.getOrNull(i + 1)?.let { it.words.firstOrNull()?.startMs ?: it.startMs }
+            // the note of a long break takes the line's place where [pauses] thinks the line ends
+            done = if (next == null || next - end >= PAUSE_GUESSED_MS) end else line.startMs + ((end - line.startMs) * 1.6f).toLong()
+        }
+        return minOf(done, switchMs(i, leadMs) ?: Long.MAX_VALUE)
     }
 
     fun withOffset(ms: Long) = copy(offsetMs = ms)
@@ -195,6 +228,9 @@ data class Lyrics(
     companion object {
         /** The least time the last word of a line is shown being coloured before the next line takes over. */
         const val LAST_WORD_MS = 350L
+
+        /** A letter is sung about this long where the song itself does not tell (too few lines). */
+        private const val LETTER_MS = 110f
 
         /** A song that starts with this much music before the first word gets the note at its start. */
         const val PAUSE_INTRO_MS = 6000L

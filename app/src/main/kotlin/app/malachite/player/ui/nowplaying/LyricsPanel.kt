@@ -168,29 +168,36 @@ fun LyricsPanel(t: TrackInfo, speed: Float = 1f, /** A tap beside the words of a
         if (lyrics == null && settings.lyricsAutoSearch && !user.noLyrics && !searching) search()
     }
 
-    val l = lyrics
+    val found = lyrics
     // placing the line by the grid: a song without synced lyrics shows a made-up text instead
-    val demo = LyricsGuide.adjusting && (l == null || !l.synced || l.lines.isEmpty())
-    when {
-        demo -> {
+    val now = when {
+        LyricsGuide.adjusting && (found == null || !found.synced || found.lines.isEmpty()) -> PanelState.DEMO
+        // (read again after a shift of the timing they stay where they are)
+        found != null && found.lines.isNotEmpty() -> PanelState.LINES
+        loading -> PanelState.READING
+        searching -> PanelState.SEARCHING
+        else -> PanelState.NONE
+    }
+    app.malachite.player.ui.components.Swapping(now to found, Modifier.fillMaxSize(), align = Alignment.Center, key = { it.first }, resize = false) { (state, l) -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { when (state) {
+        PanelState.DEMO -> {
             val family = remember(settings.lyricsFont, settings.lyricsFontFile) { fontFamily(settings.lyricsFont, settings.lyricsFontFile) }
             val demoLyrics = remember { LyricsGuide.demo() }
             LyricsLines(t, demoLyrics, speed, pos, settings, family, demo = true)
         }
         // (read in a moment; the dots are for a slow memory only, they flashed up at every new song)
-        loading -> {
+        PanelState.READING -> {
             var slow by remember(t.path) { mutableStateOf(false) }
             LaunchedEffect(t.path) { kotlinx.coroutines.delay(400); slow = true }
             if (slow) app.malachite.player.ui.components.BusyDots()
         }
-        searching -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        PanelState.SEARCHING -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
             app.malachite.player.ui.components.BusyDots()
             Spacer(Modifier.height(8.dp))
             Text(if (offline) tr("Нет интернета. Поиск начнётся сам, как только появится связь.") else tr("Ищу текст «${t.displayTitle}»…"), textAlign = TextAlign.Center)
             // opened by mistake or simply too slow: the search can be dropped at any moment
             TextButton(onClick = { searchJob?.cancel(); searching = false; offline = false }) { Text(tr("Отмена")) }
         }
-        l == null || l.lines.isEmpty() -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PanelState.NONE -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // no lyrics: the cover keeps the place (an empty panel with two buttons looked broken)
             app.malachite.player.ui.components.CoverImage(t, size = 220.dp, corner = 18.dp, sizePx = 600)
             Spacer(Modifier.height(4.dp))
@@ -202,12 +209,15 @@ fun LyricsPanel(t: TrackInfo, speed: Float = 1f, /** A tap beside the words of a
                 TextButton(onClick = { g.library.setNoLyrics(t.path, true) }) { Text(tr("В песне нет слов")) }
             }
         }
-        else -> {
+        PanelState.LINES -> if (l != null) {
             val family = remember(settings.lyricsFont, settings.lyricsFontFile) { fontFamily(settings.lyricsFont, settings.lyricsFontFile) }
             LyricsLines(t, l, speed, pos, settings, family, onEmpty = onEmpty)
         }
-    }
+    } } }
 }
+
+/** What the lyrics panel shows. */
+private enum class PanelState { DEMO, READING, SEARCHING, NONE, LINES }
 
 @Composable
 internal fun LyricsLines(
@@ -435,7 +445,7 @@ internal fun LyricsLines(
                     line, next, isActive,
                     // in a video the sung lines look exactly like the coming ones (colour, softness)
                     !video && (i < active || (i == active && (inGap || pause != null))), wordPos, look, textAlign, family,
-                    switchAtMs = l.switchMs(i, leadMs),
+                    doneMs = l.doneMs(i, leadMs),
                     // counted from what is being sung – a line or, in a break, its note – so the lines
                     // around a note playing are softened too
                     distance = if (focus >= 0) kotlin.math.abs(rowIndex - focus) else 0,
@@ -541,8 +551,9 @@ private fun LyricRow(
     s: app.malachite.player.data.AppSettings,
     align: TextAlign,
     family: androidx.compose.ui.text.font.FontFamily,
+    /** When the line is sung through (Lyrics.doneMs): its colour is complete by then. */
+    doneMs: Long,
     marked: Boolean = false,
-    switchAtMs: Long? = null,
     /** How many lines away from the one being sung (for "blurs"). */
     distance: Int = 0,
     /** Not shown at all (its place stays). */
@@ -600,8 +611,10 @@ private fun LyricRow(
         if (animMs == 0) snap() else tween(durationMillis = animMs, easing = FastOutSlowInEasing),
         label = "lyricBlur",
     )
-    val base = s.lyricsActiveColor?.let { Color(it.toInt()) }?.takeIf { isActive }
-        ?: MaterialTheme.colorScheme.onSurface
+    /** A line among the others, and the line being sung (it may have a colour of its own). */
+    val idle = MaterialTheme.colorScheme.onSurface
+    val lit = s.lyricsActiveColor?.let { Color(it.toInt()) } ?: idle
+    val base = if (isActive) lit else idle
     // the sung part stands out from the waiting one (a grey accent of a black-and-white cover did
     // not: the line looked all one grey); a colour chosen in the settings is kept as it is
     val own = s.lyricsSungColor?.let { Color(it.toInt()) }
@@ -612,6 +625,8 @@ private fun LyricRow(
         else app.malachite.player.ui.theme.lyricFill(themeSung, base, background)
     }
     val sung = fill.sung
+    // what a line has when its turn is over: the colour of the sung words, if there were any to colour
+    val leaves = if (line.words.isNotEmpty() || s.lyricsWordFill == app.malachite.player.data.WordFill.SWEEP || s.lyricsWordFill == app.malachite.player.data.WordFill.LINE) sung else lit
     // The line being sung word by word: its words take their colour while they are sung. The
     // text is laid out once; on every frame only the colours are painted again (a new text with
     // new colours on every frame meant laying the line out 60 times a second, which a modest
@@ -620,12 +635,15 @@ private fun LyricRow(
     val sweep = isActive && position != null && s.lyricsWordFill == app.malachite.player.data.WordFill.SWEEP
     val wholeLine = isActive && s.lyricsWordFill == app.malachite.player.data.WordFill.LINE
     val fillWords = isActive && line.words.isNotEmpty() && position != null && !sweep && !wholeLine
+    // where the colour was seen last: a line left in the middle (a seek) gives back only what it had
+    val edge = remember(line) { app.malachite.core.lyrics.LineSweep.Edge() }
     val joined = remember(line) { line.words.joinToString(" ") { it.text } }
     val wordRanges = remember(line) {
         var at = 0
         line.words.map { w -> (at until at + w.text.length).also { at += w.text.length + 1 } }
     }
-    val text = if (fillWords || (sweep && line.words.isNotEmpty())) joined else line.text
+    // (the same words whether it is its turn or not: nothing may move when that comes)
+    val text = if (line.words.isNotEmpty()) joined else line.text
     val dim = base.copy(alpha = fill.waitingAlpha)
     // a favourite line gets its mark under (or behind) the words, drawn line by line of the text
     val markColor = s.lineMarkColor?.let { Color(it.toInt()) } ?: MaterialTheme.colorScheme.primary
@@ -663,6 +681,8 @@ private fun LyricRow(
             }
         }
     }
+    /** The colour of the blurred pictures of the line: it comes to its turn with its words waiting and leaves it with them sung. */
+    fun softColor(k: Float) = lerp(idle, if (isActive && (sweep || fillWords)) dim else if (isActive && !wholeLine) lit else leaves, k)
     // Only the words themselves are the line: a tap beside a short one is a tap on the empty place.
     val sidePad = if (video) 24.dp else 6.dp
     val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -762,30 +782,38 @@ private fun LyricRow(
                     )
                     drawContent()
                     drawContext.canvas.restore()
-                } else BlurBaker.drawStep(this, baked[lo], 1f - t, lerp(base, sung, glow.value))
-                if (hi != lo) BlurBaker.drawStep(this, baked[hi], t, lerp(base, sung, glow.value))
+                } else BlurBaker.drawStep(this, baked[lo], 1f - t, softColor(glow.value))
+                if (hi != lo) BlurBaker.drawStep(this, baked[hi], t, softColor(glow.value))
             }.drawWithContent {
                 val lay = layout
                 val read = position
+                val k = glow.value
+                val soft = fontSize.sp.toPx() * 0.9f
+                val overhang = fontSize.sp.toPx() * 0.08f
                 if (sweep && lay != null && read != null && lay.layoutInput.text.text == text) {
-                    drawContent()
-                    val shown = lay.layoutInput.text.text
-                    val reach = app.malachite.core.lyrics.LineSweep.reach(shown, line, read(), nextStartMs, switchAtMs, s.lyricsWordPace)
-                    sweepLine(lay, reach, sung, fontSize.sp.toPx() * 0.9f, fontSize.sp.toPx() * 0.08f)
+                    // it was one of the lines around and lights up as the one whose words are waiting: without a dip between
+                    drawText(lay, color = lerp(idle, dim, k))
+                    app.malachite.core.lyrics.LineSweep.edge(text, line, read(), doneMs, s.lyricsWordPace, edge)
+                    sweepLine(lay, edge, sung, soft, overhang)
                     return@drawWithContent
                 }
                 if (!fillWords || lay == null || read == null || wordBoxes.size != line.words.size) {
-                    drawContent()
-                    val k = glow.value
-                    if ((wholeLine || !isActive) && k > 0.01f && lay != null) drawText(lay, color = sung, alpha = k)
+                    if (!isActive && k > 0.01f && lay != null && s.lyricsWordFill == app.malachite.player.data.WordFill.SWEEP && edge.share < 1f && edge.from < text.length) {
+                        // left before its end: what had no colour yet comes up to the lines around, the rest goes down to them
+                        drawText(lay, color = lerp(idle, dim, k))
+                        sweepLine(lay, edge, sung, soft, overhang, k)
+                        return@drawWithContent
+                    }
+                    if (isActive && lit != idle && lay != null && k < 1f) drawText(lay, color = lerp(idle, lit, k)) else drawContent()
+                    if ((wholeLine || !isActive) && k > 0.01f && lay != null) drawText(lay, color = leaves, alpha = k)
                     return@drawWithContent
                 }
                 // read here, in drawing: a new position repaints the line, nothing is laid out again
                 val pos = read()
                 val reach = fontSize.sp.toPx() * 0.08f
                 line.words.indices.forEach { i ->
-                    val p = app.malachite.player.data.wordFillProgress(line, i, pos, nextStartMs, s.lyricsWordFill, switchAtMs)
-                    val color = lerp(dim, sung, p)
+                    val p = app.malachite.player.data.wordFillProgress(line, i, pos, nextStartMs, s.lyricsWordFill, doneMs)
+                    val color = lerp(lerp(idle, dim, k), sung, p)
                     wordBoxes[i].forEach { b ->
                         clipRect(b.left - reach, b.top, b.right + reach, b.bottom) { drawText(lay, color = color) }
                     }
@@ -802,74 +830,65 @@ private fun LyricRow(
 }
 
 /**
- * "Letter by letter, with a soft edge" ([app.malachite.core.lyrics.LineSweep]): the rows and the
- * words before the edge take the sung colour, the word with the edge takes it up to the edge, fading
- * out over about one letter. A right-to-left row is coloured from the right. The dim text is
- * already drawn.
+ * "Letter by letter, with a soft edge" ([app.malachite.core.lyrics.LineSweep]): what stands before [edge] has the
+ * sung colour, what it runs through – a word, or the whole line over all its rows – takes it up to the edge,
+ * fading out over about one letter ([soft]). It sets off from before the first letter and goes on until it is past
+ * the last one, always at one speed: so a word begins with nothing coloured and ends with all of it, without a
+ * leap at either end. A right-to-left row is coloured from the right. The waiting text is already drawn.
  */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.sweepLine(
     lay: androidx.compose.ui.text.TextLayoutResult,
-    reach: Float,
+    edge: app.malachite.core.lyrics.LineSweep.Edge,
     sung: Color,
     soft: Float,
     overhang: Float,
+    alpha: Float = 1f,
 ) {
     val n = lay.layoutInput.text.length
-    if (n == 0 || reach <= 0f) return
-    val clear = sung.copy(alpha = 0f)
-    val edgeChar = reach.toInt().coerceAtMost(n - 1)
-    val frac = (reach - reach.toInt()).coerceIn(0f, 1f)
+    if (n == 0 || (edge.from == 0 && edge.share <= 0f)) return
+    if (edge.from >= n || (edge.from == 0 && edge.to >= n && edge.share >= 1f)) { drawText(lay, color = sung, alpha = alpha); return }
+    /** The left and the right end of the characters [a] until [b] of [row]: of all of it, those of the row itself. */
+    fun left(row: Int, a: Int, b: Int) = if (a <= lay.getLineStart(row) && b >= lay.getLineEnd(row, visibleEnd = true)) minOf(lay.getLineLeft(row), lay.getLineRight(row)) else minOf(lay.getBoundingBox(a).left, lay.getBoundingBox(b - 1).left)
+    fun right(row: Int, a: Int, b: Int) = if (a <= lay.getLineStart(row) && b >= lay.getLineEnd(row, visibleEnd = true)) maxOf(lay.getLineLeft(row), lay.getLineRight(row)) else maxOf(lay.getBoundingBox(a).right, lay.getBoundingBox(b - 1).right)
+    // the way of the edge, over all the rows it has to go through
+    var way = 0f
     for (row in 0 until lay.lineCount) {
-        val from = lay.getLineStart(row)
-        val to = lay.getLineEnd(row)
-        if (from > edgeChar && reach < n) break
-        val left = lay.getLineLeft(row) - overhang
-        val right = lay.getLineRight(row) + overhang
-        clipRect(minOf(left, right), lay.getLineTop(row), maxOf(left, right), lay.getLineBottom(row)) {
-            if (reach >= n || edgeChar >= to) {
-                drawText(lay, color = sung)
-            } else {
-                // The edge runs through one word at a time: from before its first letter until past its
-                // last one, so a word begins with nothing coloured and ends with all of it. (Taken over
-                // the whole row, the edge stood half in the last letter at the end of a word and leapt
-                // over the space to the next one: a jerk at every word.) Between two words the one
-                // before is sung and the one after is not yet.
-                val text = lay.layoutInput.text.text
-                val box = lay.getBoundingBox(edgeChar)
-                val rtl = lay.getBidiRunDirection(edgeChar) == androidx.compose.ui.text.style.ResolvedTextDirection.Rtl
-                var a = edgeChar
-                var b = edgeChar + 1
-                val gap = text[edgeChar].isWhitespace()
-                if (!gap) {
-                    while (a > from && !text[a - 1].isWhitespace()) a--
-                    while (b < to && !text[b].isWhitespace()) b++
-                }
-                val first = lay.getBoundingBox(a)
-                val last = lay.getBoundingBox(b - 1)
-                val wordLeft = minOf(first.left, last.left)
-                val wordRight = maxOf(first.right, last.right)
-                val top = lay.getLineTop(row)
-                val bottom = lay.getLineBottom(row)
-                val rowLeft = minOf(left, right)
-                val rowRight = maxOf(left, right)
-                // the words before this one
-                if (rtl) clipRect(wordRight, top, rowRight, bottom) { drawText(lay, color = sung) }
-                else clipRect(rowLeft, top, wordLeft, bottom) { drawText(lay, color = sung) }
-                if (!gap) {
-                    val width = (wordRight - wordLeft).coerceAtLeast(1f)
-                    val at = if (rtl) box.right - box.width * frac else box.left + box.width * frac
-                    val gone = ((if (rtl) wordRight - at else at - wordLeft) / width).coerceIn(0f, 1f) * (width + soft)
-                    val brush = if (rtl) {
-                        val x = wordRight + soft / 2 - gone
-                        androidx.compose.ui.graphics.Brush.horizontalGradient(0f to clear, 1f to sung, startX = x - soft / 2, endX = x + soft / 2)
-                    } else {
-                        val x = wordLeft - soft / 2 + gone
-                        androidx.compose.ui.graphics.Brush.horizontalGradient(0f to sung, 1f to clear, startX = x - soft / 2, endX = x + soft / 2)
-                    }
-                    clipRect(wordLeft - overhang, top, wordRight + overhang, bottom) { drawText(lay, brush = brush) }
-                }
+        val a = maxOf(edge.from, lay.getLineStart(row))
+        val b = minOf(edge.to, lay.getLineEnd(row, visibleEnd = true))
+        if (b > a) way += right(row, a, b) - left(row, a, b) + soft
+    }
+    var gone = edge.share * way
+    for (row in 0 until lay.lineCount) {
+        val start = lay.getLineStart(row)
+        val end = lay.getLineEnd(row, visibleEnd = true)
+        val top = lay.getLineTop(row)
+        val bottom = lay.getLineBottom(row)
+        val rowLeft = minOf(lay.getLineLeft(row), lay.getLineRight(row)) - overhang
+        val rowRight = maxOf(lay.getLineLeft(row), lay.getLineRight(row)) + overhang
+        if (end <= edge.from) { clipRect(rowLeft, top, rowRight, bottom) { drawText(lay, color = sung, alpha = alpha) }; continue }
+        if (start > edge.from && gone <= 0f) return
+        val a = maxOf(edge.from, start)
+        val b = minOf(edge.to, end)
+        val rtl = lay.getBidiRunDirection(a) == androidx.compose.ui.text.style.ResolvedTextDirection.Rtl
+        // the words of this row that are sung already
+        if (a > start) {
+            val x = if (rtl) lay.getBoundingBox(a).right else lay.getBoundingBox(a).left
+            clipRect(if (rtl) x else rowLeft, top, if (rtl) rowRight else x, bottom) { drawText(lay, color = sung, alpha = alpha) }
+        }
+        if (b <= a) return
+        val l = left(row, a, b)
+        val r = right(row, a, b)
+        val long = r - l + soft
+        clipRect(l - overhang, top, r + overhang, bottom) {
+            if (gone >= long) drawText(lay, color = sung, alpha = alpha)
+            else if (gone > 0f) {
+                val clear = sung.copy(alpha = 0f)
+                val brush = if (rtl) androidx.compose.ui.graphics.Brush.horizontalGradient(0f to clear, 1f to sung, startX = r - gone, endX = r - gone + soft)
+                else androidx.compose.ui.graphics.Brush.horizontalGradient(0f to sung, 1f to clear, startX = l + gone - soft, endX = l + gone)
+                drawText(lay, brush = brush, alpha = alpha)
             }
         }
+        gone -= long
     }
 }
 
@@ -978,7 +997,13 @@ internal fun FlyingLyrics(
     val data by MalachiteApp.graph.library.data.collectAsState()
     val marks = data.user(t.path).markedLines.toSet()
     val markKeys = remember(l) { app.malachite.core.lyrics.lineMarkKeys(l.lines.map { it.text }) }
-    val fly = if (!s.animations) 0 else 460
+    // as fast as the lines of the full lyrics change («Прокрутка и смена строки»)
+    val fly = when (s.lyricsAnim) {
+        app.malachite.player.data.LyricsAnim.OFF -> 0
+        app.malachite.player.data.LyricsAnim.FAST -> 300
+        app.malachite.player.data.LyricsAnim.NORMAL -> 460
+        app.malachite.player.data.LyricsAnim.SLOW -> 760
+    }
     val leadMs = (fly * 0.7f * speed.coerceIn(0.25f, 3f)).toLong()
     val active by remember(l, leadMs) { derivedStateOf { l.activeLineAhead(pos(), leadMs) } }
     val inGap by remember(l, leadMs) { derivedStateOf { val p = pos(); l.activeLineAhead(p, leadMs) == l.activeLine(p) && l.isInGap(p) } }
@@ -990,20 +1015,22 @@ internal fun FlyingLyrics(
     BoxWithConstraints(Modifier.fillMaxSize().drawWithContent { clipRect(-24.dp.toPx(), 0f, size.width + 24.dp.toPx(), size.height) { this@drawWithContent.drawContent() } }) {
         val width = constraints.maxWidth - with(LocalDensity.current) { 12.dp.roundToPx() }
         val height = constraints.maxHeight - with(LocalDensity.current) { 16.dp.roundToPx() }
-        androidx.compose.animation.AnimatedContent(
-            now, Modifier.fillMaxSize(), contentAlignment = Alignment.Center, label = "flying",
-            transitionSpec = {
-                (if (fly == 0) androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+        app.malachite.player.ui.components.Instead(
+            now, Modifier.fillMaxSize(), Alignment.Center, always = true,
+            move = { _, to ->
+                if (fly == 0) app.malachite.player.ui.components.Movement(androidx.compose.animation.EnterTransition.None, androidx.compose.animation.ExitTransition.None)
                 else {
-                    val from = side(targetState.coerceAtLeast(0), come)
+                    val from = side((to as Int).coerceAtLeast(0), come)
                     // a little past its place and back, like a thing that has weight
-                    val land = spring(dampingRatio = 0.72f, stiffness = 210f, visibilityThreshold = androidx.compose.ui.unit.IntOffset(1, 1))
-                    (slideIn(land) { androidx.compose.ui.unit.IntOffset((from.x * it.width * 0.75f).toInt(), (from.y * it.height * 0.95f).toInt()) } +
-                        fadeIn(tween(fly / 2)) + scaleIn(tween(fly, easing = FastOutSlowInEasing), 0.82f)) togetherWith
+                    val land = spring(dampingRatio = 0.72f, stiffness = 210f * (460f / fly) * (460f / fly), visibilityThreshold = androidx.compose.ui.unit.IntOffset(1, 1))
+                    app.malachite.player.ui.components.Movement(
+                        slideIn(land) { androidx.compose.ui.unit.IntOffset((from.x * it.width * 0.75f).toInt(), (from.y * it.height * 0.95f).toInt()) } +
+                            fadeIn(tween(fly / 2)) + scaleIn(tween(fly, easing = FastOutSlowInEasing), 0.82f),
                         // the line before makes way to the other side
-                        (slideOut(tween(fly * 2 / 3, easing = FastOutSlowInEasing)) { androidx.compose.ui.unit.IntOffset((-from.x * it.width * 0.35f).toInt(), (-from.y * it.height * 0.5f).toInt()) } +
-                            fadeOut(tween(fly / 3)) + scaleOut(tween(fly / 2), 0.9f))
-                }) using androidx.compose.animation.SizeTransform(clip = false)
+                        slideOut(tween(fly * 2 / 3, easing = FastOutSlowInEasing)) { androidx.compose.ui.unit.IntOffset((-from.x * it.width * 0.35f).toInt(), (-from.y * it.height * 0.5f).toInt()) } +
+                            fadeOut(tween(fly / 2)) + scaleOut(tween(fly / 2), 0.9f),
+                    )
+                }
             },
         ) { k ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1017,7 +1044,7 @@ internal fun FlyingLyrics(
                         if (isActive && (line.words.isNotEmpty() || sweeping)) ({ pos() - l.offsetMs }) else null,
                         look, TextAlign.Center, family,
                         marked = app.malachite.core.lyrics.isLineMarked(markKeys.getOrElse(k) { "" }, marks),
-                        switchAtMs = l.switchMs(k, leadMs), onLongClick = open, onEmpty = open, onClick = open,
+                        doneMs = l.doneMs(k, leadMs), onLongClick = open, onEmpty = open, onClick = open,
                     )
                 }
             }

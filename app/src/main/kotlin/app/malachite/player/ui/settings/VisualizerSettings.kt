@@ -18,13 +18,13 @@ import app.malachite.player.data.LyricsCome
 import app.malachite.player.data.VisualizerOrder
 import app.malachite.player.data.VisualizerReact
 import app.malachite.player.data.VisualizerStyle
+import app.malachite.player.data.ofBands
+import app.malachite.player.data.round
+import app.malachite.player.data.turns
 import app.malachite.player.ui.components.Chips
 import app.malachite.player.ui.components.FilterChip
 
 private typealias Change = ((AppSettings) -> AppSettings) -> Unit
-
-/** The looks made of bands of the sound; the others (the wave itself, the pulse, the lines) have no bands to set. */
-private val VisualizerStyle.ofBands get() = this != VisualizerStyle.SCOPE && this != VisualizerStyle.PULSE && this != VisualizerStyle.LYRICS
 
 private fun percent(v: Float) = tr("%d %%").format(kotlin.math.round(v * 100).toInt())
 
@@ -72,7 +72,7 @@ private fun LineRows(s: AppSettings, up: Change) {
     if (s.visualizerLyricsCome == LyricsCome.SCROLL)
         SwitchRow(tr("Соседние строки"), s.visualizerLyricsAround, tr("Размытые строки сверху и снизу от той, что поётся")) { v -> up { it.copy(visualizerLyricsAround = v) } }
     HeightRow(s, up, 288f)
-    Hint(tr("Шрифт, цвета и закрашивание — как в большом тексте. Строка, которой не хватает места, пишется мельче."))
+    Hint(tr("Шрифт, цвета, закрашивание и скорость смены строк — как в большом тексте. Строка, которой не хватает места, пишется мельче."))
 }
 
 @Composable
@@ -99,7 +99,7 @@ private fun LookRows(style: VisualizerStyle, s: AppSettings, up: Change, height:
             { v -> when { v < 0.8f -> tr("медленно"); v > 1.4f -> tr("быстро"); else -> tr("обычно") } },
         ) { v -> up { it.copy(visualizerFall = kotlin.math.round(v * 10) / 10f) } }
         Head(tr("Расположение"))
-        Chips { VisualizerOrder.entries.forEach { o -> FilterChip(s.visualizerOrder == o, { up { it.copy(visualizerOrder = o) } }, label = { Text(o.title) }) } }
+        Chips { VisualizerOrder.entries.forEach { o -> FilterChip(s.visualizerOrder == o, { up { it.copy(visualizerOrder = o) } }, label = { Text(if (style.round) o.round else o.title) }) } }
         if (s.visualizerOrder.name.startsWith("STRONG")) Hint(tr("Полосы стоят не по частоте, а по громкости за последние секунды"))
     }
     // the rays around the cover have no place of their own under it
@@ -118,11 +118,15 @@ private fun FlareRows(s: AppSettings, up: Change) {
     if (!s.visualizerFlare) return
     SliderRow(tr("Сила вспышки"), s.visualizerFlareStrength, 0.3f..2.5f, { percent(it) }) { v -> up { it.copy(visualizerFlareStrength = kotlin.math.round(v * 10) / 10f) } }
     Text(tr("Цвет на вспышке"), style = MaterialTheme.typography.bodyLarge)
+    // colours that go round by themselves have no opposite one: there it only gets brighter
+    val turns = s.shimmerVisualizer.turns
     Chips {
         listOf(
             FlareColor.OPPOSITE to tr("Противоположный"), FlareColor.WARM to tr("Теплее"),
             FlareColor.COLD to tr("Холоднее"), FlareColor.NONE to tr("Только ярче"),
-        ).forEach { (m, label) -> FilterChip(s.visualizerFlareColor == m, { up { it.copy(visualizerFlareColor = m) } }, label = { Text(label) }) }
+        ).filter { !turns || it.first != FlareColor.OPPOSITE }.forEach { (m, label) ->
+            FilterChip(s.visualizerFlareColor == m || (turns && m == FlareColor.NONE && s.visualizerFlareColor == FlareColor.OPPOSITE), { up { it.copy(visualizerFlareColor = m) } }, label = { Text(label) })
+        }
     }
     SliderRow(
         tr("Как часто"), s.visualizerFlareRarity, 0f..1f,
@@ -130,8 +134,10 @@ private fun FlareRows(s: AppSettings, up: Change) {
     ) { v -> up { it.copy(visualizerFlareRarity = kotlin.math.round(v * 20) / 20f) } }
     SliderRow(tr("Как быстро гаснет"), s.visualizerFlareFade, 0.3f..3f, { percent(it) }) { v -> up { it.copy(visualizerFlareFade = kotlin.math.round(v * 10) / 10f) } }
     SwitchRow(tr("Увеличение"), s.visualizerFlareScale) { v -> up { it.copy(visualizerFlareScale = v) } }
-    SwitchRow(tr("Свечение"), s.visualizerFlareGlow, tr("Мягкий свет вокруг полос")) { v -> up { it.copy(visualizerFlareGlow = v) } }
-    if (s.visualizerFlareGlow) SliderRow(tr("Сила свечения"), s.visualizerGlowAmount, 0.1f..2f, { percent(it) }) { v -> up { it.copy(visualizerGlowAmount = kotlin.math.round(v * 10) / 10f) } }
+    // (the phone's graphics can do it from Android 12 on)
+    val glows = android.os.Build.VERSION.SDK_INT >= 31
+    if (glows) SwitchRow(tr("Свечение"), s.visualizerFlareGlow, tr("Мягкий свет вокруг визуализатора")) { v -> up { it.copy(visualizerFlareGlow = v) } }
+    if (glows && s.visualizerFlareGlow) SliderRow(tr("Сила свечения"), s.visualizerGlowAmount, 0.1f..2f, { percent(it) }) { v -> up { it.copy(visualizerGlowAmount = kotlin.math.round(v * 10) / 10f) } }
     SwitchRow(tr("Встряска"), s.visualizerFlareShake, tr("Визуализатор чуть дрожит на самых сильных ударах")) { v -> up { it.copy(visualizerFlareShake = v) } }
     if (s.visualizerFlareShake) {
         SliderRow(tr("Сила встряски"), s.visualizerShakeAmount, 0.1f..2f, { percent(it) }) { v -> up { it.copy(visualizerShakeAmount = kotlin.math.round(v * 10) / 10f) } }

@@ -417,7 +417,8 @@ fun DiagnosticsScreen() {
                     "ошибки воспроизведения. В нём могут быть названия ваших файлов. Плеер никуда его не отправляет — " +
                     "вы сами прикладываете файл к сообщению об ошибке."),
             )
-            Buttons {
+            // (no log kept and none left from before: nothing to share or to clear)
+            if (s.logEnabled || remember { AppLog.logFile().isFile }) Buttons {
                 OutlinedButton(onClick = {
                     val tail = AppLog.tail()
                     if (tail == null) nav.toast(tr("Журнала пока нет")) else shareText(context, tr("Журнал Malachite"), tail)

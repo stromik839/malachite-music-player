@@ -28,11 +28,11 @@ class PauseTest {
 
     @Test
     fun aGuessedEndNeedsALongerBreak() {
-        // 20 letters: about 1.5 s; the next line 6 s later is not enough without a known end
+        // 20 letters: about 2.2 s; the next line 6 s later is not enough without a known end
         val short = l(LyricLine(1_000, null, "Двадцать букв ровно."), LyricLine(8_000, null, "b"))
         assertEquals(emptyList(), short.pauses())
         val long = l(LyricLine(1_000, null, "Двадцать букв ровно."), LyricLine(12_000, null, "b"))
-        assertEquals(listOf(Pause(0, 2_500, 12_000)), long.pauses())
+        assertEquals(listOf(Pause(0, 3_200, 12_000)), long.pauses())
     }
 
     @Test
@@ -68,7 +68,7 @@ class PauseTest {
 
     @Test
     fun aWrittenNoteGivesWayToTheDrawnOne() {
-        // the line would seem to end at 2.5 s by its letters; the written note says 4 s
+        // the line would seem to end at 3.2 s by its letters; the written note says 4 s
         val ly = l(LyricLine(1_000, null, "Двадцать букв ровно."), LyricLine(4_000, null, "♪"), LyricLine(9_000, null, "Дальше"))
         val shown = ly.withoutPauseLines()
         assertEquals(listOf("Двадцать букв ровно.", "Дальше"), shown.lines.map { it.text })

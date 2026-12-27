@@ -138,6 +138,18 @@ enum class ListKind(
         listOf(Narrow.FAVORITE, Narrow.WITH_LYRICS, Narrow.NO_LYRICS, Narrow.NO_COVER, Narrow.NO_ALBUM, Narrow.NEVER_PLAYED),
     );
 
+    /** The tab the list is on; null: it is opened from many places. */
+    val tab: Tab?
+        get() = when (this) {
+            SONGS -> Tab.SONGS
+            FAVORITES -> Tab.FAVORITES
+            ALBUMS -> Tab.ALBUMS
+            ARTISTS -> Tab.ARTISTS
+            PLAYLISTS, PLAYLIST_SONGS -> Tab.PLAYLISTS
+            FOLDER_SONGS -> Tab.FOLDERS
+            ARTIST_ALBUMS, ARTIST_SONGS, SEARCH, ALBUM_SONGS, SMART_SONGS -> null
+        }
+
     /** The name of [order] in this list ("by name" for people, "by title" for the rest, whose own order it is). */
     fun titleOf(order: Order): String = when {
         this == ARTISTS && order == Order.TITLE -> tr("По имени")

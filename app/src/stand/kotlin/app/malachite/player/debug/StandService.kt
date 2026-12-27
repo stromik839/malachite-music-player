@@ -40,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
@@ -238,6 +239,10 @@ class StandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStore
                 }
                 "$told | $seen"
             }
+            // what lies over something else or is cut off by the edge of the window: words, pictures with a name, buttons
+            "crowd" -> u!!.crowd()
+            // the button of that name is pressed, wherever it stands
+            "press" -> { val r = u!!.press(i.getStringExtra("name")!!); u.run(i.getIntExtra("ms", 700).toLong()); r }
             // what a picture costs the main thread: composing and laying out, then drawing
             "cost" -> u!!.cost(i.getIntExtra("n", 300))
             // something is done, and every frame after it is compared with the one before: where the picture leaps instead of moving.
@@ -587,6 +592,46 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
 
     /** The next frame of a 60 Hz screen, whatever the clock says. */
     private suspend fun step() { skew = System.nanoTime() - (sent + 16_666_667L); frame() }
+
+    /** Presses the first thing called [name] (its words or what a screen reader says of it). */
+    fun press(name: String): String {
+        val props = androidx.compose.ui.semantics.SemanticsProperties
+        val n = (view.getChildAt(0) as androidx.compose.ui.node.RootForTest).semanticsOwner.getAllSemanticsNodes(mergingEnabled = true).firstOrNull { n ->
+            n.config.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick) &&
+                (n.config.getOrElse(props.Text) { emptyList() }.any { it.text == name } || n.config.getOrElse(props.ContentDescription) { emptyList() }.any { it == name })
+        } ?: throw IllegalStateException("nothing is called «$name»")
+        n.config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action?.invoke()
+        return "pressed"
+    }
+
+    /** Names the things on the screen that lie over one another or reach over its edges (things in a list that scrolls may). */
+    suspend fun crowd(): String {
+        frame()
+        class Thing(val node: androidx.compose.ui.semantics.SemanticsNode, val name: String, val seen: androidx.compose.ui.geometry.Rect, val cut: Boolean)
+        val root = view.getChildAt(0) as androidx.compose.ui.node.RootForTest
+        fun up(n: androidx.compose.ui.semantics.SemanticsNode) = generateSequence(n.parent) { it.parent }
+        val props = androidx.compose.ui.semantics.SemanticsProperties
+        val things = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false).mapNotNull { n ->
+            val words = n.config.getOrElse(props.Text) { emptyList() }.joinToString(" ") { it.text }.ifBlank { n.config.getOrElse(props.ContentDescription) { emptyList() }.joinToString(" ") }
+            if (words.isBlank()) return@mapNotNull null
+            val at = n.positionInRoot
+            val scrolls = up(n).any { it.config.contains(props.VerticalScrollAxisRange) || it.config.contains(props.HorizontalScrollAxisRange) }
+            val whole = androidx.compose.ui.geometry.Rect(at, androidx.compose.ui.geometry.Size(n.size.width.toFloat(), n.size.height.toFloat()))
+            val seen = n.boundsInRoot
+            if (whole.isEmpty) null else Thing(n, words.take(28), if (scrolls) seen else whole, !scrolls && (whole.left < -1 || whole.right > w + 1 || whole.top < top - 1 || whole.bottom > h - bottom + 1))
+        }.filter { it.seen.width > 1 && it.seen.height > 1 }
+        val said = ArrayList<String>()
+        things.filter { it.cut }.forEach { said += "за краем «${it.name}» ${it.seen.left.toInt()},${it.seen.top.toInt()}-${it.seen.right.toInt()},${it.seen.bottom.toInt()}" }
+        for (i in things.indices) for (j in i + 1 until things.size) {
+            val a = things[i]; val b = things[j]
+            val x = a.seen.intersect(b.seen)
+            if (x.width < 3 || x.height < 3) continue
+            val least = minOf(a.seen.width * a.seen.height, b.seen.width * b.seen.height)
+            if (x.width * x.height < 0.12f * least || up(a.node).any { it.id == b.node.id } || up(b.node).any { it.id == a.node.id }) continue
+            said += "«${a.name}» на «${b.name}» (${(100 * x.width * x.height / least).toInt()} %)"
+        }
+        return if (said.isEmpty()) "чисто, вещей ${things.size}" else said.take(14).joinToString("; ")
+    }
 
     /** A tap without waiting for anything after it. */
     fun poke(x: Int, y: Int) {

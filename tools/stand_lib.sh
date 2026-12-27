@@ -29,8 +29,9 @@ pictures() { adb exec-out "cd /data/data/app.malachite.player.stand/files/shots 
 see() {
   local r; r=$(order crowd)
   [[ "$r" == ok\ чисто* ]] && echo "  $1: ${r#ok }" || { echo "::error::$1: ${r#ok }"; BAD=$((BAD + 1)); }
-  order shot --es name "$1" > /dev/null; pictures "$1"
+  shoot "$1"
 }
+shoot() { order shot --es name "$1" > /dev/null; pictures "$1"; }
 # dp in the pixels of the stand's display (220 dots an inch)
 px() { echo $(( $1 * 11 / 8 )); }
 # the last thing of every check: did the app fall, and how much was found

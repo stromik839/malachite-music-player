@@ -443,7 +443,7 @@ internal fun LyricsLines(
                 val sweeping = s.lyricsWordFill == app.malachite.player.data.WordFill.SWEEP
                 val wordPos: (() -> Long)? = if (isActive && (line.words.isNotEmpty() || sweeping)) ({ pos() - l.offsetMs }) else null
                 // in the small place a line of too many rows is written smaller, so that all of it is seen
-                val look = if (small == null) s else rememberFitting(line.text, s, family, constraints.maxWidth - with(density) { 12.dp.roundToPx() }, (heightPx * 0.86f - 16 * density.density).toInt())
+                val look = if (small == null) s else rememberFitting(shownText(line), s, family, constraints.maxWidth - with(density) { 12.dp.roundToPx() }, (heightPx * 0.86f - 16 * density.density).toInt())
                 LyricRow(
                     line, next, isActive,
                     // in a video the sung lines look exactly like the coming ones (colour, softness)
@@ -643,7 +643,7 @@ private fun LyricRow(
     val fillWords = isActive && line.words.isNotEmpty() && position != null && !sweep && !wholeLine
     // where the colour was seen last: a line left in the middle (a seek) gives back only what it had
     val edge = remember(line) { app.malachite.core.lyrics.LineSweep.Edge() }
-    val joined = remember(line) { line.words.joinToString(" ") { it.text } }
+    val joined = remember(line) { if (line.words.isNotEmpty()) shownText(line) else "" }
     val wordRanges = remember(line) {
         var at = 0
         line.words.map { w -> (at until at + w.text.length).also { at += w.text.length + 1 } }
@@ -951,14 +951,20 @@ private fun Modifier.breathing(beat: androidx.compose.runtime.State<Float>?, swa
         }) { this@drawWithContent.drawContent() }
     }
 
+/** What is written of a line: its words as they were timed, or the line as it is. */
+private fun shownText(line: LyricLine): String = if (line.words.isNotEmpty()) line.words.joinToString(" ") { it.text } else line.text
+
 /** [s] with letters as big as set, or as much smaller as it takes for all of [text] to stand in [width] × [height] pixels. */
 @Composable
 private fun rememberFitting(text: String, s: app.malachite.player.data.AppSettings, family: androidx.compose.ui.text.font.FontFamily, width: Int, height: Int): app.malachite.player.data.AppSettings {
     val measurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 2)
-    return remember(text, s, family, width, height) {
+    // measured in the very style the row is written in: what it takes from around (its letters stand half a point
+    // apart) made a line that just fitted one row here take two there, and the second one was cut off
+    val around = androidx.compose.material3.LocalTextStyle.current
+    return remember(text, s, family, width, height, around) {
         fun stands(sp: Int): Boolean {
             val f = sp * s.lyricsFont.size
-            val style = androidx.compose.ui.text.TextStyle(fontSize = f.sp, lineHeight = (f * 1.3f).sp, fontFamily = family, fontWeight = if (s.lyricsBold) FontWeight.Bold else FontWeight.Medium)
+            val style = around.merge(fontSize = f.sp, lineHeight = (f * 1.3f).sp, fontFamily = family, fontWeight = if (s.lyricsBold) FontWeight.Bold else FontWeight.Medium)
             val lay = measurer.measure(text, style, constraints = androidx.compose.ui.unit.Constraints(maxWidth = width.coerceAtLeast(1)))
             // no row too many, and no word broken in two
             return lay.size.height <= height && lay.multiParagraph.minIntrinsicWidth <= width
@@ -1042,7 +1048,7 @@ internal fun FlyingLyrics(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 if (k <= -2) pauses.getOrNull(-2 - k)?.let { PauseNote(it, k == now, false, noteMode, { pos() - l.offsetMs }, s, TextAlign.Center) }
                 else l.lines.getOrNull(k)?.let { line ->
-                    val look = rememberFitting(line.text, s, family, width, height)
+                    val look = rememberFitting(shownText(line), s, family, width, height)
                     val isActive = k == now && !inGap
                     val sweeping = s.lyricsWordFill == app.malachite.player.data.WordFill.SWEEP
                     LyricRow(

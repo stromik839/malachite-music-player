@@ -224,6 +224,7 @@ fun MainScaffold() {
     } else if (settings.navAuto && roomy && (settings.navPosition == NavPosition.BOTTOM || settings.navPosition == NavPosition.TOP)) {
         NavPosition.LEFT
     } else settings.navPosition
+    val aside = navPosition == NavPosition.LEFT || navPosition == NavPosition.RIGHT
     val navBar: @Composable () -> Unit = {
         // the "online" tab exists only while the online section is switched on
         val tabs = settings.tabs.filter { it != Tab.ONLINE || settings.onlineEnabled }
@@ -240,7 +241,7 @@ fun MainScaffold() {
             enter = if (settings.animations) slideInVertically { it } + androidx.compose.animation.fadeIn() else androidx.compose.animation.EnterTransition.None,
             exit = if (settings.animations) slideOutVertically { it } + androidx.compose.animation.fadeOut() else androidx.compose.animation.ExitTransition.None,
         ) {
-            Box(Modifier.tourTarget("mini")) { MiniPlayer(settings.miniPlayerStyle, frost, settings.animations, if (low) 52.dp else 62.dp, next = window.screenWidthDp >= 280) }
+            Box(Modifier.tourTarget("mini")) { MiniPlayer(settings.miniPlayerStyle, frost, settings.animations, if (low) 52.dp else 62.dp, next = window.screenWidthDp - (if (aside) 64 else 0) >= 280) }
         }
     }
     // the AcoustID key failed during healing: one window, wherever the user is

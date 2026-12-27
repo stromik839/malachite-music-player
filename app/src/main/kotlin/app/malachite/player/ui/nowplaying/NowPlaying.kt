@@ -382,9 +382,9 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                 Column(Modifier.fillMaxWidth()) {
                     // a long name is written smaller before it is cut, in a row as high as always
                     // (a very long one in two small rows there; no word is ever broken in two)
-                    if (lines > 1) app.malachite.player.ui.components.FitText(song.displayTitle, MaterialTheme.typography.titleLarge, Modifier.fillMaxWidth(), maxLines = lines, minSize = 12.sp, fontWeight = FontWeight.Bold)
+                    if (lines > 1) app.malachite.player.ui.components.FitText(song.displayTitle, MaterialTheme.typography.titleLarge.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), Modifier.fillMaxWidth(), maxLines = lines, minSize = 12.sp, fontWeight = FontWeight.Bold)
                     else Box(Modifier.height(with(androidx.compose.ui.platform.LocalDensity.current) { MaterialTheme.typography.headlineSmall.lineHeight.toDp() } + 2.dp), contentAlignment = Alignment.CenterStart) {
-                        app.malachite.player.ui.components.FitText(song.displayTitle, MaterialTheme.typography.headlineSmall, Modifier.fillMaxWidth(), maxLines = 2, minSize = 11.sp, fontWeight = FontWeight.Bold)
+                        app.malachite.player.ui.components.FitText(song.displayTitle, MaterialTheme.typography.headlineSmall.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading), Modifier.fillMaxWidth(), maxLines = 2, minSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                     app.malachite.player.ui.components.FitText(
                         song.displayArtist, MaterialTheme.typography.titleMedium, Modifier.clickable { nav.push(Screen.ArtistDetail(TextFold.strictKey(song.groupArtist))) },

@@ -16,7 +16,8 @@ while read -r name w h top bottom; do
   song "First Song" 23500 700
   order go --es screen player --ei ms 700 > /dev/null; see "$name-song"
   song "Second Song" 23500 900; see "$name-long"
-  order press --es name Lyrics --ei ms 900 > /dev/null && see "$name-words" || echo "  (no button for the words)"
+  # (the lines of the lyrics lie under the capsule of the shift, and those far away wait one on another, unseen: only a picture)
+  order press --es name Lyrics --ei ms 900 > /dev/null && shoot "$name-words" || echo "  (no button for the words)"
   song "Third Song" 23500 900; see "$name-wave"
   order go --es screen list --ei ms 700 > /dev/null; order go --es screen SONGS --ei ms 700 > /dev/null; see "$name-songs"
   order go --es screen ALBUMS --ei ms 700 > /dev/null; see "$name-albums"

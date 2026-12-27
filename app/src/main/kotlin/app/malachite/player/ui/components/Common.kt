@@ -27,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.graphics.takeOrElse
@@ -192,6 +193,23 @@ fun CoverImage(
     }
 }
 
+/** The name of a song in a list: the one playing is bold and in the accent ([lit]: 0…1, how far it is that one). */
+@Composable
+private fun LitTitle(name: String, lit: Float) {
+    @Composable
+    fun line(on: Boolean, alpha: Float, modifier: Modifier = Modifier) = Text(
+        name, modifier, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge,
+        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+        color = (if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface).let { if (alpha < 1f) it.copy(alpha = alpha) else it },
+    )
+    when {
+        lit <= 0f -> line(false, 1f)
+        lit >= 1f -> line(true, 1f)
+        // on the way both are there, one fading into the other
+        else -> Box { line(false, 1f - lit, Modifier.clearAndSetSemantics { }); line(true, lit) }
+    }
+}
+
 /** One thing that can be done: its words, its picture, whether it destroys something ([danger], shown in red). */
 data class MenuAction(val title: String, val icon: ImageVector? = null, val danger: Boolean = false, val action: () -> Unit)
 
@@ -219,8 +237,9 @@ fun TrackRow(
     sounding: Boolean = false,
 ) {
     var menu by remember { mutableStateOf(false) }
-    // when this row came: a heart given later swells out, one that was there just stands
-    val born = remember(track.path) { android.os.SystemClock.uptimeMillis() }
+    // the song that begins to play lights up, the one before goes out as softly; the same for a heart given or taken
+    val lit = rememberLit(playing)
+    val heart = rememberLit(favorite)
     Row(
         modifier
             .fillMaxWidth()
@@ -245,14 +264,7 @@ fun TrackRow(
             Spacer(Modifier.width(Edge.gap))
         }
         Column(Modifier.weight(1f)) {
-            Text(
-                track.displayTitle,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (playing) FontWeight.Bold else FontWeight.Normal,
-                color = if (playing) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            )
+            LitTitle(track.displayTitle, lit.value)
             Text(
                 remember(track) { listOf(track.displayArtist, track.album).filter { it.isNotBlank() }.joinToString(" • ") }.ifEmpty { tr("Неизвестно") },
                 maxLines = 1,
@@ -261,8 +273,8 @@ fun TrackRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (playing) PlayingBars(sounding, Modifier.poppingIn(born))
-        if (favorite) Icon(Icons.Filled.Favorite, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 4.dp).size(16.dp).poppingIn(born))
+        if (lit.value > 0f) PlayingBars(sounding, Modifier.swelling(lit))
+        if (heart.value > 0f) Icon(Icons.Filled.Favorite, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.swelling(heart).padding(start = 4.dp).size(16.dp))
         val dots = @Composable { IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, tr("Ещё")) } }
         if (turn != null) RowEnd(turn, place, selected == true, onTick = onClick, dots = dots)
         else if (selected != null) androidx.compose.material3.Checkbox(selected, { onClick() })

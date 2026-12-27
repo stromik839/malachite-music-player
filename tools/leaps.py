@@ -12,10 +12,14 @@ least = float(sys.argv[2]) if len(sys.argv) > 2 else 8
 share = float(sys.argv[3]) if len(sys.argv) > 3 else 0.45
 free = [tuple(map(float, a.split(","))) for a in sys.argv[4:]]
 rows = open(name).read().split("\n")
-cols, high, frames, w, h = map(int, rows[0].split())
+cols, high, frames, w, h, before = map(int, rows[0].split())
 cells = [[float(v) for v in r.split()] for r in rows[1:1 + cols * high]]
 moved, bad = 0, {}
 for n, c in enumerate(cells):
+    # what was moving already before anything was done is something else (the next line of the song, a beat)
+    if max(c[:before]) > 1:
+        continue
+    c = c[before:]
     total, most = sum(c), max(c)
     moved += total > least
     x, y = n % cols, n // cols

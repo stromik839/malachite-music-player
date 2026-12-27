@@ -245,7 +245,8 @@ fun FilterChip(
     val shape = RoundedCornerShape(8.dp)
     val fade = if (enabled) 1f else 0.38f
     Row(
-        modifier.minimumInteractiveComponentSize().height(32.dp).clip(shape)
+        // (higher when its words take two rows in a narrow window: the second one was cut off)
+        modifier.minimumInteractiveComponentSize().heightIn(min = 32.dp).clip(shape)
             .drawBehind {
                 val k = fill.value
                 val line = 1.dp.toPx()
@@ -267,7 +268,7 @@ fun FilterChip(
         CompositionLocalProvider(
             LocalContentColor provides lerp(scheme.onSurfaceVariant, scheme.onSecondaryContainer, tone).copy(alpha = fade),
             LocalTextStyle provides MaterialTheme.typography.labelLarge,
-        ) { Box(Modifier.padding(horizontal = 8.dp)) { label() } }
+        ) { Box(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) { label() } }
     }
 }
 

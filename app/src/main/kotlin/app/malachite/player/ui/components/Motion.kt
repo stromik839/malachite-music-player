@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -152,14 +153,29 @@ fun Modifier.popped(scale: () -> Float): Modifier = drawWithContent {
     else if (s > 0.01f) scale(s) { this@drawWithContent.drawContent() }
 }
 
-/** What appears in a row that was already there swells into its place; what came along with the row ([born], uptime) just stands. */
+/**
+ * 0…1, gliding when [on] changes. For the rows of a list: it is made of nothing but a number where it never
+ * changes (most rows, while the list is scrolled).
+ */
 @Composable
-fun Modifier.poppingIn(born: Long): Modifier {
-    if (!LocalMotion.current) return this
-    val at = remember { Animatable(if (android.os.SystemClock.uptimeMillis() - born > 400) 0f else 1f) }
-    LaunchedEffect(at) { if (at.value < 1f) at.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 500f)) }
-    return popped { at.value }
+fun rememberLit(on: Boolean): androidx.compose.runtime.State<Float> {
+    val motion = LocalMotion.current
+    val at = remember { mutableFloatStateOf(if (on) 1f else 0f) }
+    val born = remember { on }
+    var touched by remember { mutableStateOf(false) }
+    if (on != born) touched = true
+    if (touched) LaunchedEffect(on) {
+        val to = if (on) 1f else 0f
+        if (motion) androidx.compose.animation.core.animate(at.floatValue, to, animationSpec = tween(USUAL, easing = FastOutSlowInEasing)) { v, _ -> at.floatValue = v } else at.floatValue = to
+    }
+    return at
 }
+
+/** Takes as much of its width as it is there ([at]: 0…1), and is drawn as big: its neighbours make room for it. */
+fun Modifier.swelling(at: androidx.compose.runtime.State<Float>): Modifier = this.layout { it, room ->
+    val p = it.measure(room)
+    layout((p.width * at.value).roundToInt(), p.height) { p.place(((at.value - 1f) * p.width / 2f).roundToInt(), 0) }
+}.popped { at.value }
 
 // ---- choosing several ----------------------------------------------------------------------------
 

@@ -175,6 +175,8 @@ class StandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStore
                 ui!!.run(i.getIntExtra("ms", 1500).toLong())
                 "ui"
             }
+            // the time goes by whole frames of a 60 Hz screen from now on, however long each of them takes (a slow emulator)
+            "frames" -> { StandTime.whole = true; "whole frames" }
             "close" -> { u?.close(); ui = null; "closed" }
             "go" -> {
                 val nav = u!!.nav
@@ -345,6 +347,7 @@ class StandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStore
 /** The time of the stand: the phone's own without what was spent on taking pictures, or whole frames one after another. */
 private object StandTime {
     @Volatile var skew = 0L
+    @Volatile var whole = false
     fun ms() = (System.nanoTime() - skew) / 1_000_000
 }
 
@@ -413,6 +416,9 @@ private class Watcher(private val thread: Thread, private val all: Boolean) : Th
     }
     fun say(top: Int): String = "занят в $busy взглядах; внутри: " + inside.entries.sortedByDescending { it.value }.take(top).joinToString("; ") { "${it.value * 100 / busy.coerceAtLeast(1)}% ${it.key}" }
 }
+
+/** How many frames before something is done are compared too. */
+private const val BEFORE = 2
 
 /** The whole app composed on an invisible display of its own and drawn when asked. */
 private class OffUi(svc: StandService, private val w: Int, private val h: Int, dpi: Int, private val top: Int, private val bottom: Int) {
@@ -502,6 +508,7 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
     suspend fun run(ms: Long) {
         val end = SystemClock.uptimeMillis() + ms
         insets()
+        if (StandTime.whole) { repeat((ms * 60 / 1000).toInt() + 1) { step(); delay(1) }; return }
         while (SystemClock.uptimeMillis() < end) { val t = SystemClock.uptimeMillis(); frame(); delay((14 - (SystemClock.uptimeMillis() - t)).coerceAtLeast(1)) }
     }
 
@@ -578,6 +585,9 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
         return "всего ${all / 1_000_000} мс, коротких $short, долгие (когда:сборка+рисование):$said"
     }
 
+    /** The next frame of a 60 Hz screen, whatever the clock says. */
+    private suspend fun step() { skew = System.nanoTime() - (sent + 16_666_667L); frame() }
+
     /** A tap without waiting for anything after it. */
     fun poke(x: Int, y: Int) {
         val t = SystemClock.uptimeMillis()
@@ -588,22 +598,22 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
 
     /**
      * [act], then [n] frames of a 60 Hz screen, each compared with the one before: the mean change (of 255) of
-     * each of [cols] × [rows] cells, one line a cell, one number a frame. [each] gets the pictures.
+     * each of [cols] × [rows] cells, one line a cell, one number a frame. [each] gets the pictures. The first two
+     * numbers are from before [act]: what was moving already is none of its doing.
      */
     suspend fun leaps(n: Int, cols: Int, rows: Int, each: (Int, Bitmap) -> Unit, act: () -> Unit): String {
         insets()
-        suspend fun step() { skew = System.nanoTime() - (sent + 16_666_667L); frame() }
         repeat(6) { step(); delay(4) }
         var last = picture()
         val a = IntArray(w * h)
         val b = IntArray(w * h)
         last.getPixels(a, 0, w, 0, 0, w, h)
-        val sums = Array(cols * rows) { FloatArray(n) }
-        act()
-        for (k in 0 until n) {
+        val sums = Array(cols * rows) { FloatArray(n + BEFORE) }
+        for (k in 0 until n + BEFORE) {
+            if (k == BEFORE) act()
             step()
             val now = picture()
-            each(k, now)
+            if (k >= BEFORE) each(k - BEFORE, now)
             now.getPixels(b, 0, w, 0, 0, w, h)
             withContext(Dispatchers.Default) {
                 val add = LongArray(cols * rows)
@@ -621,7 +631,7 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
             b.copyInto(a)
             last = now
         }
-        return "$cols $rows $n $w $h\n" + sums.joinToString("\n") { it.joinToString(" ") { v -> if (v == 0f) "0" else "%.2f".format(java.util.Locale.US, v) } }
+        return "$cols $rows $n $w $h $BEFORE\n" + sums.joinToString("\n") { it.joinToString(" ") { v -> if (v == 0f) "0" else "%.2f".format(java.util.Locale.US, v) } }
     }
 
     suspend fun shot(file: File, scale: Float) {

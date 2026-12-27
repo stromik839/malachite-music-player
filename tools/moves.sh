@@ -43,7 +43,7 @@ look() {
 }
 
 LOOK='{"visualizer":true,"visualizerStyle":"LYRICS","visualizerInstead":"WAVE","visualizerLyricsCome":"AROUND","visualizerLyricsSize":1.35,"lyricsFont":"MONO","blur":true,"coverColorsEverywhere":true,"shimmerSeek":"HARMONY","shimmerPlay":"HARMONY","shimmerVisualizer":"HARMONY","shimmerTabs":"HARMONY"}'
-order set --es json "$LOOK"; order library; order ui --ei w 540 --ei h 1200 --ei dpi 220 --ei top 48 --ei bottom 24 --ei ms 2500
+order set --es json "$LOOK"; order library; order frames; order ui --ei w 540 --ei h 1200 --ei dpi 220 --ei top 48 --ei bottom 24 --ei ms 2500
 song "First Song" 21000 2500; order go --es screen player --ei ms 1500 > /dev/null
 
 # (the thin line of a visualizer beating is not a leap: its place is left out where one is seen)
@@ -83,12 +83,12 @@ done
 order set --es json '{"visualizerStyle":"RING"}' > /dev/null; order run --ei ms 900 > /dev/null
 look look-RING  "a song changes under the look RING" 0,.1,1,.62    -- --es song "First Song" --ei at 21000 --ei n 45
 order set --es json "$LOOK" > /dev/null
-# the list with the small player
+# the list with the small player (the pill of the tabs at the right runs past quickly)
 order go --es screen list --ei ms 900 > /dev/null; order go --es screen SONGS --ei ms 900 > /dev/null
 look list       "a song changes in the list"                       -- --es song "Second Song" --ei at 9000 --ei n 45
 look list-quick "two more, quickly"                                -- --es song "Fourth Song" --ei at 20000 --es then "First Song" --ei gap 7 --ei n 55
-look tab        "another tab"                                      -- --es screen ARTISTS --ei n 40
-look tab-back   "and back"                                         -- --es screen SONGS --ei n 40
+look tab        "another tab" .78,0,1,1                            -- --es screen ARTISTS --ei n 40
+look tab-back   "and back" .78,0,1,1                               -- --es screen SONGS --ei n 40
 
 # what the pages of settings show in different modes (to be looked at)
 page() {

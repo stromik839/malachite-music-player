@@ -114,19 +114,28 @@ fun ListViewBar(kind: ListKind, view: ListView, modifier: Modifier = Modifier, l
  * What of the player's data [view] reads: a list is filtered and sorted again only when that
  * changed. After every song the data changes (its play count, the time): all the songs were
  * sorted again on the main thread – into a new list, so every row was composed anew.
+ * (It is one number, worked out of all the songs' values without making anything: maps of two
+ * thousand songs, made and compared in the middle of a change of songs, held it for a tenth of a second.)
  */
-fun viewDataKey(data: LibraryData, view: ListView): Any {
-    // each part is one element of the key (a map or a set as a whole, never spread into the list)
-    val parts = ArrayList<Any>(5)
-    if (view.order == Order.ADDED) parts.add(data.tracks.mapValues { it.value.addedAt })
-    if (view.order == Order.PLAYS) parts.add(data.tracks.mapValues { it.value.playCount })
-    if (view.order == Order.LAST_PLAYED) parts.add(data.tracks.mapValues { it.value.lastPlayed })
-    if (view.favoritesFirst || Narrow.FAVORITE in view.filters) parts.add(data.tracks.filterValues { it.favorite }.keys)
-    if (Narrow.NEVER_PLAYED in view.filters) parts.add(data.tracks.filterValues { it.playCount > 0 }.keys)
-    if (Narrow.WITH_LYRICS in view.filters || Narrow.NO_LYRICS in view.filters) {
-        parts.add(data.tracks.mapValues { (it.value.lyricsId != null) to it.value.noLyrics })
+fun viewDataKey(data: LibraryData, view: ListView): Long {
+    val added = view.order == Order.ADDED
+    val plays = view.order == Order.PLAYS
+    val last = view.order == Order.LAST_PLAYED
+    val hearts = view.favoritesFirst || Narrow.FAVORITE in view.filters
+    val heard = Narrow.NEVER_PLAYED in view.filters
+    val lyrics = Narrow.WITH_LYRICS in view.filters || Narrow.NO_LYRICS in view.filters
+    if (!added && !plays && !last && !hearts && !heard && !lyrics) return 0L
+    var key = data.tracks.size.toLong()
+    fun mix(v: Long) { key = (key xor v) * -7046029254386353131L; key = key xor (key ushr 29) }
+    for ((path, u) in data.tracks) {
+        mix(path.hashCode().toLong())
+        if (added) mix(u.addedAt)
+        if (plays) mix(u.playCount.toLong())
+        if (last) mix(u.lastPlayed)
+        mix((if (hearts && u.favorite) 1L else 0L) or (if (heard && u.playCount > 0) 2L else 0L) or
+            (if (lyrics && u.lyricsId != null) 4L else 0L) or (if (lyrics && u.noLyrics) 8L else 0L))
     }
-    return parts
+    return key
 }
 
 /** Names turned into sort keys once each (many songs share an artist or an album). */

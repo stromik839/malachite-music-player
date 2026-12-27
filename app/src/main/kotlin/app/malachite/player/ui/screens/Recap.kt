@@ -140,7 +140,7 @@ fun RecapScreen(year: Boolean) {
         val hours = (0 until 24).map { h -> (0 until 7).sumOf { d -> week.getOrElse(d * 24 + h) { 0L } } }
         val weekdays = (0 until 7).map { d -> (0 until 24).sumOf { h -> week.getOrElse(d * 24 + h) { 0L } } }
         RecapData(
-            title = if (year) tr("Твой ${today.year}") else tr("Твой ${MONTHS[today.monthValue - 1]}"),
+            title = if (year) tr("Твой ${today.year}") else tr("Твой ${tr(MONTHS[today.monthValue - 1])}"),
             minutes = days.values.sum() / 60_000,
             minutesBefore = stats.dayMs.filter { it.key.startsWith(before) }.values.sum() / 60_000,
             days = days.size,

@@ -93,13 +93,13 @@ fun LyricsEditScreen(path: String) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        app.malachite.player.ui.components.NoteCard(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            app.malachite.player.ui.components.ExpandableText(
-                tr("Нажмите на строку, чтобы исправить в ней слова. Если число слов не меняется, время каждого слова остаётся прежним. " +
-                    "Через меню строки её можно удалить, добавить новую или синхронизировать заново только с этого места."),
-            )
-        }
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            item { app.malachite.player.ui.components.NoteCard(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                app.malachite.player.ui.components.ExpandableText(
+                    tr("Нажмите на строку, чтобы исправить в ней слова. Если число слов не меняется, время каждого слова остаётся прежним. " +
+                        "Через меню строки её можно удалить, добавить новую или синхронизировать заново только с этого места."),
+                )
+            } }
             itemsIndexed(lines, key = { i, line -> "$i|${line.startMs}" }) { i, line ->
                 var menu by remember { mutableStateOf(false) }
                 Row(

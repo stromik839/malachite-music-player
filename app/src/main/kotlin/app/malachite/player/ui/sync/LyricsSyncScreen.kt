@@ -1,6 +1,14 @@
 package app.malachite.player.ui.sync
 
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import app.malachite.player.ui.settings.SwitchRow
 import app.malachite.player.ui.settings.Hint
 import app.malachite.player.ui.settings.Group
@@ -78,6 +86,7 @@ import app.malachite.player.ui.components.formatTime
 import app.malachite.player.ui.nowplaying.rememberPlayerPosition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
@@ -358,6 +367,8 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
             // the line being recorded glides to the upper third, the way the lyrics in the player move
             LaunchedEffect(currentLine) {
                 if (r.lines.isEmpty()) return@LaunchedEffect
+                // (its third is known once the list is laid out: reckoned before that, the first line went half out of sight)
+                androidx.compose.runtime.snapshotFlow { listState.layoutInfo.viewportSize.height }.first { it > 0 }
                 val target = currentLine.coerceIn(0, r.lines.lastIndex)
                 val anchor = listState.layoutInfo.viewportSize.height / 3f
                 fun delta(): Float? = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == target }
@@ -394,11 +405,11 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
                 }
             } }
             // [most]: how high the button may be, so that the lines keep their place in a low window
-            val controls: @Composable (Modifier, androidx.compose.ui.unit.Dp) -> Unit = { m, most -> Column(m, horizontalAlignment = Alignment.CenterHorizontally) {
+            val controls: @Composable (Modifier, androidx.compose.ui.unit.Dp, Boolean) -> Unit = { m, most, small -> Column(m, horizontalAlignment = Alignment.CenterHorizontally) {
                 if (r.mode == SyncRecorder.Mode.WORDS) {
                     Text(tr("Слово: «${r.currentText}»"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(if (small) 4.dp else 12.dp))
                 // a "♪" under the cursor starts by itself after a while without a press
                 if (r.autoPauses && !r.holding && r.currentText.let { SyncRecorder.isPauseText(it) }) {
                     Text(
@@ -426,13 +437,21 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(if (small) 4.dp else 12.dp))
                 // the buttons go on a second line when the screen is narrow (they used to be squeezed into an empty sliver)
                 androidx.compose.foundation.layout.FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    // (in a low window they are pictures: the room is for the lines)
+                    if (small) {
+                        IconButton(onClick = { g.player.seekTo(r.undo()); tick++; note("«Отменить»", r) }) { Icon(Icons.AutoMirrored.Filled.Undo, tr("Отменить")) } // i18n:off (a log line)
+                        IconButton(onClick = { r.skip(); tick++; note("«Пропустить»", r) }) { Icon(Icons.Filled.KeyboardDoubleArrowDown, tr("Пропустить")) } // i18n:off (a log line)
+                        IconButton(onClick = { g.player.toggle(); note(if (st.isPlaying) "«Пауза»" else "«Играть»", r) }) { Icon(if (st.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (st.isPlaying) tr("Пауза") else tr("Играть")) } // i18n:off (a log line)
+                        IconButton(onClick = { note("«Готово»", r); result = r.result(); g.player.restoreSpeed(); stage = 2 }) { Icon(Icons.Filled.Check, tr("Готово"), tint = MaterialTheme.colorScheme.primary) } // i18n:off (a log line)
+                        return@FlowRow
+                    }
                     OutlinedButton(onClick = { g.player.seekTo(r.undo()); tick++; note("«Отменить»", r) }) { Text(tr("Отменить"), maxLines = 1) } // i18n:off (a log line)
                     // only the line is passed over: the song plays on as it was
                     OutlinedButton(onClick = { r.skip(); tick++; note("«Пропустить»", r) }) { Text(tr("Пропустить"), maxLines = 1) } // i18n:off (a log line)
@@ -443,12 +462,12 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp)) {
                 // a phone on its side, a low window: the lines at the left, what is pressed at the right
                 val high = maxHeight
-                if (high < 380.dp && maxWidth >= 420.dp) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (high < 380.dp && maxWidth >= 340.dp) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     sung(Modifier.weight(1f).fillMaxHeight())
-                    controls(Modifier.weight(1f).verticalScroll(rememberScrollState()), high * 0.4f)
+                    controls(Modifier.weight(1f).verticalScroll(rememberScrollState()), high * 0.4f, true)
                 } else Column {
                     sung(Modifier.weight(1f))
-                    controls(Modifier, high * 0.36f)
+                    controls(Modifier, high * 0.36f, high < 380.dp)
                 }
             }
         }

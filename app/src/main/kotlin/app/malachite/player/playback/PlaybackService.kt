@@ -269,6 +269,10 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         background.shutdown()
+        // nothing is put in place of a notification that is going away
+        placing.incrementAndGet()
+        placer.shutdown()
+        runCatching { placer.awaitTermination(200, java.util.concurrent.TimeUnit.MILLISECONDS) }
         crossfader?.release()
         crossfader = null
         levelWatch?.cancel()
@@ -361,7 +365,7 @@ class PlaybackService : MediaSessionService() {
         // a third of a second of the main thread at every start; songs here are files
         .setBandwidthMeter(QuietBandwidthMeter)
         // songs from the internet that were heard are kept for playing without it (files of the main folder are read as they are)
-        .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(OnlineCache.dataSourceFactory(this)))
+        .setMediaSourceFactory(FileSources(OnlineCache.dataSourceFactory(this)))
         .setAudioAttributes(
             AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
             true,
@@ -495,7 +499,15 @@ class PlaybackService : MediaSessionService() {
     }
 
     /** Media3's own renewal: it also moves the service into the foreground or out of it, or takes the notification away. */
-    private fun media3Notification(session: MediaSession, foreground: Boolean) = super.onUpdateNotification(session, foreground)
+    private fun media3Notification(session: MediaSession, foreground: Boolean) {
+        // (what still waits to be put in place is older than this one)
+        placing.incrementAndGet()
+        super.onUpdateNotification(session, foreground)
+    }
+
+    /** Counts what is put in place: a notification whose turn has passed is not shown any more. */
+    private val placing = java.util.concurrent.atomic.AtomicInteger()
+    private val placer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "malachite-notify").apply { isDaemon = true } }
 
     /** What Media3 decides by: the service belongs in the foreground while the music plays or is about to. */
     private fun playingNow(): Boolean =
@@ -509,6 +521,9 @@ class PlaybackService : MediaSessionService() {
      * main thread, up to a tenth of a second on some phones, several times at each switch of songs.
      * A move into the foreground or out of it, and taking the notification away when nothing is
      * left to play, are left to Media3. False when it was not shown here.
+     *
+     * The call into the system itself (with the picture in it) goes on a thread of its own: in the middle
+     * of a change of songs it held the screen for a few frames, now and then for a sixth of a second.
      */
     @android.annotation.SuppressLint("MissingPermission")
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -516,7 +531,16 @@ class PlaybackService : MediaSessionService() {
         if (session == null || foreground != isPlaybackOngoing) return false
         if (player.currentTimeline.isEmpty || player.playbackState == Player.STATE_IDLE) return false
         val manager = getSystemService(android.app.NotificationManager::class.java) ?: return false
-        return runCatching { manager.notify(n.notificationId, n.notification) }.isSuccess
+        val turn = placing.incrementAndGet()
+        return runCatching {
+            placer.execute {
+                if (placing.get() != turn) return@execute
+                runCatching { manager.notify(n.notificationId, n.notification) }.onFailure { e ->
+                    app.malachite.player.data.AppLog.w("notify", "уведомление не заменилось", e)
+                    handler.post { session?.let { s -> if (placing.get() == turn) media3Notification(s, playingNow()) } }
+                }
+            }
+        }.isSuccess
     }
 
     // ------------------------------------------------------------------ repeat / shuffle in the notification
@@ -824,6 +848,34 @@ class PlaybackService : MediaSessionService() {
             if (uri != null) b.setUri(uri)
             return b.build()
         }
+    }
+}
+
+/**
+ * Where the sound of a song comes from. The songs of the main folder are files, there is nothing to find out about
+ * them: the usual factory reads every name of a new queue for the signs of a stream, and with a thousand songs that
+ * held the screen for half a second when one of them was tapped. A song from the internet still goes that way.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private class FileSources(data: androidx.media3.datasource.DataSource.Factory) : androidx.media3.exoplayer.source.MediaSource.Factory {
+    private val files = androidx.media3.exoplayer.source.ProgressiveMediaSource.Factory(data)
+    private val any = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(data)
+
+    override fun createMediaSource(item: MediaItem): androidx.media3.exoplayer.source.MediaSource =
+        if (item.localConfiguration?.uri?.scheme == "file") files.createMediaSource(item) else any.createMediaSource(item)
+
+    override fun getSupportedTypes(): IntArray = any.supportedTypes
+
+    override fun setDrmSessionManagerProvider(p: androidx.media3.exoplayer.drm.DrmSessionManagerProvider): androidx.media3.exoplayer.source.MediaSource.Factory {
+        files.setDrmSessionManagerProvider(p)
+        any.setDrmSessionManagerProvider(p)
+        return this
+    }
+
+    override fun setLoadErrorHandlingPolicy(p: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy): androidx.media3.exoplayer.source.MediaSource.Factory {
+        files.setLoadErrorHandlingPolicy(p)
+        any.setLoadErrorHandlingPolicy(p)
+        return this
     }
 }
 

@@ -94,7 +94,7 @@ class MainActivity : ComponentActivity() {
                     playingTrack, settings.shade(androidx.compose.foundation.isSystemInDarkTheme()), settings.coverColorsEverywhere,
                     waiting = !playerReady && lockedRoot == null,
                 ),
-                covered = { nav.covered },
+                covered = { nav.covered }, moving = { graph.player.state.value.isPlaying },
             )
             MalachiteTheme(settings, coverColours) {
                 // the window behind the app (seen during transitions, behind the keyboard) follows the theme too

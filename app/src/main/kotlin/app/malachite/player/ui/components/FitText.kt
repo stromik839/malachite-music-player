@@ -94,7 +94,6 @@ private class Fit(
     private val measurer: TextMeasurer, private val text: String, private val asked: String, private val style: TextStyle,
     private val maxLines: Int, private val minSize: TextUnit, private val maxSize: TextUnit,
 ) {
-    private val words = asked.split(' ', '\n', '\t').filter { it.isNotEmpty() }
     private val least = if (minSize.isSp) minSize.value else 12f
     private val most = if (maxSize.isSp) maxSize.value else if (style.fontSize.isSp) style.fontSize.value else 14f
 
@@ -107,28 +106,54 @@ private class Fit(
         if (size == style.fontSize || !size.isSp || !style.fontSize.isSp) style
         else style.copy(fontSize = size, lineHeight = if (style.lineHeight.isSp) style.lineHeight * (size.value / style.fontSize.value) else style.lineHeight)
 
+    /** How wide the words are at the biggest size: the widest one that cannot be broken, and all of them on one line. */
+    private val widest: Pair<Float, Float> by lazy(LazyThreadSafetyMode.NONE) {
+        measurer.measure(asked, styled(most.sp), maxLines = 1, softWrap = false).multiParagraph.let { it.minIntrinsicWidth to it.maxIntrinsicWidth }
+    }
+
+    /**
+     * The biggest size (a point smaller each time) everything fits at. A text grows evenly with its size, so where
+     * to look is reckoned from its width at the biggest one, and halving finds the rest: going down point by point
+     * and measuring every word each time took a long name a tenth of a second of the change to its song.
+     */
     fun size(width: Int, height: Int): TextUnit {
         if (!style.fontSize.isSp || width == Constraints.Infinity || width <= 0 || asked.isBlank()) return style.fontSize
         val here = width.toLong() * Int.MAX_VALUE + height
         if (here == room) return found
-        var sp = most
-        while (sp > least && !fits(sp, width, height)) sp -= 1f
+        val steps = kotlin.math.ceil(most - least).toInt().coerceAtLeast(0)
+        fun at(k: Int) = maxOf(most - k, least)
+        // the first step at which so many pixels of the biggest size stand in the width
+        fun from(pixels: Float) = if (pixels <= width) 0 else kotlin.math.ceil(most - most * width / pixels - 0.01f).toInt().coerceIn(0, steps)
+        val (word, all) = widest
+        var low = from(if (maxLines == 1) maxOf(word, all) else word)
+        var high = steps
+        // where one line is enough, the very first look finds it
+        if (low < high) {
+            if (fits(at(low), width, height)) high = low
+            else {
+                low++
+                val line = from(all)
+                if (line in low until high && fits(at(line), width, height)) high = line
+            }
+        }
+        while (low < high) {
+            val mid = (low + high) / 2
+            if (fits(at(mid), width, height)) high = mid else low = mid + 1
+        }
         room = here
-        found = maxOf(sp, least).sp
+        found = at(low).sp
         return found
     }
 
     private fun fits(sp: Float, width: Int, height: Int): Boolean {
-        val st = styled(sp.sp)
-        if (words.any { measurer.measure(it, st, maxLines = 1, softWrap = false).size.width > width }) return false
-        val all = measurer.measure(asked, st, maxLines = maxLines + 1, constraints = Constraints(maxWidth = width))
+        val all = measurer.measure(asked, styled(sp.sp), maxLines = maxLines + 1, constraints = Constraints(maxWidth = width))
         // two lines have to fit into the height as well: else the second one was dropped and the first cut off
-        return all.lineCount <= maxLines && all.size.height <= height
+        return all.lineCount <= maxLines && all.size.height <= height && all.multiParagraph.minIntrinsicWidth <= width
     }
 
     fun lay(room: Constraints): TextLayoutResult =
         measurer.measure(text, styled(size(room.maxWidth, room.maxHeight)), TextOverflow.Ellipsis, maxLines = maxLines, constraints = room.copy(minHeight = 0))
 
     fun wish(): Int = measurer.measure(text, styled(most.sp), softWrap = false, maxLines = 1).size.width
-    fun least(): Int = words.maxOfOrNull { measurer.measure(it, styled(least.sp), softWrap = false, maxLines = 1).size.width } ?: 0
+    fun least(): Int = kotlin.math.ceil(measurer.measure(asked, styled(least.sp), softWrap = false, maxLines = 1).multiParagraph.minIntrinsicWidth).toInt()
 }

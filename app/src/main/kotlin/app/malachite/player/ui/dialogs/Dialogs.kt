@@ -133,7 +133,7 @@ private fun AddToPlaylistDialog(paths: List<String>, close: () -> Unit) {
                     }
                 }
                 if (playlists.isNotEmpty()) Text(tr("или создайте новый:"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
-                OutlinedTextField(name, { name = it }, label = { Text(tr("Новый плейлист")) }, singleLine = true)
+                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(tr("Новый плейлист")) }, singleLine = true)
             }
         },
         confirmButton = {
@@ -164,13 +164,13 @@ private fun TagEditorDialog(t: TrackInfo, close: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (!format.taggable) Text(tr("Формат ${format.name} не поддерживает безопасную запись тегов."), color = MaterialTheme.colorScheme.error)
-                OutlinedTextField(title, { title = it }, label = { Text(tr("Название")) }, singleLine = true)
-                OutlinedTextField(artist, { artist = it }, label = { Text(tr("Исполнитель")) }, singleLine = true)
-                OutlinedTextField(album, { album = it }, label = { Text(tr("Альбом")) }, singleLine = true)
-                OutlinedTextField(albumArtist, { albumArtist = it }, label = { Text(tr("Исполнитель альбома")) }, singleLine = true)
-                OutlinedTextField(year, { year = it }, label = { Text(tr("Год")) }, singleLine = true)
-                OutlinedTextField(genre, { genre = it }, label = { Text(tr("Жанр")) }, singleLine = true)
-                OutlinedTextField(track, { track = it.filter { c -> c.isDigit() } }, label = { Text(tr("Номер трека")) }, singleLine = true)
+                OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text(tr("Название")) }, singleLine = true)
+                OutlinedTextField(artist, { artist = it }, Modifier.fillMaxWidth(), label = { Text(tr("Исполнитель")) }, singleLine = true)
+                OutlinedTextField(album, { album = it }, Modifier.fillMaxWidth(), label = { Text(tr("Альбом")) }, singleLine = true)
+                OutlinedTextField(albumArtist, { albumArtist = it }, Modifier.fillMaxWidth(), label = { Text(tr("Исполнитель альбома")) }, singleLine = true)
+                OutlinedTextField(year, { year = it }, Modifier.fillMaxWidth(), label = { Text(tr("Год")) }, singleLine = true)
+                OutlinedTextField(genre, { genre = it }, Modifier.fillMaxWidth(), label = { Text(tr("Жанр")) }, singleLine = true)
+                OutlinedTextField(track, { track = it.filter { c -> c.isDigit() } }, Modifier.fillMaxWidth(), label = { Text(tr("Номер трека")) }, singleLine = true)
                 Text(tr("Изменения пишутся в сам файл через проверенную копию. Файл переместится в папку нового исполнителя/альбома."),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -289,9 +289,9 @@ private fun CoverSearchDialog(tracks: List<TrackInfo>, close: () -> Unit) {
                     }
                 }) { Text(tr("Обрезать текущую обложку")) }
                 Text(tr("Или найдите в интернете:"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(artist, { artist = it }, label = { Text(tr("Исполнитель")) }, singleLine = true)
-                OutlinedTextField(album, { album = it }, label = { Text(tr("Альбом (пусто — искать по песне)")) }, singleLine = true)
-                OutlinedTextField(title, { title = it }, label = { Text(tr("Название песни")) }, singleLine = true)
+                OutlinedTextField(artist, { artist = it }, Modifier.fillMaxWidth(), label = { Text(tr("Исполнитель")) }, singleLine = true)
+                OutlinedTextField(album, { album = it }, Modifier.fillMaxWidth(), label = { Text(tr("Альбом (пусто — искать по песне)")) }, singleLine = true)
+                OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text(tr("Название песни")) }, singleLine = true)
                 TextButton(onClick = { search() }, enabled = !busy) { Text(tr("Искать снова")) }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
@@ -399,8 +399,8 @@ private fun LyricsSearchDialog(t: TrackInfo, close: () -> Unit) {
                     Text(tr("Пометки вроде [Припев] или (Куплет 1) будут убраны автоматически."), style = MaterialTheme.typography.bodySmall)
                 }
             } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(title, { title = it }, label = { Text(tr("Название")) }, singleLine = true)
-                OutlinedTextField(artist, { artist = it }, label = { Text(tr("Исполнитель")) }, singleLine = true)
+                OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text(tr("Название")) }, singleLine = true)
+                OutlinedTextField(artist, { artist = it }, Modifier.fillMaxWidth(), label = { Text(tr("Исполнитель")) }, singleLine = true)
                 Row {
                     TextButton(onClick = { search() }, enabled = !busy) { Text(tr("Искать")) }
                     TextButton(onClick = { own = true }) { Text(tr("Вставить свой")) }

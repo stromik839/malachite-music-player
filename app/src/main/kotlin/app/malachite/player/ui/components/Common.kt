@@ -69,6 +69,16 @@ import kotlinx.coroutines.withContext
 @Immutable
 class CoverState(val bitmap: Bitmap?, val settled: Boolean)
 
+/**
+ * One thing of what is known of the song [path] ([what]: its heart, its marks), followed by itself. The whole of the
+ * player's data changes after every song (its play count, the time): what reads all of it is composed again then.
+ */
+@Composable
+fun <T> rememberOwn(path: String, what: (app.malachite.core.library.TrackUserData) -> T): androidx.compose.runtime.State<T> {
+    val data = MalachiteApp.graph.library.data.collectAsState()
+    return remember(path) { androidx.compose.runtime.derivedStateOf { what(data.value.user(path)) } }
+}
+
 /** Loads the cover embedded in the song file (cached, off the main thread). */
 @Composable
 fun rememberCoverState(track: TrackInfo?, sizePx: Int = 300): CoverState {

@@ -144,7 +144,7 @@ fun EditTagsManyDialog(tracks: List<TrackInfo>, close: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 @Composable fun field(v: String, set: (String) -> Unit, label: String, first: String) = OutlinedTextField(
-                    v, set, label = { Text(label) }, singleLine = true, enabled = !busy,
+                    v, set, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true, enabled = !busy,
                     placeholder = if (first.isEmpty()) ({ Text(differs) }) else null,
                 )
                 field(artist, { artist = it }, tr("Исполнитель"), start[0])

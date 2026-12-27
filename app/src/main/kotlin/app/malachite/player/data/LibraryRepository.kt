@@ -284,9 +284,10 @@ class LibraryRepository(private val context: Context, private val settings: Sett
             ignoredSources = if (fromFile.ignoredSources == now.ignoredSources) now.ignoredSources else fromFile.ignoredSources,
             dislikedArtists = if (fromFile.dislikedArtists == now.dislikedArtists) now.dislikedArtists else fromFile.dislikedArtists,
         )
-        if (shared != now) _data.value = shared
+        val changed = !shared.same(now)
+        if (changed) _data.value = shared
         val took = android.os.SystemClock.uptimeMillis() - started
-        if (took >= 20 || FrameWatch.isOn) AppLog.i("library", "данные из файла сверены за $took мс (${fromFile.tracks.size} песен), ${if (shared != now) "показаны изменения" else "без изменений"}")
+        if (took >= 20 || FrameWatch.isOn) AppLog.i("library", "данные из файла сверены за $took мс (${fromFile.tracks.size} песен), ${if (changed) "показаны изменения" else "без изменений"}")
     }
 
 
@@ -361,11 +362,13 @@ class LibraryRepository(private val context: Context, private val settings: Sett
 
     /** (By what is known of the song already: reading the whole library's file for it took a fifth of a second.) */
     fun loadLyrics(t: TrackInfo): Lyrics? = store?.loadLyrics(_data.value.user(t.path))
+    fun loadLyrics(u: app.malachite.core.library.TrackUserData): Lyrics? = store?.loadLyrics(u)
 
     fun saveLyrics(t: TrackInfo, lyrics: Lyrics, source: String) {
         if (isOnline(t.path)) return
         val st = store ?: return
         st.saveLyrics(t, lyrics, source)
+        SongAhead.forget(t.path)
         _data.value = st.loadLibrary()
         if (settings.value.lyricsEmbedInFile) {
             val text = if (lyrics.synced) app.malachite.core.lyrics.Lrc.write(lyrics) else lyrics.plainText
@@ -400,6 +403,7 @@ class LibraryRepository(private val context: Context, private val settings: Sett
 
     fun deleteLyrics(t: TrackInfo) {
         store?.deleteLyrics(t)
+        SongAhead.forget(t.path)
         _data.value = store?.loadLibrary() ?: _data.value
     }
 

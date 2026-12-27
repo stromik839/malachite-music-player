@@ -29,12 +29,12 @@ while read -r name w h top bottom; do
   for d in Info EditTags AddToPlaylist Delete HealSelected FindCover; do
     order dialog --es name $d --es song "First Song" --ei ms 900 > /dev/null && see "$name-$d"; close
   done
-  order go --es screen ALBUMS --ei ms 600 > /dev/null; press "Red Album" "$name-album"; close
-  order go --es screen ARTISTS --ei ms 600 > /dev/null; press "Red Band" "$name-artist"; close
+  order go --es screen ALBUMS --ei ms 600 > /dev/null; press "Blue Album" "$name-album"; close
+  order go --es screen ARTISTS --ei ms 600 > /dev/null; press "Grey Band" "$name-artist"; close
   for t in PLAYLISTS HEAL SEARCH STATS ADD; do order go --es screen $t --ei ms 900 > /dev/null; see "$name-$t"; done
   order go --es screen SONGS --ei ms 500 > /dev/null
   for p in Settings SettingsAppearance SettingsMenu Equalizer Help; do order go --es screen $p --ei ms 900 > /dev/null; see "$name-$p"; close; done
-  for p in LyricsSync LyricsEdit; do order go --es screen $p --es arg "$ONE" --ei ms 900 > /dev/null; see "$name-$p"; [ $p = LyricsSync ] && press "Start (26 lines)" "$name-syncing"; close; done
+  for p in LyricsSync LyricsEdit; do order go --es screen $p --es arg "$ONE" --ei ms 900 > /dev/null; see "$name-$p"; [ $p = LyricsSync ] && { order press --es name "Start (26 lines)" --ei ms 900 > /dev/null && shoot "$name-syncing"; }; close; done
   order go --es screen Recap --ei ms 1200 > /dev/null; see "$name-recap"; close
 done << 'SIZES'
 his-small 457 392 0 0

@@ -289,6 +289,7 @@ object CoverPrefetch {
 
     private fun warm(path: String, shade: app.malachite.player.ui.theme.Shade, colours: Boolean) {
         val lib = app.malachite.player.MalachiteApp.graph.library
+        if (!lib.isOnline(path)) runCatching { SongAhead.read(path) }
         val url = lib.onlineItem(path)?.coverUrl
         val file = if (url == null) lib.file(path) else null
         var small: Bitmap? = null

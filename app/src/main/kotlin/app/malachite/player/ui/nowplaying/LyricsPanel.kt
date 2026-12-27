@@ -103,9 +103,11 @@ import app.malachite.core.lyrics.Lyrics
 import app.malachite.core.lyrics.LyricsCleaner
 import app.malachite.player.MalachiteApp
 import app.malachite.player.data.LyricsAlign
+import app.malachite.player.data.SongAhead
 import app.malachite.player.ui.DialogRequest
 import app.malachite.player.ui.LocalNavigator
 import app.malachite.player.ui.Screen
+import app.malachite.player.ui.components.rememberOwn
 import app.malachite.player.ui.theme.fontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -126,10 +128,12 @@ fun LyricsPanel(t: TrackInfo, speed: Float = 1f, /** A tap beside the words of a
         lyricsFontSize = usual.recordFontSize ?: usual.lyricsFontSize,
         lyricsAnchorShift = usual.recordAnchorShift ?: usual.lyricsAnchorShift,
     )
-    val data by g.library.data.collectAsState()
-    val user = data.user(t.path)
-    var lyrics by remember(t.path) { mutableStateOf(scene?.lyrics) }
-    var loading by remember(t.path) { mutableStateOf(scene == null) }
+    val timing by rememberOwn(t.path) { LyricsTiming(it) }
+    val noWords by rememberOwn(t.path) { it.noLyrics }
+    // read ahead with the cover (SongAhead), they are there together with the song
+    val ahead = remember(t.path) { if (scene != null || g.library.isOnline(t.path)) null else SongAhead.ready(t.path) }
+    var lyrics by remember(t.path) { mutableStateOf(scene?.lyrics ?: ahead?.lyrics) }
+    var loading by remember(t.path) { mutableStateOf(scene == null && ahead?.lyrics == null) }
     var searching by remember(t.path) { mutableStateOf(false) }
     var notFound by remember(t.path) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -160,12 +164,12 @@ fun LyricsPanel(t: TrackInfo, speed: Float = 1f, /** A tap beside the words of a
         }
     }
 
-    LaunchedEffect(t.path, user.lyricsId, user.lyricsOffsetMs, user.lyricsTempo) {
+    LaunchedEffect(t.path, timing, SongAhead.revision) {
         if (scene != null) return@LaunchedEffect
-        loading = true
-        lyrics = if (g.library.isOnline(t.path)) lyrics else withContext(Dispatchers.IO) { g.library.loadLyrics(t) }
+        if (lyrics == null) loading = true
+        lyrics = if (g.library.isOnline(t.path)) lyrics else withContext(Dispatchers.IO) { SongAhead.read(t.path).lyrics }
         loading = false
-        if (lyrics == null && settings.lyricsAutoSearch && !user.noLyrics && !searching) search()
+        if (lyrics == null && settings.lyricsAutoSearch && !noWords && !searching) search()
     }
 
     val found = lyrics
@@ -204,7 +208,7 @@ fun LyricsPanel(t: TrackInfo, speed: Float = 1f, /** A tap beside the words of a
                 app.malachite.player.ui.components.CoverImage(t, size = side, corner = 18.dp, sizePx = 600)
                 Spacer(Modifier.height(4.dp))
             }
-            Text(if (notFound) tr("Текст не найден автоматически") else if (user.noLyrics) tr("Отмечено: без текста") else tr("Текста пока нет"),
+            Text(if (notFound) tr("Текст не найден автоматически") else if (noWords) tr("Отмечено: без текста") else tr("Текста пока нет"),
                 style = MaterialTheme.typography.titleMedium)
             Button(onClick = { search() }) { Text(tr("Найти текст")) }
             if (!g.library.isOnline(t.path)) {
@@ -249,9 +253,9 @@ internal fun LyricsLines(
     val l = remember(lFull, s.lyricsPauseMode) {
         if (s.lyricsPauseMode == app.malachite.player.data.PauseNoteMode.OFF) lFull else lFull.withoutPauseLines()
     }
-    val data by g.library.data.collectAsState()
-    val user = data.user(t.path)
-    val marks = user.markedLines.toSet()
+    val markedLines by rememberOwn(t.path) { it.markedLines }
+    val lyricsTempo by rememberOwn(t.path) { it.lyricsTempo }
+    val marks = remember(markedLines) { markedLines.toSet() }
     // each line knows which repeat of its words it is: only the chosen one gets the mark
     val markKeys = remember(l) { app.malachite.core.lyrics.lineMarkKeys(l.lines.map { it.text }) }
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -510,7 +514,7 @@ internal fun LyricsLines(
                 TextButton(onClick = { typing = true }, enabled = !demo, contentPadding = tight) {
                     Text(
                         (if (l.offsetMs == 0L) tr("сдвиг 0") else tr("сдвиг %+.1f с").format(l.offsetMs / 1000f)) +
-                            (if (user.lyricsTempo != 1f) tr(" · темп %.1f %%").format(user.lyricsTempo * 100) else ""),
+                            (if (lyricsTempo != 1f) tr(" · темп %.1f %%").format(lyricsTempo * 100) else ""),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
@@ -529,7 +533,7 @@ internal fun LyricsLines(
             }
             if (typing) OffsetDialog(
                 l.offsetMs, onSet = { g.library.setLyricsOffset(t, it) }, onDismiss = { typing = false },
-                tempo = user.lyricsTempo, onTempo = if (l.synced) ({ v -> g.library.setLyricsTempo(t, v) }) else null,
+                tempo = lyricsTempo, onTempo = if (l.synced) ({ v -> g.library.setLyricsTempo(t, v) }) else null,
             )
         }
     }
@@ -1006,8 +1010,8 @@ internal fun FlyingLyrics(
     val pos by rememberUpdatedState(position)
     val noteMode = s.lyricsPauseMode
     val l = remember(lFull, noteMode) { if (noteMode == app.malachite.player.data.PauseNoteMode.OFF) lFull else lFull.withoutPauseLines() }
-    val data by MalachiteApp.graph.library.data.collectAsState()
-    val marks = data.user(t.path).markedLines.toSet()
+    val markedLines by rememberOwn(t.path) { it.markedLines }
+    val marks = remember(markedLines) { markedLines.toSet() }
     val markKeys = remember(l) { app.malachite.core.lyrics.lineMarkKeys(l.lines.map { it.text }) }
     // as fast as the lines of the full lyrics change («Прокрутка и смена строки»)
     val fly = when (s.lyricsAnim) {

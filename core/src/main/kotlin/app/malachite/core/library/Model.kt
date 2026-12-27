@@ -97,6 +97,18 @@ data class LibraryData(
     /** Artists the user does not like ([app.malachite.core.text.TextFold.strictKey] of the name) and their names as shown. */
     val dislikedArtists: Map<String, String> = emptyMap(),
 ) {
+    /**
+     * Equal is only the very same object: every page that shows something of this data compared all the songs in it,
+     * one after another, whenever it changed – after each song played, on the main thread. [same] looks into them.
+     */
+    override fun equals(other: Any?): Boolean = this === other
+    override fun hashCode(): Int = System.identityHashCode(this)
+
+    /** Whether the same is kept in both. */
+    fun same(other: LibraryData): Boolean = this === other ||
+        version == other.version && createdAt == other.createdAt && device == other.device && tracks == other.tracks &&
+        importedSources == other.importedSources && ignoredSources == other.ignoredSources && dislikedArtists == other.dislikedArtists
+
     fun user(path: String) = tracks[path] ?: TrackUserData()
 
     /** The song or its artist is marked "Не нравится". */

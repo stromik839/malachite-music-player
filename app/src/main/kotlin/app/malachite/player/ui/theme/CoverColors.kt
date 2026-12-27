@@ -1,5 +1,7 @@
 package app.malachite.player.ui.theme
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.first
 import android.graphics.Bitmap
 import androidx.compose.animation.Animatable
@@ -267,33 +269,51 @@ object ScrollActivity {
  * screen again (a theme reaches every element), which in the middle of a scroll was a jerk. The
  * colours change a moment after the list stops (the backgrounds then glide, see
  * [rememberGlidingColor]); the frosted cover behind changes at once, it costs nothing.
+ *
+ * Where nothing scrolls they are taken in the very same composition: the colours of the next song are known
+ * beforehand, and coming a frame after its name they composed the whole song screen a second time in a row.
  */
 @Composable
 fun rememberSettledScheme(
     target: ColorScheme?,
     /**
-     * The song screen covers what these colours are for. They wait then: composing the hidden page anew took
-     * a fifth of the time the cover and the words above it needed to change smoothly.
+     * The song screen covers what these colours are for. They wait then until it is closed: composing the hidden
+     * page anew took a fifth of the time the cover and the words above it needed to change smoothly, and done a
+     * moment later it was a hiccup of the lines and the visualizer in the middle of the song.
      */
     covered: () -> Boolean = { false },
+    /** Whether something moves on the song screen: while nothing does, the page under it takes its colours unnoticed. */
+    moving: () -> Boolean = { true },
 ): ColorScheme? {
-    val shown = remember { mutableStateOf(target) }
+    // (not a state: the composition itself puts here what it shows)
+    val shown = remember { arrayOf(target) }
+    var turn by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    @Suppress("UNUSED_EXPRESSION") turn
+    fun say(ms: Long) {
+        if (app.malachite.player.data.FrameWatch.isOn) app.malachite.player.data.AppLog.i(
+            "theme", "цвета темы сменены" + (if (target == null) " на цвета из настроек" else " на цвета обложки") + "; ждали $ms мс",
+        )
+    }
+    if (shown[0] !== target && ScrollActivity.quietFor(SETTLE_MS) && !androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { covered() }) {
+        shown[0] = target
+        say(0)
+    }
     LaunchedEffect(target) {
+        if (shown[0] === target) return@LaunchedEffect
         val asked = android.os.SystemClock.uptimeMillis()
         while (!ScrollActivity.quietFor(SETTLE_MS)) kotlinx.coroutines.delay(SETTLE_MS / 3)
-        if (shown.value !== target && covered()) kotlinx.coroutines.withTimeoutOrNull(COVERED_MS) {
-            androidx.compose.runtime.snapshotFlow { covered() }.first { !it }
+        if (covered()) {
+            kotlinx.coroutines.delay(COVERED_MS)
+            while (covered() && moving()) kotlinx.coroutines.withTimeoutOrNull(COVERED_MS) { androidx.compose.runtime.snapshotFlow { covered() }.first { !it } }
         }
-        if (shown.value !== target && app.malachite.player.data.FrameWatch.isOn) {
-            app.malachite.player.data.AppLog.i("theme", "цвета темы сменены" + (if (target == null) " на цвета из настроек" else " на цвета обложки") +
-                "; ждали, пока список остановится, ${android.os.SystemClock.uptimeMillis() - asked} мс")
-        }
-        shown.value = target
+        shown[0] = target
+        say(android.os.SystemClock.uptimeMillis() - asked)
+        turn++
     }
-    return shown.value
+    return shown[0]
 }
 
 private const val SETTLE_MS = 300L
 
-/** How long the colours of a page under the song screen wait after a new song, so as not to disturb its change. */
+/** How long after a new song at the least the colours of a page under the song screen wait (see [rememberSettledScheme]). */
 private const val COVERED_MS = 1800L

@@ -293,7 +293,20 @@ class StandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStore
                 "leaps $name"
             }
             // another song: how long every frame of the change keeps the main thread
-            "change" -> { val u1 = u!!; u1.change(i.getIntExtra("n", 70)) { putOn(i) } }
+            // (--ez real true: with what the player really does then – the song is counted as played, its length comes once more)
+            "change" -> { val u1 = u!!; u1.change(i.getIntExtra("n", 70)) {
+                putOn(i)
+                if (i.getBooleanExtra("real", false)) {
+                    g.library.markPlayed(g.player.state.value.currentPath!!)
+                    u1.later(6) { g.player.standState(g.player.state.value.let { it.copy(durationMs = it.durationMs + 26) }) }
+                }
+            } }
+            // the cover, the colours and the words of a song are made ready, as they are for the one "next" leads to
+            "ahead" -> {
+                val t = g.library.tracks.value.first { it.path.contains(i.getStringExtra("song")!!, true) }
+                app.malachite.player.data.CoverPrefetch.around(listOf(t.path), g.settings.value.shade(true), true)
+                u?.run(i.getIntExtra("ms", 900).toLong()); "ahead"
+            }
             // and what the main thread was doing in the meantime, by our own functions (a share of the looks at it)
             "why" -> { val u1 = u!!; val w = Watcher(Thread.currentThread(), i.getBooleanExtra("all", false)).also { it.start() }; val c = u1.change(i.getIntExtra("n", 70)) { putOn(i) }; w.on = false; w.join(); c.substringBefore(", долгие") + " || " + w.say(i.getIntExtra("top", 40)) }
             // how long the fonts take the first time (order it before "ui": later they are in memory)
@@ -649,18 +662,20 @@ private class OffUi(svc: StandService, private val host: StandActivity?, private
         frame()
         class Thing(val node: androidx.compose.ui.semantics.SemanticsNode, val name: String, val seen: androidx.compose.ui.geometry.Rect, val cut: Boolean)
         val (root, place) = shown()
+        val over = windows().isNotEmpty()
+        val (up0, down0) = if (over) 0 to h else top to h - bottom
         val from = androidx.compose.ui.geometry.Offset(place[0].toFloat(), place[1].toFloat())
         fun up(n: androidx.compose.ui.semantics.SemanticsNode) = generateSequence(n.parent) { it.parent }
         val props = androidx.compose.ui.semantics.SemanticsProperties
         val things = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false).mapNotNull { n ->
             val words = n.config.getOrElse(props.Text) { emptyList() }.joinToString(" ") { it.text }.ifBlank { n.config.getOrElse(props.ContentDescription) { emptyList() }.joinToString(" ") }
             // (a page under the song screen is not there for anybody; words drawn one over another while one of them leaves are)
-            if (words.isBlank() || up(n).any { it.config.isClearingSemantics }) return@mapNotNull null
+            if (words.isBlank() || words == "Close sheet" || up(n).any { it.config.isClearingSemantics }) return@mapNotNull null
             val at = n.positionInRoot + from
             val scrolls = up(n).any { it.config.contains(props.VerticalScrollAxisRange) || it.config.contains(props.HorizontalScrollAxisRange) }
             val whole = androidx.compose.ui.geometry.Rect(at, androidx.compose.ui.geometry.Size(n.size.width.toFloat(), n.size.height.toFloat()))
             val seen = n.boundsInRoot.translate(from)
-            if (whole.isEmpty) null else Thing(n, words.take(28), if (scrolls) seen else whole, !scrolls && (whole.left < -1 || whole.right > w + 1 || whole.top < top - 1 || whole.bottom > h - bottom + 1))
+            if (whole.isEmpty) null else Thing(n, words.take(28), if (scrolls) seen else whole, !scrolls && (whole.left < -1 || whole.right > w + 1 || whole.top < up0 - 1 || whole.bottom > down0 + 1))
         }.filter { it.seen.width > 1 && it.seen.height > 1 }
         val said = ArrayList<String>()
         things.filter { it.cut }.forEach { said += "за краем «${it.name}» ${it.seen.left.toInt()},${it.seen.top.toInt()}-${it.seen.right.toInt()},${it.seen.bottom.toInt()}" }

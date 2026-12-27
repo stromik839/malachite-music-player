@@ -86,7 +86,7 @@ fun AlertDialog(
         { Box((if (most == Dp.Unspecified) Modifier else Modifier.heightIn(max = most)).verticalScroll(rememberScrollState())) { text() } }
     }
     val window = LocalConfiguration.current
-    if (window.screenHeightDp >= LOW_WINDOW && window.screenWidthDp >= 300) {
+    if (window.screenHeightDp >= LOW_WINDOW && window.screenWidthDp > LEAST_WIDTH) {
         androidx.compose.material3.AlertDialog(onDismissRequest, confirmButton, modifier, dismissButton, icon, title, words)
         return
     }

@@ -287,7 +287,7 @@ fun SongsScreen() {
     val g = MalachiteApp.graph
     val tracks by g.library.tracks.collectAsState()
     val scan by g.library.scan.collectAsState()
-    val data by g.library.data.collectAsState()
+    val dataState = g.library.data.collectAsState()
     val settings by g.settings.state.collectAsState()
     val view = settings.currentView(app.malachite.player.data.ListKind.SONGS)
     val nav = LocalNavigator.current
@@ -300,9 +300,9 @@ fun SongsScreen() {
     // Sorted again only when what the order and the filters read changed: after every song the
     // data changes (its play count, the time), and all the songs were filtered and sorted again on
     // the main thread – into a new list, so every row on the screen was composed anew.
-    val dataKey = remember(data, view) { viewDataKey(data, view) }
+    val dataKey by remember(view) { androidx.compose.runtime.derivedStateOf { viewDataKey(dataState.value, view) } }
     val sorted = remember(tracks, view, dataKey) {
-        if (view == app.malachite.player.data.ListView()) tracks else viewSongs(tracks, view, data)
+        if (view == app.malachite.player.data.ListView()) tracks else viewSongs(tracks, view, dataState.value)
     }
     Column {
         if (scan.running) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -597,19 +597,21 @@ fun AlbumDetailScreen(key: String) {
 private fun SmartTiles(open: (SmartKind) -> Unit) {
     val g = MalachiteApp.graph
     val tracks by g.library.tracks.collectAsState()
-    val data by g.library.data.collectAsState()
-    val counts = remember(tracks, data) {
-        SmartKind.entries.associateWith { k ->
-            when (k) {
-                SmartKind.FAVORITES -> tracks.count { data.user(it.path).favorite }
-                SmartKind.MOST_PLAYED -> tracks.count { data.user(it.path).playCount > 0 && !data.disliked(it) }.coerceAtMost(100)
-                SmartKind.RECENTLY_ADDED -> tracks.count { !data.disliked(it) }.coerceAtMost(100)
-                SmartKind.RECENTLY_PLAYED -> tracks.count { data.user(it.path).lastPlayed > 0 && !data.disliked(it) }.coerceAtMost(100)
-            }
+    fun count(data: app.malachite.core.library.LibraryData) = SmartKind.entries.associateWith { k ->
+        when (k) {
+            SmartKind.FAVORITES -> tracks.count { data.user(it.path).favorite }
+            SmartKind.MOST_PLAYED -> tracks.count { data.user(it.path).playCount > 0 && !data.disliked(it) }.coerceAtMost(100)
+            SmartKind.RECENTLY_ADDED -> tracks.count { !data.disliked(it) }.coerceAtMost(100)
+            SmartKind.RECENTLY_PLAYED -> tracks.count { data.user(it.path).lastPlayed > 0 && !data.disliked(it) }.coerceAtMost(100)
         }
     }
+    // counted again after every song: away from the main thread
+    val counts by androidx.compose.runtime.produceState(remember { count(g.library.data.value) }, tracks) {
+        g.library.data.collect { d -> value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { count(d) } }
+    }
+    androidx.compose.foundation.layout.BoxWithConstraints { val columns = if (maxWidth < 300.dp) 1 else 2
     Column(Modifier.padding(horizontal = Edge.side, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SmartKind.entries.chunked(2).forEach { pair ->
+        SmartKind.entries.chunked(columns).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pair.forEach { k ->
                     Row(
@@ -634,7 +636,7 @@ private fun SmartTiles(open: (SmartKind) -> Unit) {
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable
@@ -785,7 +787,7 @@ fun TextInputDialog(title: String, initial: String, label: String, onDismiss: ()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { OutlinedTextField(text, { text = it }, label = { Text(label) }, singleLine = true) },
+        text = { OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true) },
         confirmButton = { TextButton(onClick = { if (text.isNotBlank()) onDone(text.trim()) }) { Text(tr("Готово")) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Отмена")) } },
     )

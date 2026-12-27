@@ -110,8 +110,16 @@ class PlayerConnection(
     }
 
     private val listener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) =
-            publish(queueChanged = events.contains(Player.EVENT_TIMELINE_CHANGED))
+        /** Songs came, went or changed places. (The timeline also changes when a song's length is read – twice at every change of songs.) */
+        private var moved = false
+        override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) moved = true
+        }
+        override fun onEvents(player: Player, events: Player.Events) {
+            val changed = moved || (events.contains(Player.EVENT_TIMELINE_CHANGED) && player.mediaItemCount != queue.size)
+            moved = false
+            publish(queueChanged = changed)
+        }
     }
 
     /** The queue as ids, rebuilt only when it changed (not on every seek or pause of a long queue). */

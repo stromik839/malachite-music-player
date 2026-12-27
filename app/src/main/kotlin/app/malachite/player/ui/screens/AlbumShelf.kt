@@ -301,7 +301,7 @@ private fun RenameAlbumDialog(a: Album, onDismiss: () -> Unit, onRenamed: (Strin
         title = { Text(tr("Название альбома")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text(tr("Альбом")) }, singleLine = true, enabled = !busy)
+                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text(tr("Альбом")) }, singleLine = true, enabled = !busy)
                 Text(tr("Название записывается в каждый файл альбома, файлы переедут в папку с новым именем."),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (busy) {

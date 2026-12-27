@@ -247,7 +247,15 @@ internal fun LyricsLines(
         Column(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
                 l.lines.forEach {
-                    Text(it.text, Modifier.fillMaxWidth().padding(vertical = 3.dp), fontSize = (fontSize * 0.8f).sp, textAlign = textAlign, fontFamily = family)
+                    var lay by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+                    Text(
+                        it.text,
+                        Modifier.fillMaxWidth().pointerInput(onEmpty) {
+                            // the words themselves do nothing here; beside them is the empty place
+                            detectTapGestures { at -> if (!onWords(lay, at, 0f, 3.dp.toPx(), 14.dp.toPx())) onEmpty() }
+                        }.padding(vertical = 3.dp),
+                        fontSize = (fontSize * 0.8f).sp, textAlign = textAlign, fontFamily = family, onTextLayout = { r -> lay = r },
+                    )
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
@@ -506,6 +514,18 @@ internal fun LyricsLines(
     }
 }
 
+/**
+ * Whether [at] (in a row with the margins [left] and [top] around its text) is on the words of [lay] or no
+ * further than [near] from them. An empty line has no words.
+ */
+private fun onWords(lay: androidx.compose.ui.text.TextLayoutResult?, at: androidx.compose.ui.geometry.Offset, left: Float, top: Float, near: Float): Boolean {
+    if (lay == null) return true
+    if (lay.layoutInput.text.text.isBlank()) return false
+    val x = at.x - left
+    val y = at.y - top
+    return (0 until lay.lineCount).any { n -> x > lay.getLineLeft(n) - near && x < lay.getLineRight(n) + near && y > lay.getLineTop(n) - near && y < lay.getLineBottom(n) + near }
+}
+
 @Composable
 private fun LyricRow(
     line: LyricLine,
@@ -654,13 +674,7 @@ private fun LyricRow(
             }
             .pointerInput(Unit) {
                 val near = 14.dp.toPx()
-                fun onWords(at: androidx.compose.ui.geometry.Offset): Boolean {
-                    val lay = layout ?: return true
-                    if (hiddenNow) return false
-                    val x = at.x - sidePad.toPx()
-                    val y = at.y - 8.dp.toPx()
-                    return (0 until lay.lineCount).any { n -> x > lay.getLineLeft(n) - near && x < lay.getLineRight(n) + near && y > lay.getLineTop(n) - near && y < lay.getLineBottom(n) + near }
-                }
+                fun onWords(at: androidx.compose.ui.geometry.Offset) = !hiddenNow && onWords(layout, at, sidePad.toPx(), 8.dp.toPx(), near)
                 detectTapGestures(
                     onPress = { at ->
                         if (onWords(at)) {

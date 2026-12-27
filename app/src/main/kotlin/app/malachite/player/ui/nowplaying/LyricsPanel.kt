@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -829,6 +830,23 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLineMark(
     }
 }
 
+/**
+ * The note grows and shrinks a little ([beat]) and rocks ([sway], -1…1) while its break is played. Only
+ * drawn so: as a setting of the layer, changed on every frame, it made Compose tell the accessibility
+ * services ten times a second that things had moved, and the lyrics stopped for a moment each time.
+ */
+private fun Modifier.breathing(beat: androidx.compose.runtime.State<Float>?, sway: androidx.compose.runtime.State<Float>? = null): Modifier =
+    if (beat == null && sway == null) this else drawWithContent {
+        val b = beat?.value ?: 1f
+        val k = sway?.value ?: 0f
+        val down = k * 3.dp.toPx()
+        withTransform({
+            translate(0f, down)
+            rotate(k * 8f)
+            scale(b, b)
+        }) { this@drawWithContent.drawContent() }
+    }
+
 /** One step of a blurred line: a small picture of its letters (white, tinted when drawn) and the margin the blur spreads into. */
 private class BlurredLine(val image: androidx.compose.ui.graphics.ImageBitmap, val pad: Float)
 
@@ -1067,12 +1085,11 @@ private fun PauseNote(
         Box(Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 6.dp), contentAlignment = alignment) {
             androidx.compose.foundation.Canvas(
                 Modifier.size(size).graphicsLayer {
-                    val b = beat?.value ?: 1f
-                    scaleX = grow * b
-                    scaleY = grow * b
+                    scaleX = grow
+                    scaleY = grow
                     this.alpha = alpha
                     clip = false
-                },
+                }.breathing(beat),
             ) {
                 val soft = softened
                 if (soft != null && !shown) {
@@ -1139,14 +1156,7 @@ private fun PauseNote(
                 androidx.compose.material3.Icon(
                     androidx.compose.material.icons.Icons.Filled.MusicNote, contentDescription = tr("Проигрыш"),
                     tint = color,
-                    modifier = Modifier.size(size * 0.7f).graphicsLayer {
-                        val k = sway.value
-                        translationY = k * 3.dp.toPx()
-                        rotationZ = k * 8f
-                        val b = beat?.value ?: 1f
-                        scaleX = b
-                        scaleY = b
-                    },
+                    modifier = Modifier.size(size * 0.7f).breathing(beat, sway),
                 )
             }
         }

@@ -162,6 +162,15 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
     private val slices = FloatArray(256)
     private val lastShape = FloatArray(WAVE_POINTS)
 
+    /**
+     * Guards what is shown (the arrays below) for the moment of copying only. The measuring itself is
+     * done outside of it: the screen used to wait for the sound's thread, up to 20 ms at a time.
+     */
+    private val shown = Any()
+    private val newBands = FloatArray(BANDS)
+    private val newMeter = FloatArray(4)
+    private val newWave = FloatArray(WAVE_POINTS)
+
     // the computed windows: their place in the stream (µs, the middle of the window), bands,
     // channel levels and the shape of the sound wave
     private val times = LongArray(KEEP)
@@ -196,7 +205,7 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
             filled = 0
             monoCount = 0
             fresh = true
-            written = 0L
+            synchronized(shown) { written = 0L }
             historyCount = 0
             historyAt = 0
             startUs = Long.MIN_VALUE
@@ -355,8 +364,7 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
     private fun compute() {
         prepare()
         measure()
-        val slot = (written % KEEP).toInt()
-        val out = bands[slot]
+        val out = newBands
         val secs = hop.toFloat() / rate
         val fallK = 1f - kotlin.math.exp(-secs / SMOOTH_S)
         var loudest = -120f
@@ -412,7 +420,7 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
         }
         fresh = false
         // the meter: -48 dB … 0 dB as 0 … 1, the RMS and the peak of each channel
-        val m = meters[slot]
+        val m = newMeter
         val n = (counted + before[4]).coerceAtLeast(1.0)
         fun meter(x: Float) = ((x + 48f) / 48f).coerceIn(0f, 1f)
         val topL = max(peakL, before[2].toFloat())
@@ -423,10 +431,17 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
         m[3] = meter(db(topR * topR))
         before[0] = sumL; before[1] = sumR; before[2] = peakL.toDouble(); before[3] = peakR.toDouble(); before[4] = counted.toDouble()
         sumL = 0.0; sumR = 0.0; peakL = 0f; peakR = 0f; counted = 0
-        shape(waves[slot])
+        shape(newWave)
         // its place in the stream: the middle of the window (its last sample came just now)
-        times[slot] = if (startUs == Long.MIN_VALUE) Long.MIN_VALUE else startUs + (framesSince - size / 2) * 1_000_000L / rate
-        written++
+        val at = if (startUs == Long.MIN_VALUE) Long.MIN_VALUE else startUs + (framesSince - size / 2) * 1_000_000L / rate
+        synchronized(shown) {
+            val slot = (written % KEEP).toInt()
+            newBands.copyInto(bands[slot])
+            newMeter.copyInto(meters[slot])
+            newWave.copyInto(waves[slot])
+            times[slot] = at
+            written++
+        }
     }
 
     /**
@@ -457,7 +472,7 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
         }
     }
 
-    /** The window heard now; -1 when nothing plays. Call inside synchronized(this). */
+    /** The window heard now; -1 when nothing plays. Call inside synchronized(shown). */
     private fun heardNow(aheadUs: Long = 0L): Int {
         val n = written
         if (n == 0L || heardUs == Long.MIN_VALUE) return -1
@@ -480,7 +495,7 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
     }
 
     /** The bands heard now (into [into]), between two pictures a mix of both; false when there is nothing fresh. */
-    fun now(into: FloatArray): Boolean = synchronized(this) {
+    fun now(into: FloatArray): Boolean = synchronized(shown) {
         val best = heardNow(AHEAD_US)
         if (best < 0) return false
         val next = (best + 1) % KEEP
@@ -493,7 +508,7 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
     }
 
     /** The sound wave heard now ([WAVE_POINTS] values -1…1, into [into]); false when nothing plays. */
-    fun wave(into: FloatArray): Boolean = synchronized(this) {
+    fun wave(into: FloatArray): Boolean = synchronized(shown) {
         val best = heardNow(AHEAD_US)
         if (best < 0) return false
         waves[best].copyInto(into)
@@ -501,7 +516,7 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
     }
 
     /** The channel levels heard now (RMS left, RMS right, peak left, peak right; 0…1); false when nothing plays. */
-    fun meter(into: FloatArray): Boolean = synchronized(this) {
+    fun meter(into: FloatArray): Boolean = synchronized(shown) {
         val best = heardNow(AHEAD_US)
         if (best < 0) return false
         meters[best].copyInto(into)

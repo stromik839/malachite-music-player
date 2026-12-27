@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -22,11 +23,15 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import app.malachite.player.data.VisualizerOrder
 import app.malachite.player.data.VisualizerStyle
 import app.malachite.player.playback.Spectrum
+import app.malachite.player.ui.theme.flowing
 import kotlinx.coroutines.delay
 import kotlin.math.ceil
 import kotlin.math.max
@@ -222,6 +227,7 @@ fun Visualizer(
     // every turn of a 60 or 90 Hz screen; of a faster one every second: more is not seen, only paid for
     val view = androidx.compose.ui.platform.LocalView.current
     val leastGap = remember(view) { if ((view.display?.refreshRate ?: 60f) > 100f) 15L else 0L }
+    val light = remember { android.graphics.ColorMatrix() }
     /** The time of the picture, for what swings by itself (the shaking of loud moments). */
     val clock = remember { LongArray(1) }
     // 0…1: how close the sound is to the loudest this song has been (read only by the layer below)
@@ -317,45 +323,53 @@ fun Visualizer(
             if (still > 30) { delay(150); last = 0L }
         }
     }
+    // The glow is the graphics' own effect and goes with a layer. Whatever is read there and changes makes
+    // Compose tell the accessibility services that things have moved (20 ms every tenth of a second while
+    // one is on), so it goes in a few steps, and everything else about the light is only drawn.
+    val glowStep = remember { androidx.compose.runtime.derivedStateOf(androidx.compose.runtime.structuralEqualityPolicy()) { kotlin.math.round((hot.floatValue * flareK.value).coerceAtMost(1.5f) * 6f) / 6f } }
     Spacer(
-        modifier.graphicsLayer {
-            val k = flareK.value
-            val h = hot.floatValue * k
-            // the loudest moments: brighter and richer, and as chosen bigger, shaking, glowing, recoloured
-            if (flareLook.scale) {
-                scaleX = 1f + 0.06f * h.coerceAtMost(1.5f)
-                scaleY = 1f + 0.06f * h.coerceAtMost(1.5f)
-            }
-            if (flareLook.shake && h > 0.05f) {
-                @Suppress("UNUSED_EXPRESSION") frame.intValue
-                val f = (clock[0] % 1_000_000L) / 22.2f
-                val sp = flareLook.shakeSpeed.coerceIn(0.1f, 2f)
-                val am = flareLook.shakeAmount.coerceIn(0.1f, 2f)
-                translationX = kotlin.math.sin(f * 1.9f * sp) * 3.dp.toPx() * am * h.coerceAtMost(1.5f)
-                translationY = kotlin.math.cos(f * 2.3f * sp) * 2.dp.toPx() * am * h.coerceAtMost(1.5f)
-            } else { translationX = 0f; translationY = 0f }
-            renderEffect = if (h > 0.02f && android.os.Build.VERSION.SDK_INT >= 31) {
-                val m = android.graphics.ColorMatrix().apply { setSaturation(1f + 0.8f * h) }
+        modifier.then(if (!flareLook.glow || android.os.Build.VERSION.SDK_INT < 31) Modifier else Modifier.graphicsLayer {
+            // a soft light of the same picture under it
+            val h = glowStep.value
+            renderEffect = if (h > 0.02f) {
+                val r = (10.dp.toPx() * flareLook.glowAmount.coerceIn(0.1f, 2f) * h).coerceAtLeast(0.5f)
+                android.graphics.RenderEffect.createBlendModeEffect(
+                    android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.DECAL),
+                    android.graphics.RenderEffect.createOffsetEffect(0f, 0f),
+                    android.graphics.BlendMode.SRC_OVER,
+                ).asComposeRenderEffect()
+            } else null
+        }).flowing(and = {
+            // the loudest moments: brighter, richer and leaning to the tint; in one go with the flowing colour
+            // (as an effect of its own it kept the graphics busy, and the screen waited for it)
+            val h = hot.floatValue * flareK.value
+            if (h <= 0.02f) null else light.apply {
+                setSaturation(1f + 0.8f * h)
                 val lift = 1f + 0.25f * h
-                m.postConcat(android.graphics.ColorMatrix(floatArrayOf(lift, 0f, 0f, 0f, 0f, 0f, lift, 0f, 0f, 0f, 0f, 0f, lift, 0f, 0f, 0f, 0f, 0f, 1f, 0f)))
                 // mixed towards the tint colour: seen on white bars too (not while the colours flow by
                 // themselves: the flare kept fighting the rainbow)
                 val recolour = flareLook.color != app.malachite.player.data.FlareColor.NONE && !(flareLook.flowing && flareLook.color == app.malachite.player.data.FlareColor.OPPOSITE)
                 val a = if (recolour) (0.42f * h).coerceAtMost(0.8f) else 0f
-                val r = flareTint.red * 255f * a; val gg = flareTint.green * 255f * a; val b = flareTint.blue * 255f * a
-                m.postConcat(android.graphics.ColorMatrix(floatArrayOf(1 - a, 0f, 0f, 0f, r, 0f, 1 - a, 0f, 0f, gg, 0f, 0f, 1 - a, 0f, b, 0f, 0f, 0f, 1f, 0f)))
-                val colour = android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(m))
-                if (flareLook.glow) {
-                    // a soft light of the same picture under it
-                    val r = (10.dp.toPx() * flareLook.glowAmount.coerceIn(0.1f, 2f) * h.coerceAtMost(1.5f)).coerceAtLeast(0.5f)
-                    val glow = android.graphics.RenderEffect.createBlendModeEffect(
-                        android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.DECAL),
-                        android.graphics.RenderEffect.createOffsetEffect(0f, 0f),
-                        android.graphics.BlendMode.SRC_OVER,
-                    )
-                    android.graphics.RenderEffect.createChainEffect(colour, glow).asComposeRenderEffect()
-                } else colour.asComposeRenderEffect()
-            } else null
+                val k = (1 - a) * lift
+                postConcat(android.graphics.ColorMatrix(floatArrayOf(
+                    k, 0f, 0f, 0f, flareTint.red * 255f * a,
+                    0f, k, 0f, 0f, flareTint.green * 255f * a,
+                    0f, 0f, k, 0f, flareTint.blue * 255f * a,
+                    0f, 0f, 0f, 1f, 0f,
+                )))
+            }
+        }).drawWithContent {
+            // the loudest moments: a little bigger, and shaking as chosen
+            val h = (hot.floatValue * flareK.value).coerceAtMost(1.5f)
+            if (h <= 0.02f || !(flareLook.scale || flareLook.shake)) { drawContent(); return@drawWithContent }
+            @Suppress("UNUSED_EXPRESSION") frame.intValue
+            val f = (clock[0] % 1_000_000L) / 22.2f
+            val speed = flareLook.shakeSpeed.coerceIn(0.1f, 2f)
+            val far = if (flareLook.shake && h > 0.05f) flareLook.shakeAmount.coerceIn(0.1f, 2f) * h else 0f
+            val size = if (flareLook.scale) 1f + 0.06f * h else 1f
+            val dx = kotlin.math.sin(f * 1.9f * speed) * 3.dp.toPx() * far
+            val dy = kotlin.math.cos(f * 2.3f * speed) * 2.dp.toPx() * far
+            withTransform({ translate(dx, dy); scale(size, size) }) { this@drawWithContent.drawContent() }
         }.drawWithCache {
             val gap = 3.dp.toPx()
             val w = (size.width - gap * (n - 1)) / n
@@ -593,6 +607,19 @@ fun Visualizer(
                     val startGap = 2.dp.toPx()
                     // each ray a little like its neighbours: an even, round outline instead of a ragged one
                     val even = FloatArray(n)
+                    // all the rays in one go, and all their dots (one by one they were 256 drawings a picture)
+                    val rays = FloatArray(count * 4)
+                    val dots = FloatArray(count * 2)
+                    val rayPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        strokeCap = android.graphics.Paint.Cap.ROUND
+                        strokeWidth = spokeW
+                        shader = android.graphics.SweepGradient(cx, cy, intArrayOf(low.toArgb(), high.toArgb(), low.toArgb()), null)
+                    }
+                    val dotPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        strokeCap = android.graphics.Paint.Cap.ROUND
+                        strokeWidth = spokeW
+                        color = tip.toArgb()
+                    }
                     onDrawBehind {
                         @Suppress("UNUSED_EXPRESSION") frame.intValue
                         val a = alpha()
@@ -639,22 +666,26 @@ fun Visualizer(
                         outline.close()
                         drawPath(outline, crownFill, alpha = a)
                         drawPath(outline, around, alpha = a * 0.5f, style = edgeLine)
+                        var dotted = 0
+                        val from = inner + startGap
                         for (s in 0 until count) {
-                            val i = run { val h = if (s < half) s else count - 1 - s; (h.toFloat() / (half - 1) * (n - 1)).toInt().coerceIn(0, n - 1) }
-                            val len = lens[s]
-                            val from = inner + startGap
-                            drawLine(
-                                around,
-                                Offset(cx + cosA[s] * from, cy + sinA[s] * from),
-                                Offset(cx + cosA[s] * (from + len), cy + sinA[s] * (from + len)),
-                                spokeW, cap = StrokeCap.Round, alpha = a,
-                            )
+                            val h = if (s < half) s else count - 1 - s
+                            val i = (h.toFloat() / (half - 1) * (n - 1)).toInt().coerceIn(0, n - 1)
+                            val to = from + lens[s]
+                            rays[s * 4] = cx + cosA[s] * from; rays[s * 4 + 1] = cy + sinA[s] * from
+                            rays[s * 4 + 2] = cx + cosA[s] * to; rays[s * 4 + 3] = cy + sinA[s] * to
                             val p = motion.peak[i] * a
                             if (p > 0.04f) {
                                 val at = from + p * room + spokeW
-                                drawCircle(tip, spokeW * 0.5f, Offset(cx + cosA[s] * at, cy + sinA[s] * at), alpha = a * 0.85f)
+                                dots[dotted++] = cx + cosA[s] * at
+                                dots[dotted++] = cy + sinA[s] * at
                             }
                         }
+                        rayPaint.alpha = (a * 255).toInt()
+                        dotPaint.alpha = (a * 0.85f * tip.alpha * 255).toInt()
+                        val canvas = drawContext.canvas.nativeCanvas
+                        canvas.drawLines(rays, rayPaint)
+                        if (dotted > 0) canvas.drawPoints(dots, 0, dotted, dotPaint)
                     }
                 }
                 VisualizerStyle.WAVE -> {

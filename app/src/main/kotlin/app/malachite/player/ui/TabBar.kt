@@ -60,6 +60,7 @@ import app.malachite.player.data.PartStyle
 import app.malachite.player.data.TabSlideAnim
 import app.malachite.player.data.Tab
 import app.malachite.player.ui.help.tourTarget
+import app.malachite.player.ui.theme.flowing
 import kotlinx.coroutines.launch
 
 /**
@@ -301,7 +302,7 @@ fun TabBar(
         PartBackground(style, bg, frost, Modifier.fillMaxHeight().then(gives).then(sideIsland).width(84.dp * scale).tourTarget("nav").then(app.malachite.player.ui.components.A11yGroup)) {
             // scrolls when the window is too low for all tabs (a phone on its side)
             Column(
-                Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).then(panelPlace).then(pillDraw).then(gesture).padding(vertical = 12.dp),
+                Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).flowing().then(panelPlace).then(pillDraw).then(gesture).padding(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
             ) {
                 tabs.forEachIndexed { i, t -> item(i, t, Modifier.fillMaxWidth()) }
@@ -317,7 +318,7 @@ fun TabBar(
             scaleX = 1f + 0.02f * (stretch.value * jellyK).coerceAtMost(1.5f)
         } else Modifier
         PartBackground(style, bg, frost, Modifier.fillMaxWidth().then(gives).then(island).tourTarget("nav").then(app.malachite.player.ui.components.A11yGroup)) {
-            Row(Modifier.fillMaxWidth().then(panelPlace).then(pillDraw).then(gesture).padding(horizontal = 4.dp, vertical = 2.dp)) {
+            Row(Modifier.fillMaxWidth().flowing().then(panelPlace).then(pillDraw).then(gesture).padding(horizontal = 4.dp, vertical = 2.dp)) {
                 tabs.forEachIndexed { i, t -> item(i, t, Modifier.weight(1f)) }
             }
         }

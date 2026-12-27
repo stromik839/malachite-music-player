@@ -112,6 +112,7 @@ import app.malachite.player.MalachiteApp
 import app.malachite.player.playback.PlayerUiState
 import app.malachite.player.ui.DialogRequest
 import app.malachite.player.ui.LocalNavigator
+import app.malachite.player.ui.theme.flowing
 import app.malachite.player.ui.Screen
 import app.malachite.player.ui.components.formatTime
 import app.malachite.player.ui.theme.MalachiteTheme
@@ -257,7 +258,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
     val circle = visualizerOn && settings.visualizerStyle == app.malachite.player.data.VisualizerStyle.CIRCLE
     val visualizer: @Composable (Modifier) -> Unit = { place -> app.malachite.player.ui.theme.FlowAccent(settings.shimmerVisualizer) {
         val words = if (settings.visualizerStyle == app.malachite.player.data.VisualizerStyle.LYRICS) rememberSyncedLyrics(t) else null
-        if (words?.value?.synced == true && words.value?.lines?.isNotEmpty() == true) MiniLyrics(t, words.value!!, st.speed, place, { pos.longValue }) { showLyrics = true }
+        if (words?.value?.synced == true && words.value?.lines?.isNotEmpty() == true) MiniLyrics(t, words.value!!, st.speed, place.flowing(), { pos.longValue }) { showLyrics = true }
         else if (words == null || words.settled) Visualizer(
             // a song without timed lyrics gets the wave in their place
             if (words != null) app.malachite.player.data.VisualizerStyle.WAVE else settings.visualizerStyle,
@@ -309,7 +310,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
     }
     // the artist's name and the heart flow with the buttons below (they stood in one colour among them)
     val title: @Composable (Int) -> Unit = { lines -> app.malachite.player.ui.theme.FlowAccent(settings.shimmerTitle ?: settings.shimmerPlay) {
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp).flowing(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(t.displayTitle, style = if (lines > 1) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold, maxLines = lines, overflow = TextOverflow.Ellipsis)
@@ -340,7 +341,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
         }
     }
     val transport: @Composable () -> Unit = { app.malachite.player.ui.theme.FlowAccent(settings.shimmerPlay) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().flowing(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             ModeButton(st.shuffle, Icons.Filled.Shuffle, tr("Перемешать"), settings.animations) { g.player.setShuffle(!st.shuffle) }
             IconButton(onClick = { g.player.previous() }) { Icon(Icons.Filled.SkipPrevious, tr("Назад"), Modifier.size(36.dp), tint = MaterialTheme.colorScheme.primary) }
             val playShimmer = settings.shimmerPlay
@@ -374,7 +375,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
         }
     } }
     val bottom: @Composable () -> Unit = { app.malachite.player.ui.theme.FlowAccent(settings.shimmerPlay) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).flowing(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val pitched = kotlin.math.abs(st.pitchSemitones) > 0.01f
             LowerButton(pitched || kotlin.math.abs(st.speed - 1f) > 0.001f, tr("Скорость и тон"), settings.animations, { speedSheet = true }) { tint ->
                 // "1×", "1,25×": the number itself is the picture
@@ -771,8 +772,7 @@ private fun SeekTrack(
 ) {
     // the colours glide to the next song's ones together with the backgrounds
     val shimmerMode = MalachiteApp.graph.settings.state.collectAsState().value.shimmerSeek
-    // a flowing colour changes on every frame: a glide started anew each time never got anywhere
-    // (the bar stood in one colour); it follows the flow directly
+    // a flowing colour is reached while drawing (Modifier.flowing), with a glide of its own to a new song's
     val flowing = shimmerMode == app.malachite.player.data.ShimmerMode.HARMONY || shimmerMode == app.malachite.player.data.ShimmerMode.RAINBOW
     val active = rememberGlidingColor(MaterialTheme.colorScheme.primary, animate && !flowing)
     val shimmerColors = app.malachite.player.ui.theme.rememberShimmerColors(MaterialTheme.colorScheme.primary, shimmerMode)
@@ -815,6 +815,7 @@ private fun SeekTrack(
         Modifier
             .fillMaxWidth()
             .height(44.dp)
+            .flowing()
             .semantics {
                 setProgress { v ->
                     if (enabled) done(v.coerceIn(0f, 1f))

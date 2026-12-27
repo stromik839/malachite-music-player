@@ -162,6 +162,8 @@ fun MainScaffold() {
         val s = graph.settings.value
         when {
             !s.recapRemind -> null
+            // nothing to sum up yet: a new player offered "your year" on top of its first tour
+            !s.tourShown || graph.library.data.value.tracks.values.sumOf { it.playCount } < RECAP_LEAST_PLAYS -> null
             today.monthValue == 12 && today.dayOfMonth >= 25 && s.recapOffered != "${today.year}" -> true
             today.dayOfMonth >= today.lengthOfMonth() - 1 && s.recapOffered != "%d-%02d".format(today.year, today.monthValue) &&
                 s.recapOffered != "${today.year}" -> false
@@ -363,6 +365,9 @@ private fun androidx.compose.foundation.layout.BoxScope.EdgeShadows(navPosition:
         else -> {}
     }
 }
+
+/** The summary is offered by itself once at least this many songs were listened to. */
+private const val RECAP_LEAST_PLAYS = 20
 
 /** Where the navigation stands: the screen shown, its tab and how deep in the tab it is (for the direction of a transition). */
 private data class Place(val key: String, val tab: Tab, val depth: Int, val screen: Screen)

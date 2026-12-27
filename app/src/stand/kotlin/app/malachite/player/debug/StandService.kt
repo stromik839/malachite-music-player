@@ -227,6 +227,8 @@ class StandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStore
                 }
                 "$told | $seen"
             }
+            // what a picture costs the main thread: composing and laying out, then drawing
+            "cost" -> u!!.cost(i.getIntExtra("n", 300))
             // how long the fonts take the first time (order it before "ui": later they are in memory)
             "fonts" -> app.malachite.player.data.FontChoice.entries.filter { it.res != 0 }.joinToString(" ") { f ->
                 val t = System.nanoTime()
@@ -384,11 +386,19 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
         ViewCompat.dispatchApplyWindowInsets(view, i)
     }
 
+    /** Where the time of the last frame went (ns): telling the changes, the frame itself, what waited on the thread, laying out. */
+    private val parts = LongArray(4)
+
     private suspend fun frame() {
+        val a = System.nanoTime()
         Snapshot.sendApplyNotifications()
+        val b = System.nanoTime()
         clock.sendFrame(System.nanoTime())
+        val c = System.nanoTime()
         yield(); yield()
+        val d = System.nanoTime()
         lay()
+        parts[0] = b - a; parts[1] = c - b; parts[2] = d - c; parts[3] = System.nanoTime() - d
     }
 
     /** The app lives for [ms] of real time. */
@@ -421,6 +431,30 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
         android.view.inspector.WindowInspector.getGlobalWindowViews()
             .filter { it !== view.rootView && it.display?.displayId == display.display.displayId && it.isShown }
             .map { it to IntArray(2).also { at -> it.getLocationOnScreen(at) } }
+
+    suspend fun cost(n: Int): String {
+        val first = LongArray(n)
+        val sum = LongArray(4)
+        val second = LongArray(n)
+        insets()
+        for (k in 0 until n) {
+            val t0 = System.nanoTime()
+            frame()
+            val t1 = System.nanoTime()
+            val c = reader.surface.lockHardwareCanvas()
+            view.draw(c)
+            reader.surface.unlockCanvasAndPost(c)
+            val t2 = System.nanoTime()
+            first[k] = t1 - t0
+            for (q in 0 until 4) sum[q] += parts[q]
+            second[k] = t2 - t1
+            reader.acquireLatestImage()?.close()
+            delay((11 - (t2 - t0) / 1_000_000).coerceAtLeast(1))
+        }
+        fun say(a: LongArray): String { a.sort(); return "%.2f (5 %% дольше %.2f)".format(a.average() / 1e6, a[(a.size * 0.95).toInt()] / 1e6) }
+        val split = "изменения %.2f, кадр %.2f, чужое на потоке %.2f, раскладка %.2f".format(sum[0] / 1e6 / n, sum[1] / 1e6 / n, sum[2] / 1e6 / n, sum[3] / 1e6 / n)
+        return "мс на кадр: сборка ${say(first)} ($split), рисование ${say(second)}"
+    }
 
     suspend fun shot(file: File, scale: Float) {
         frame()

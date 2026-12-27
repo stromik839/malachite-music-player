@@ -100,7 +100,7 @@ private fun LookRows(style: VisualizerStyle, s: AppSettings, up: Change, height:
         ) { v -> up { it.copy(visualizerFall = kotlin.math.round(v * 10) / 10f) } }
         Head(tr("Расположение"))
         Chips { VisualizerOrder.entries.forEach { o -> FilterChip(s.visualizerOrder == o, { up { it.copy(visualizerOrder = o) } }, label = { Text(if (style.round) o.round else o.title) }) } }
-        if (s.visualizerOrder.name.startsWith("STRONG")) Hint(tr("Полосы стоят не по частоте, а по громкости за последние секунды"))
+        if (s.visualizerOrder.name.startsWith("STRONG")) Hint(tr("Полосы стоят не по частоте, а по силе звука в эту секунду: от самой сильной к самой слабой"))
     }
     // the rays around the cover have no place of their own under it
     if (height && style != VisualizerStyle.RING) HeightRow(s, up)

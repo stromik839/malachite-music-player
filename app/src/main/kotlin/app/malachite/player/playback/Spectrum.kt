@@ -31,8 +31,7 @@ import kotlin.math.sin
  *  - most of the height is a beginning: how far the band stands above its own level of the last half a
  *    second. Three dB are plain to see, six are nearly the full height. A sound that goes on without a
  *    change sinks to its lasting part, and the next one has where to rise from;
- *  - how loud each band has been over the last seconds is told too: it gives the bands their places when
- *    the strong ones stand together, and how loud all of it is lights the picture up.
+ *  - how loud all of it is is told too: it lights the picture up.
  *
  * The numbers were found by trying thousands of them on those pieces: a loud beginning is noticed four
  * times out of five (two out of three before), the picture is not cut off by the top for long, and in no
@@ -97,15 +96,12 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
     /** So many dB above it is two thirds of a beginning's height, and the curve of it. */
     private const val BEGIN_DB = 3.5f
     private const val BEGIN_CURVE = 1.8f
-    /** The level that gives a band its place goes over about this many seconds. */
-    private const val SLOW_S = 2.5f
     /** For each [react]: the shares of the lasting sound and of the beginnings. */
     private val PARTS = arrayOf(floatArrayOf(1f, 0.25f), floatArrayOf(0.7f, 0.65f), floatArrayOf(0.25f, 0.93f))
 
-    // of each band (dB): its loudest lately, its level over the last moments and over the last seconds
+    // of each band (dB): its loudest lately and its level over the last moments
     private val bandTop = FloatArray(BANDS) { -40f }
     private val bandUsual = FloatArray(BANDS)
-    private val bandSlow = FloatArray(BANDS)
 
     private var rate = 44_100
     private var channels = 2
@@ -170,8 +166,6 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
     // channel levels and the shape of the sound wave
     private val times = LongArray(KEEP)
     private val bands = Array(KEEP) { FloatArray(BANDS) }
-    /** Per window: how loud each band has been over the last seconds (dB). */
-    private val slows = Array(KEEP) { FloatArray(BANDS) }
     /** Per window: how loud all of it is (dB). */
     private val louds = FloatArray(KEEP)
     /** Per window: RMS left, RMS right, peak left, peak right (0…1 of the meter). */
@@ -371,7 +365,6 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
         val fallK = share(secs, SMOOTH_S)
         val upK = share(secs, USUAL_UP_S)
         val downK = share(secs, USUAL_DOWN_S)
-        val slowK = share(secs, SLOW_S)
         var loudest = -120f
         var all = 0f
         for (k in 0 until BANDS) {
@@ -382,7 +375,7 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
             smooth[k] = if (fresh) p else if (p > s) RISE * p + (1 - RISE) * s else fallK * p + (1 - fallK) * s
             level[k] = db(smooth[k]) + tilt[k]
             if (level[k] > loudest) loudest = level[k]
-            if (fresh) { bandTop[k] = -40f; bandUsual[k] = level[k]; bandSlow[k] = level[k] }
+            if (fresh) { bandTop[k] = -40f; bandUsual[k] = level[k] }
         }
         // the loudest of all lately: up at once, slowly down when the music gets quieter
         top = max(if (loudest > top) loudest else top - TOP_FALL_DB * secs, -48f)
@@ -396,7 +389,6 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
             // a beginning: how far above its level of the last moments
             val over = (l - bandUsual[k]).coerceAtLeast(0f)
             bandUsual[k] += (l - bandUsual[k]) * (if (l > bandUsual[k]) upK else downK)
-            bandSlow[k] += (max(l, top - 40f) - bandSlow[k]) * slowK
             val begins = (1f - kotlin.math.exp(-pow(over / BEGIN_DB, BEGIN_CURVE))) * min(1f, body / 0.2f)
             out[k] = part[0] * pow(body, LASTING_CURVE) + part[1] * begins
         }
@@ -419,7 +411,6 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
         synchronized(shown) {
             val slot = (written % KEEP).toInt()
             newBands.copyInto(bands[slot])
-            bandSlow.copyInto(slows[slot])
             louds[slot] = db(all)
             newMeter.copyInto(meters[slot])
             newWave.copyInto(waves[slot])
@@ -483,11 +474,11 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
         private set
 
     /**
-     * The bands heard now, between two pictures a mix of both (into [into]), and how loud each of them has
-     * been over the last seconds (dB, into [slow]); false when there is nothing fresh. The bands go from 0 to
-     * about 1, now and then a little higher: whoever draws them fits them to the height.
+     * The bands heard now, between two pictures a mix of both (into [into]); false when there is nothing
+     * fresh. The bands go from 0 to about 1, now and then a little higher: whoever draws them fits them to
+     * the height.
      */
-    fun now(into: FloatArray, slow: FloatArray): Boolean = synchronized(shown) {
+    fun now(into: FloatArray): Boolean = synchronized(shown) {
         val best = heardNow(AHEAD_US)
         if (best < 0) return false
         val next = (best + 1) % KEEP
@@ -496,7 +487,6 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
         // the next picture is there already when the sound of it was decoded
         val f = if (b > a && b - a < 40_000) ((placeUs - a).toFloat() / (b - a)).coerceIn(0f, 1f) else 0f
         for (k in 0 until BANDS) into[k] = bands[best][k] * (1 - f) + bands[next][k] * f
-        slows[best].copyInto(slow)
         loud = louds[best]
         true
     }

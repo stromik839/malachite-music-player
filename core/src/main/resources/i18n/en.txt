@@ -6927,3 +6927,6 @@ The font, the colours, the way the words are filled and how fast the lines chang
 
 Мягкий свет вокруг визуализатора
 A soft light around the visualizer
+
+Полосы стоят не по частоте, а по силе звука в эту секунду: от самой сильной к самой слабой
+The bars stand not by frequency but by how strong they sound at this moment: from the strongest to the weakest

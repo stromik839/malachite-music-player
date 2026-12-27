@@ -53,12 +53,27 @@ private const val RISE_MS = 24f
  * itself and of the ones further and further away), and where the strong ones stand together ([order]) the
  * picture stands on a [hill] with its top there: no lone peak in the middle with tiny ones beside it, no
  * walls at the sides. How far a loud place lifts the quiet ones beside it is [lift].
+ *
+ * By strength the bands stand as they sound at this very moment, the strongest first ([ranks]): always one even
+ * slope from it down to the weakest. (For a day they stood by their loudness of the last seconds instead, and
+ * the summit wandered about with humps beside it.) So that the summit is not at the top all the time – one band
+ * or another always is at its loudest – the whole hill rises and sinks with how much there is to hear.
  */
 private class Hills(n: Int, order: VisualizerOrder, style: VisualizerStyle) {
     private val strong = order == VisualizerOrder.STRONG_CENTER || order == VisualizerOrder.STRONG_LEFT || order == VisualizerOrder.STRONG_RIGHT
     private val round = style == VisualizerStyle.CIRCLE || style == VisualizerStyle.RING
+
+    /** Where the strongest band stands, where the next one, and so on to the weakest; null when they stand by frequency. */
+    val ranks: IntArray? = when (order) {
+        VisualizerOrder.STRONG_LEFT -> IntArray(n) { it }
+        VisualizerOrder.STRONG_RIGHT -> IntArray(n) { n - 1 - it }
+        // around a circle "the strongest in the middle" is the middle of every petal: with one middle the
+        // whole crown was pulled out to the left and to the right, like an eye
+        VisualizerOrder.STRONG_CENTER -> if (round) petals(n) else centreOutwards(n)
+        else -> null
+    }
     val lift = when {
-        strong -> 0.15f
+        strong -> 0.31f
         style == VisualizerStyle.WAVE -> 0.7f
         round -> 0.3f
         else -> 0.42f
@@ -83,13 +98,16 @@ private class Hills(n: Int, order: VisualizerOrder, style: VisualizerStyle) {
     }
 
     companion object {
-        const val BLUR = 2.1f
+        const val BLUR = 2.4f
         /** How much of the picture is the hill itself, how steep it is, and how high for the mean of the bars. */
-        const val HILL = 0.38f
-        const val HILL_WIDTH = 0.84f
+        const val HILL = 0.6f
+        const val HILL_WIDTH = 0.77f
         const val HILL_HEIGHT = 1.9f
         /** How much lower the far places are. */
-        const val EDGE = 0.6f
+        const val EDGE = 0.05f
+        /** How much of its height the hill gets from how much is heard now next to the fullest moment lately, and how sharply. */
+        const val SWELL = 0.48f
+        const val SWELL_CURVE = 2.2
     }
 }
 
@@ -111,21 +129,29 @@ private class Motion(val n: Int) {
     private val hold = FloatArray(n)
     private val peakFalling = FloatArray(n)
     private var tallest = 0.6f
+    private var fullest = 0.2f
 
-    /** The height as it is, and towards the top less and less higher: a summit stays round instead of being cut off flat. */
-    private fun rounded(h: Float): Float = when {
+    /** The height as it is, and towards the top (over [from]) less and less higher: a summit stays round instead of being cut off flat. */
+    private fun rounded(h: Float, from: Float): Float = when {
         h.isNaN() || h <= 0f -> 0f
-        h <= ROUND_FROM -> h
-        else -> ROUND_FROM + (1f - ROUND_FROM) * (1f - kotlin.math.exp(-(h - ROUND_FROM) / (1f - ROUND_FROM)))
+        h <= from -> h
+        else -> from + (1f - from) * (1f - kotlin.math.exp(-(h - from) / (1f - from)))
     }
 
     private fun shape(h: Hills, dt: Float, gain: Float) {
         val kernel = h.kernel
+        // how much there is to hear now: the whole hill rises and sinks with it
+        var swell = 1f
+        if (h.ranks != null) {
+            val full = target.sum() / n
+            fullest = max(full, fullest * (1f - FORGET_HILL * dt / 1000f))
+            swell = 1f - Hills.SWELL + Hills.SWELL * Math.pow((full / max(fullest, 0.05f)).toDouble(), Hills.SWELL_CURVE).toFloat()
+        }
         var mean = 0f
         for (i in 0 until n) {
             var v = target[i] * kernel[0]
             for (d in 1 until kernel.size) v += kernel[d] * (target[max(0, i - d)] + target[min(n - 1, i + d)])
-            if (h.hill != null) v *= 1f - Hills.EDGE * (1f - h.hill[i])
+            if (h.hill != null) v *= swell * (1f - Hills.EDGE * (1f - h.hill[i]))
             even[i] = v
             mean += v / n
         }
@@ -144,9 +170,10 @@ private class Motion(val n: Int) {
             left -= take
             limit = next
         }
-        tallest = max(top, tallest * (1f - TALLEST_FALL * dt / 1000f))
-        val k = min(TALLEST_AT / max(tallest, 0.25f), 2.6f) * gain
-        for (i in 0 until n) even[i] = rounded(even[i] * k)
+        val hill = h.ranks != null
+        tallest = max(top, tallest * (1f - (if (hill) FORGET_HILL else FORGET) * dt / 1000f))
+        val k = min((if (hill) TALLEST_HILL_AT else TALLEST_AT) / max(tallest, 0.25f), 2.6f) * gain
+        for (i in 0 until n) even[i] = rounded(even[i] * k, if (hill) 0.85f else 0.8f)
         // a loud place lifts its neighbours a little: hills instead of single bars flickering
         for (i in 0 until n) {
             var v = even[i]
@@ -193,62 +220,23 @@ private class Motion(val n: Int) {
             level[i] = l
             peak[i] = p
         }
+        // each falls by itself, but none may stand higher than the one that is stronger than it
+        val ranks = hills.ranks
+        if (ranks != null) for (k in n - 2 downTo 0) {
+            val a = ranks[k]
+            val b = ranks[k + 1]
+            if (level[b] > level[a]) level[a] = level[b]
+            if (peak[b] > peak[a]) peak[a] = peak[b]
+        }
         return moving
     }
 
     private companion object {
         /** Where the tallest places of the last seconds stand (before they are [rounded]), and how quickly they are forgotten (a second). */
         const val TALLEST_AT = 1.05f
-        const val TALLEST_FALL = 0.15f
-        const val ROUND_FROM = 0.8f
-    }
-}
-
-/**
- * The places of the bands when the strong ones stand together. They used to be sorted by their strength at
- * every moment – then one band or another is always at the top, the middle stands high all the time, and a
- * loud sound only takes the place of another: the picture did not notice it. So the places go by how loud
- * each band has been over the last seconds. They are looked over every [EVERY_MS], and a band goes over to
- * its new place softly.
- */
-private class Seats(val n: Int) {
-    private var now = IntArray(n) { it }
-    private var before = IntArray(n) { it }
-    private var fresh = IntArray(n)
-    private val strength = FloatArray(n)
-    private var since = 0f
-    private var mix = 1f
-    private var empty = true
-
-    fun step(slow: FloatArray, dt: Float) {
-        since += dt
-        if (!empty) mix = (since / SOFT_MS).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
-        if (!empty && since < EVERY_MS) return
-        slow.copyInto(strength)
-        // who already sits further in gives way only to someone clearly louder
-        if (!empty) for (k in 0 until n) strength[now[k]] += (n - k) * KEEP_DB
-        for (k in 0 until n) {
-            var j = k
-            while (j > 0 && strength[fresh[j - 1]] < strength[k]) { fresh[j] = fresh[j - 1]; j-- }
-            fresh[j] = k
-        }
-        if (empty) { fresh.copyInto(now); fresh.copyInto(before); empty = false; since = EVERY_MS; mix = 1f; return }
-        if (fresh.contentEquals(now)) return
-        val spare = before
-        before = now
-        now = fresh
-        fresh = spare
-        since = 0f
-        mix = 0f
-    }
-
-    /** The height at the [k]-th place, the strongest being the first. */
-    fun at(k: Int, heard: FloatArray) = heard[now[k]] * mix + heard[before[k]] * (1f - mix)
-
-    private companion object {
-        const val EVERY_MS = 1500f
-        const val SOFT_MS = 500f
-        const val KEEP_DB = 0.12f
+        const val FORGET = 0.15f
+        const val TALLEST_HILL_AT = 1.1f
+        const val FORGET_HILL = 0.1f
     }
 }
 
@@ -426,13 +414,7 @@ fun Visualizer(
     }
     LaunchedEffect(style, order) {
         val hills = Hills(n, order, style)
-        val seats = Seats(n)
         val heard = FloatArray(n)
-        val slow = FloatArray(n)
-        // around a circle "the strongest in the middle" is the middle of every petal: with one middle the
-        // whole crown was pulled out to the left and to the right, like an eye
-        val round = style == VisualizerStyle.CIRCLE || style == VisualizerStyle.RING
-        val fromCentre = if (round) petals(n) else centreOutwards(n)
         val waveIn = FloatArray(Spectrum.WAVE_POINTS)
         val meter = FloatArray(4)
         var last = 0L
@@ -451,12 +433,9 @@ fun Visualizer(
                     VisualizerStyle.SCOPE -> scope.step(Spectrum.wave(waveIn), waveIn, dt)
                     VisualizerStyle.PULSE -> pulse.step(Spectrum.meter(meter), meter, t, dt)
                     else -> {
-                        val fresh = Spectrum.now(heard, slow)
+                        val fresh = Spectrum.now(heard)
                         heardNow = fresh
-                        if (fresh) {
-                            seats.step(slow, dt)
-                            arrange(heard, motion.target, order, seats, fromCentre)
-                        }
+                        if (fresh) arrange(heard, motion.target, order, hills.ranks)
                         motion.step(fresh, dt, hills, gain.value)
                     }
                 }
@@ -912,21 +891,23 @@ private const val PETALS = 6
 
 /**
  * Puts the heard bands ([src], bass first) into the places of the picture ([dst]) in the chosen
- * [order]: by frequency (as heard, reversed, or mirrored with the bass in the middle) or by
- * strength ([seats]: the loudest in the middle, on the left or on the right).
+ * [order]: by frequency (as heard, reversed, or mirrored with the bass in the middle) or by their
+ * strength at this moment, the strongest to the first of [ranks]. ([src] is put in order by it.)
  */
-private fun arrange(src: FloatArray, dst: FloatArray, order: VisualizerOrder, seats: Seats, fromCentre: IntArray) {
+private fun arrange(src: FloatArray, dst: FloatArray, order: VisualizerOrder, ranks: IntArray?) {
     val n = src.size
+    if (ranks != null) {
+        src.sort()
+        for (k in 0 until n) dst[ranks[k]] = src[n - 1 - k]
+        return
+    }
     when (order) {
-        VisualizerOrder.FREQUENCY -> src.copyInto(dst)
         VisualizerOrder.REVERSED -> for (i in 0 until n) dst[i] = src[n - 1 - i]
         VisualizerOrder.MIRROR -> {
             val c = (n - 1) / 2f
             for (i in 0 until n) dst[i] = src[(kotlin.math.abs(i - c) * 2).toInt().coerceIn(0, n - 1)]
         }
-        VisualizerOrder.STRONG_LEFT -> for (k in 0 until n) dst[k] = seats.at(k, src)
-        VisualizerOrder.STRONG_RIGHT -> for (k in 0 until n) dst[n - 1 - k] = seats.at(k, src)
-        VisualizerOrder.STRONG_CENTER -> for (k in 0 until n) dst[fromCentre[k]] = seats.at(k, src)
+        else -> src.copyInto(dst)
     }
 }
 

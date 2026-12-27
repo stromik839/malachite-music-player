@@ -8,18 +8,10 @@ OUT=windows-report
 LOOK='{"visualizer":true,"visualizerStyle":"LYRICS","visualizerInstead":"WAVE","visualizerLyricsCome":"AROUND","visualizerLyricsSize":1.35,"lyricsFont":"MONO","blur":true,"coverColorsEverywhere":true,"navPosition":"BOTTOM","navCompact":true}'
 order set --es json "$LOOK"; order library; order frames
 
-# see NAME: what is wrong on the screen now, and a picture of it
-see() {
-  local r; r=$(order crowd)
-  [[ "$r" == ok\ чисто* ]] && echo "  $1: ${r#ok }" || { echo "::error::$1: ${r#ok }"; BAD=$((BAD + 1)); }
-  order shot --es name "$1" > /dev/null; pictures "$1"
-}
-
 # a name, its width and height (dp), the bars of the system at the top and the bottom (dp)
 while read -r name w h top bottom; do
   [ -z "$name" ] && continue
   echo "== $name $w x $h"
-  px() { echo $(( $1 * 11 / 8 )); }
   order ui --ei w "$(px "$w")" --ei h "$(px "$h")" --ei dpi 220 --ei top "$(px "$top")" --ei bottom "$(px "$bottom")" --ei ms 1200 > /dev/null
   song "First Song" 23500 700
   order go --es screen player --ei ms 700 > /dev/null; see "$name-song"
@@ -51,9 +43,4 @@ strip 400 150 0 0
 big-square 600 560 0 0
 SIZES
 
-adb logcat -d -v threadtime > "$OUT/logcat.txt"
-if grep -A3 "FATAL EXCEPTION" "$OUT/logcat.txt" | grep -q "Process: app.malachite.player.stand"; then
-  echo "::error::the stand crashed"; grep -A30 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -60; BAD=$((BAD + 1))
-fi
-echo "trouble in $BAD places"
-[ "$BAD" = 0 ]
+finish

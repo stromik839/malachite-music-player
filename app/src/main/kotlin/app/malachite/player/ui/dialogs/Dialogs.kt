@@ -1,5 +1,7 @@
 package app.malachite.player.ui.dialogs
 
+import androidx.compose.foundation.layout.heightIn
+import app.malachite.player.ui.components.AlertDialog
 import app.malachite.player.ui.components.songsCount
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
@@ -15,7 +17,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,10 +24,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -164,7 +162,7 @@ private fun TagEditorDialog(t: TrackInfo, close: () -> Unit) {
         onDismissRequest = close,
         title = { Text(tr("Теги файла")) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (!format.taggable) Text(tr("Формат ${format.name} не поддерживает безопасную запись тегов."), color = MaterialTheme.colorScheme.error)
                 OutlinedTextField(title, { title = it }, label = { Text(tr("Название")) }, singleLine = true)
                 OutlinedTextField(artist, { artist = it }, label = { Text(tr("Исполнитель")) }, singleLine = true)
@@ -488,7 +486,7 @@ private fun InfoDialog(t: TrackInfo, close: () -> Unit) {
         onDismissRequest = close,
         title = { Text(tr("Сведения")) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 @Composable fun row(k: String, v: String) {
                     if (v.isNotBlank()) Text("$k: $v", style = MaterialTheme.typography.bodyMedium)
                 }

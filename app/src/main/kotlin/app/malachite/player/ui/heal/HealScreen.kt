@@ -328,7 +328,7 @@ fun SoundKeyProblemDialog() {
     val st by g.healing.state.collectAsState()
     val trouble = st.soundKeyProblem ?: return
     if (trouble == app.malachite.core.soundid.AcoustId.KeyTrouble.MISSING) return
-    androidx.compose.material3.AlertDialog(
+    app.malachite.player.ui.components.AlertDialog(
         onDismissRequest = { g.healing.clearSoundKeyProblem() },
         title = { Text(tr("Ключ AcoustID не работает")) },
         text = {
@@ -630,7 +630,7 @@ private fun UndoCard(records: List<app.malachite.player.heal.UndoRecord>, busy: 
     }
     confirm?.let { r ->
         val originalsKept = r.backupDir?.let { java.io.File(it).isDirectory } == true
-        androidx.compose.material3.AlertDialog(
+        app.malachite.player.ui.components.AlertDialog(
             onDismissRequest = { confirm = null },
             title = { Text(tr("Отменить «${title(r)}»?")) },
             text = {

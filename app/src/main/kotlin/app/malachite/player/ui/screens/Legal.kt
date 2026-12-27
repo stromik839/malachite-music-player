@@ -1,5 +1,6 @@
 package app.malachite.player.ui.screens
 
+import app.malachite.player.ui.components.AlertDialog
 import app.malachite.player.ui.components.Buttons
 import app.malachite.core.i18n.tr
 import android.app.Activity
@@ -28,7 +29,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator

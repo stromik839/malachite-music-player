@@ -12,8 +12,8 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -72,7 +72,8 @@ fun CropDialog(bytes: ByteArray, onDismiss: () -> Unit, onUseWhole: (() -> Unit)
         text = {
             Column {
                 Box(
-                    Modifier.fillMaxWidth().aspectRatio(1f)
+                    // (the whole square in sight in a low window too)
+                    Modifier.align(androidx.compose.ui.Alignment.CenterHorizontally).widthIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp - 170).coerceAtLeast(120).dp).fillMaxWidth().aspectRatio(1f)
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(12.dp))
                         .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
                         .clipToBounds()

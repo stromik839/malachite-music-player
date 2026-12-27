@@ -182,7 +182,8 @@ jobs:
 
   # The app drawn off the screen (src/stand). moves: frame by frame – songs change, buttons are pressed, and
   # whatever changes has to move there, not to leap in one frame (tools/moves.sh). windows: in windows of
-  # eighteen sizes nothing may lie over anything else or reach over the edge (tools/windows.sh).
+  # eighteen sizes nothing may lie over anything else or reach over the edge (tools/windows.sh). sheets: the
+  # same of dialogs, sheets and the deeper pages (tools/sheets.sh).
   looks:
     name: ${{ matrix.check }}
     runs-on: ubuntu-latest
@@ -190,7 +191,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [ moves, windows ]
+        check: [ moves, windows, sheets ]
     steps:
       - uses: actions/checkout@v4
 

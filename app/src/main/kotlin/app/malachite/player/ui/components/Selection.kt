@@ -1,12 +1,12 @@
 package app.malachite.player.ui.components
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.unit.sp
 import app.malachite.core.i18n.tr
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
@@ -24,9 +24,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
@@ -208,7 +206,7 @@ private fun ChooseGroupDialog(group: GroupChoice, sel: Selection, onDone: () -> 
     val shown = remember(values, query) {
         if (query.isBlank()) values else values.filter { app.malachite.core.text.NameMatch.matches(query, it.first) }
     }
-    androidx.compose.material3.AlertDialog(
+    app.malachite.player.ui.components.AlertDialog(
         onDismissRequest = onDone,
         title = { Text(group.title) },
         text = {
@@ -386,11 +384,11 @@ private fun ChooseByNameDialog(by: ByName, all: List<String>, sel: Selection, on
     }
     val hits = remember(fitting, names) { all.filter { k -> names[k].orEmpty().any { it in fitting } }.toHashSet() }
     val result = if (query.isBlank()) emptyList() else if (except) all.filter { it !in hits } else all.filter { it in hits }
-    androidx.compose.material3.AlertDialog(
+    app.malachite.player.ui.components.AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("Выбрать по имени")) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (by.fields.size > 1) Chips {
                     by.fields.forEachIndexed { i, f -> app.malachite.player.ui.components.FilterChip(field == i, { field = i }, label = { Text(f.first) }) }
                 }

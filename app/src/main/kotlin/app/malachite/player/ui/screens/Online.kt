@@ -495,7 +495,7 @@ private fun DownloadAllRow(opened: OnlineCatalog.Item, songs: List<OnlineCatalog
     // what will happen is said before it starts: how many songs, where they go, what is left out
     var asking by remember { mutableStateOf(false) }
     if (asking) {
-        androidx.compose.material3.AlertDialog(
+        app.malachite.player.ui.components.AlertDialog(
             onDismissRequest = { asking = false },
             title = { Text(tr("Скачать «${opened.title}»?")) },
             text = {

@@ -180,6 +180,10 @@ fun RecapScreen(year: Boolean) {
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
     val seed = remember(data.title, data.topSongs.firstOrNull()?.first?.path) { (data.topSongs.joinToString { it.first.path } + data.title).hashCode() }
+    // its big letters are meant for a phone: in a smaller window all of it is smaller
+    androidx.compose.foundation.layout.BoxWithConstraints { val room = this; val usual = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
+        usual.density * minOf(room.maxWidth.value / 340f, room.maxHeight.value / 560f).coerceIn(0.4f, 1f), usual.fontScale)) {
     Box(
         Modifier.fillMaxSize()
             .background(GRADIENTS[page % GRADIENTS.size][1])
@@ -210,7 +214,7 @@ fun RecapScreen(year: Boolean) {
             // above the phone's gesture bar (the full-screen window gets no insets to keep clear of)
             Spacer(Modifier.height(40.dp))
         }
-    }
+    } } }
     }
 }
 

@@ -1,5 +1,6 @@
 package app.malachite.player.ui.screens
 
+import app.malachite.player.ui.components.AlertDialog
 import app.malachite.player.ui.components.songsCount
 import app.malachite.core.i18n.tr
 import androidx.compose.foundation.clickable
@@ -63,7 +64,6 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.SortByAlpha
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem

@@ -25,3 +25,20 @@ order() {
 }
 song() { order song --es song "$1" --ei at "$2" --ei ms "${3:-900}" --ez play "${4:-true}" > /dev/null; }
 pictures() { adb exec-out "cd /data/data/app.malachite.player.stand/files/shots 2> /dev/null && tar cf - $1*" < /dev/null 2> /dev/null | tar xf - -C "$OUT" 2> /dev/null; }
+# see NAME: what is wrong on the screen now (things over one another or over the edge), and a picture of it
+see() {
+  local r; r=$(order crowd)
+  [[ "$r" == ok\ чисто* ]] && echo "  $1: ${r#ok }" || { echo "::error::$1: ${r#ok }"; BAD=$((BAD + 1)); }
+  order shot --es name "$1" > /dev/null; pictures "$1"
+}
+# dp in the pixels of the stand's display (220 dots an inch)
+px() { echo $(( $1 * 11 / 8 )); }
+# the last thing of every check: did the app fall, and how much was found
+finish() {
+  adb logcat -d -v threadtime > "$OUT/logcat.txt"
+  if grep -A3 "FATAL EXCEPTION" "$OUT/logcat.txt" | grep -q "Process: app.malachite.player.stand"; then
+    echo "::error::the stand crashed"; grep -A30 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -60; BAD=$((BAD + 1))
+  fi
+  echo "trouble in $BAD places"
+  [ "$BAD" = 0 ]
+}

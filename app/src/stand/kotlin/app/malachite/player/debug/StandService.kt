@@ -59,6 +59,7 @@ import app.malachite.player.data.Tab
 import app.malachite.player.playback.PlayerUiState
 import app.malachite.player.playback.Spectrum
 import app.malachite.player.record.VideoRender
+import app.malachite.player.ui.DialogRequest
 import app.malachite.player.ui.LocalNavigator
 import app.malachite.player.ui.MainScaffold
 import app.malachite.player.ui.Navigator
@@ -100,6 +101,7 @@ class StandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStore
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val turn = Mutex()
     private var ui: OffUi? = null
+    private var own: android.hardware.display.VirtualDisplay? = null
     private var sound: SilentSong? = null
     private val answers by lazy { File(filesDir, "stand.log") }
 
@@ -170,9 +172,19 @@ class StandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStore
                 withContext(Dispatchers.IO) { g.library.rescan() }
                 "$ok ${g.library.tracks.value.size}: " + g.library.tracks.value.joinToString(";") { it.path }
             }
+            // a display for the window of an activity (StandActivity), where dialogs and sheets open too: its number
+            "display" -> {
+                u?.close(); ui = null
+                StandActivity.now?.finish(); StandActivity.now = null
+                own?.release()
+                own = virtualDisplay(this, i.getIntExtra("w", 1080), i.getIntExtra("h", 2400), i.getIntExtra("dpi", 440))
+                "display ${own!!.display.displayId}"
+            }
             "ui" -> {
-                u?.close()
-                ui = OffUi(this, i.getIntExtra("w", 1080), i.getIntExtra("h", 2400), i.getIntExtra("dpi", 440), i.getIntExtra("top", 96), i.getIntExtra("bottom", 48))
+                u?.close(); ui = null
+                val activity = i.getBooleanExtra("activity", false)
+                if (activity) { var k = 0; while (StandActivity.now == null && k++ < 200) delay(50) }
+                ui = OffUi(this, if (activity) StandActivity.now ?: throw IllegalStateException("the activity did not start") else null, i.getIntExtra("w", 1080), i.getIntExtra("h", 2400), i.getIntExtra("dpi", 440), i.getIntExtra("top", 96), i.getIntExtra("bottom", 48))
                 ui!!.run(i.getIntExtra("ms", 1500).toLong())
                 "ui"
             }
@@ -241,6 +253,18 @@ class StandService : LifecycleService(), SavedStateRegistryOwner, ViewModelStore
             }
             // what lies over something else or is cut off by the edge of the window: words, pictures with a name, buttons
             "crowd" -> u!!.crowd()
+            // a dialog of the lists for the song [song]; "back" closes whatever is open
+            "dialog" -> {
+                val t = g.library.tracks.value.first { it.path.contains(i.getStringExtra("song") ?: "", true) }
+                u!!.nav.show(when (val n = i.getStringExtra("name")!!) {
+                    "AddToPlaylist" -> DialogRequest.AddToPlaylist(listOf(t.path)); "EditTags" -> DialogRequest.EditTags(t); "FindCover" -> DialogRequest.FindCover(listOf(t))
+                    "FindLyrics" -> DialogRequest.FindLyrics(t); "Delete" -> DialogRequest.Delete(t); "Info" -> DialogRequest.Info(t)
+                    "DeleteMany" -> DialogRequest.DeleteMany(g.library.tracks.value); "InfoMany" -> DialogRequest.InfoMany(g.library.tracks.value)
+                    "EditTagsMany" -> DialogRequest.EditTagsMany(g.library.tracks.value); "HealSelected" -> DialogRequest.HealSelected(g.library.tracks.value.map { it.path })
+                    else -> throw IllegalStateException("no dialog $n") })
+                u.run(i.getIntExtra("ms", 700).toLong()); "open"
+            }
+            "back" -> { u!!.back(); u.run(i.getIntExtra("ms", 600).toLong()); "back" }
             // the button of that name is pressed, wherever it stands
             "press" -> { val r = u!!.press(i.getStringExtra("name")!!); u.run(i.getIntExtra("ms", 700).toLong()); r }
             // what a picture costs the main thread: composing and laying out, then drawing
@@ -425,19 +449,21 @@ private class Watcher(private val thread: Thread, private val all: Boolean) : Th
 /** How many frames before something is done are compared too. */
 private const val BEFORE = 2
 
-/** The whole app composed on an invisible display of its own and drawn when asked. */
-private class OffUi(svc: StandService, private val w: Int, private val h: Int, dpi: Int, private val top: Int, private val bottom: Int) {
+/** A display nobody sees. */
+private fun virtualDisplay(svc: StandService, w: Int, h: Int, dpi: Int): android.hardware.display.VirtualDisplay =
+    svc.getSystemService(DisplayManager::class.java).createVirtualDisplay("malachite-stand", w, h, dpi, Surface(SurfaceTexture(0).apply { setDefaultBufferSize(w, h) }), 0)
+
+/** The whole app composed on an invisible display of its own (or in the window of [host] there) and drawn when asked. */
+private class OffUi(svc: StandService, private val host: StandActivity?, private val w: Int, private val h: Int, dpi: Int, private val top: Int, private val bottom: Int) {
     val nav = Navigator(MalachiteApp.graph.settings.value.tabs.firstOrNull() ?: Tab.SONGS)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val dummy = SurfaceTexture(0).apply { setDefaultBufferSize(w, h) }
-    private val dummySurface = Surface(dummy)
-    private val display = svc.getSystemService(DisplayManager::class.java).createVirtualDisplay("malachite-stand", w, h, dpi, dummySurface, 0)
-    private val presentation = android.app.Presentation(svc, display.display, android.R.style.Theme_Material_NoActionBar)
+    private val display = if (host == null) virtualDisplay(svc, w, h, dpi) else null
+    private val presentation = if (host == null) android.app.Presentation(svc, display!!.display, android.R.style.Theme_Material_NoActionBar) else null
     private val clock = BroadcastFrameClock()
     private val recomposer = Recomposer(Dispatchers.Main + clock)
     private val job = scope.launch(app.malachite.player.ui.SteadyClock(clock)) { recomposer.runRecomposeAndApplyChanges() }
     private val reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2, HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or HardwareBuffer.USAGE_CPU_READ_OFTEN)
-    val view: ComposeView = ComposeView(presentation.context).apply {
+    val view: ComposeView = ComposeView(host ?: presentation!!.context).apply {
         setViewTreeLifecycleOwner(svc)
         setViewTreeSavedStateRegistryOwner(svc)
         setViewTreeViewModelStoreOwner(svc)
@@ -464,8 +490,7 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
     }
 
     init {
-        presentation.setContentView(view)
-        presentation.show()
+        if (host != null) host.setContentView(view) else presentation!!.apply { setContentView(view); show() }
     }
 
     private fun lay() {
@@ -538,7 +563,7 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
     /** The windows over the app (open menus), with their places. */
     private fun windows(): List<Pair<View, IntArray>> = if (Build.VERSION.SDK_INT < 29) emptyList() else
         android.view.inspector.WindowInspector.getGlobalWindowViews()
-            .filter { it !== view.rootView && it.display?.displayId == display.display.displayId && it.isShown }
+            .filter { it !== view.rootView && it.display?.displayId == view.display?.displayId && it.isShown }
             .map { it to IntArray(2).also { at -> it.getLocationOnScreen(at) } }
 
     suspend fun cost(n: Int): String {
@@ -593,10 +618,25 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
     /** The next frame of a 60 Hz screen, whatever the clock says. */
     private suspend fun step() { skew = System.nanoTime() - (sent + 16_666_667L); frame() }
 
+    private fun root(v: View): androidx.compose.ui.node.RootForTest? =
+        v as? androidx.compose.ui.node.RootForTest ?: (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { root(g.getChildAt(it)) } }
+
+    /** What is on the screen and where: the open window (a dialog, a sheet), or the app itself where none is open. */
+    private fun shown(): Pair<androidx.compose.ui.node.RootForTest, IntArray> =
+        windows().asReversed().firstNotNullOfOrNull { (v, at) -> root(v)?.let { it to IntArray(2).also { a -> (it as View).getLocationOnScreen(a) } } } ?: (root(view)!! to IntArray(2))
+
+    /** Closes what is open, as the button «back» does. */
+    fun back() {
+        val v = windows().lastOrNull()?.first
+        if (v == null) { nav.back(); return }
+        val t = SystemClock.uptimeMillis()
+        for (a in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) v.dispatchKeyEvent(android.view.KeyEvent(t, t, a, android.view.KeyEvent.KEYCODE_BACK, 0))
+    }
+
     /** Presses the first thing called [name] (its words or what a screen reader says of it). */
     fun press(name: String): String {
         val props = androidx.compose.ui.semantics.SemanticsProperties
-        val n = (view.getChildAt(0) as androidx.compose.ui.node.RootForTest).semanticsOwner.getAllSemanticsNodes(mergingEnabled = true).firstOrNull { n ->
+        val n = shown().first.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true).firstOrNull { n ->
             n.config.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick) &&
                 (n.config.getOrElse(props.Text) { emptyList() }.any { it.text == name } || n.config.getOrElse(props.ContentDescription) { emptyList() }.any { it == name })
         } ?: throw IllegalStateException("nothing is called «$name»")
@@ -608,17 +648,18 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
     suspend fun crowd(): String {
         frame()
         class Thing(val node: androidx.compose.ui.semantics.SemanticsNode, val name: String, val seen: androidx.compose.ui.geometry.Rect, val cut: Boolean)
-        val root = view.getChildAt(0) as androidx.compose.ui.node.RootForTest
+        val (root, place) = shown()
+        val from = androidx.compose.ui.geometry.Offset(place[0].toFloat(), place[1].toFloat())
         fun up(n: androidx.compose.ui.semantics.SemanticsNode) = generateSequence(n.parent) { it.parent }
         val props = androidx.compose.ui.semantics.SemanticsProperties
         val things = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false).mapNotNull { n ->
             val words = n.config.getOrElse(props.Text) { emptyList() }.joinToString(" ") { it.text }.ifBlank { n.config.getOrElse(props.ContentDescription) { emptyList() }.joinToString(" ") }
             // (a page under the song screen is not there for anybody; words drawn one over another while one of them leaves are)
             if (words.isBlank() || up(n).any { it.config.isClearingSemantics }) return@mapNotNull null
-            val at = n.positionInRoot
+            val at = n.positionInRoot + from
             val scrolls = up(n).any { it.config.contains(props.VerticalScrollAxisRange) || it.config.contains(props.HorizontalScrollAxisRange) }
             val whole = androidx.compose.ui.geometry.Rect(at, androidx.compose.ui.geometry.Size(n.size.width.toFloat(), n.size.height.toFloat()))
-            val seen = n.boundsInRoot
+            val seen = n.boundsInRoot.translate(from)
             if (whole.isEmpty) null else Thing(n, words.take(28), if (scrolls) seen else whole, !scrolls && (whole.left < -1 || whole.right > w + 1 || whole.top < top - 1 || whole.bottom > h - bottom + 1))
         }.filter { it.seen.width > 1 && it.seen.height > 1 }
         val said = ArrayList<String>()
@@ -714,8 +755,8 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
     }
 
     fun close() {
-        runCatching { view.disposeComposition(); presentation.dismiss() }
+        runCatching { view.disposeComposition(); presentation?.dismiss() }
         recomposer.cancel(); job.cancel()
-        display.release(); dummySurface.release(); dummy.release(); reader.close()
+        display?.release(); reader.close()
     }
 }

@@ -3,11 +3,7 @@ package app.malachite.player.ui.help
 import app.malachite.core.i18n.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,6 +16,7 @@ import app.malachite.player.ui.LocalNavigator
 import app.malachite.player.ui.Navigator
 import app.malachite.player.ui.Screen
 import app.malachite.player.data.Tab
+import app.malachite.player.ui.components.AlertDialog
 
 /**
  * What the last updates brought, shown once after an update (and from Settings → «Что нового»):
@@ -373,10 +370,11 @@ fun WhatsNewDialog(onClose: () -> Unit) {
     val nav = LocalNavigator.current
     val items = androidx.compose.runtime.remember { WhatsNew.items() }
     AlertDialog(
+        most = 480.dp,
         onDismissRequest = onClose,
         title = { Text(tr("Что нового")) },
         text = {
-            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(tr("Сборка ${appVersion()}"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 items.forEach { item ->
                     Column {

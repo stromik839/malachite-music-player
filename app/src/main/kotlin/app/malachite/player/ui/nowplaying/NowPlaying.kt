@@ -1,5 +1,8 @@
 package app.malachite.player.ui.nowplaying
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
+import app.malachite.player.ui.components.AlertDialog
 import app.malachite.player.ui.components.rememberSongSwap
 import app.malachite.player.ui.components.gliding
 import app.malachite.player.ui.components.Swapping
@@ -34,7 +37,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -68,7 +70,6 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -81,13 +82,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -558,7 +557,11 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
             }
         }
         // the slider lies over the buttons, so the lyrics keep exactly the place they normally have
-        if (LyricsGuide.adjusting) LyricsPositionPanel(Modifier.align(Alignment.BottomCenter)) { recordDialog = true }
+        // (on its side the lyrics are at the right, the buttons at the left; what does not fit scrolls)
+        if (LyricsGuide.adjusting) LyricsPositionPanel(
+            if (plan.shape == Shape.WIDE) Modifier.align(Alignment.CenterStart).fillMaxWidth(0.5f)
+            else Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).heightIn(max = maxHeight * 0.62f),
+        ) { recordDialog = true }
     }
 
     if (speedSheet) SpeedPitchSheet(st) { speedSheet = false }
@@ -1243,8 +1246,8 @@ fun SpeedPitchSheet(st: PlayerUiState, onDismiss: () -> Unit) {
     val settings by g.settings.state.collectAsState()
     var speed by remember { mutableFloatStateOf(st.speed) }
     var pitch by remember { mutableFloatStateOf(st.pitchSemitones) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    app.malachite.player.ui.components.Sheet(onDismiss) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(tr("Скорость: %.2fx").format(speed), style = MaterialTheme.typography.titleMedium)
             Slider(speed, { speed = (Math.round(it * 20) / 20f); g.player.setSpeedPitch(speed, pitch) }, valueRange = 0.25f..3f)
             // Wrapping rows of equal chips: nothing gets squeezed on narrow screens.
@@ -1294,9 +1297,11 @@ fun QueueSheet(st: PlayerUiState, onDismiss: () -> Unit) {
     val state = rememberLazyListState(initialFirstVisibleItemIndex = (st.index - 2).coerceAtLeast(0))
     // a song may be in the queue twice: its rows are told apart by which one it is
     val rows = remember(st.queue) { app.malachite.player.ui.components.uniqueKeys(st.queue) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val window = androidx.compose.ui.platform.LocalConfiguration.current
+    app.malachite.player.ui.components.Sheet(onDismiss) {
         app.malachite.player.ui.components.RollingText(tr("Очередь • ${st.queue.size}"), MaterialTheme.typography.titleMedium, Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
-        LazyColumn(Modifier.fillMaxWidth().height(480.dp), state = state) {
+        // (as high as the queue is, up to two thirds of the window)
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = (window.screenHeightDp * 0.66f).dp), state = state) {
             itemsIndexed(st.queue, key = { i, _ -> rows[i] }) { i, path ->
                 val t = g.library.track(path)
                 val current = i == st.index
@@ -1314,8 +1319,11 @@ fun QueueSheet(st: PlayerUiState, onDismiss: () -> Unit) {
                         Text(t?.displayTitle ?: path, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, fontWeight = if (current) FontWeight.Bold else FontWeight.Normal)
                         Text(t?.displayArtist.orEmpty(), maxLines = 1, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    IconButton(onClick = { g.player.moveInQueue(i, i - 1) }, enabled = i > 0) { Icon(Icons.Filled.ArrowUpward, tr("Выше")) }
-                    IconButton(onClick = { g.player.moveInQueue(i, i + 1) }, enabled = i < st.queue.size - 1) { Icon(Icons.Filled.ArrowDownward, tr("Ниже")) }
+                    // (in a narrow window the name needs their room)
+                    if (window.screenWidthDp >= 340) {
+                        IconButton(onClick = { g.player.moveInQueue(i, i - 1) }, enabled = i > 0) { Icon(Icons.Filled.ArrowUpward, tr("Выше")) }
+                        IconButton(onClick = { g.player.moveInQueue(i, i + 1) }, enabled = i < st.queue.size - 1) { Icon(Icons.Filled.ArrowDownward, tr("Ниже")) }
+                    }
                     IconButton(onClick = { g.player.removeFromQueue(i) }) { Icon(Icons.Filled.Close, tr("Убрать")) }
                 }
             }
@@ -1362,7 +1370,7 @@ private fun LyricsPositionPanel(modifier: Modifier, makeVideo: () -> Unit) {
         modifier.fillMaxWidth().padding(12.dp),
         colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(tr("Положение строки"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(
                 tr("Рамка — от названия альбома вверху до «таблетки» сдвига внизу. Строка, которая поётся, встаёт на пунктир (или на середину рамки)."),
@@ -1513,11 +1521,11 @@ private fun RecordDialog(t: TrackInfo, position: () -> Long, close: () -> Unit, 
         ((l.endMs ?: next ?: (l.startMs + 4000)) + offset + settings.recordTailMs).coerceAtMost(if (t.durationMs > 0) t.durationMs else Long.MAX_VALUE)
     }
     val bad = toMs <= fromMs + 500
-    androidx.compose.material3.AlertDialog(
+    app.malachite.player.ui.components.AlertDialog(
         onDismissRequest = close,
         title = { Text(tr("Видео с текстом")) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column {
                 // which end is being chosen in the list below
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     app.malachite.player.ui.components.FilterChip(!choosingEnd, { choosingEnd = false }, label = { Text(tr("Начало: ") + if (from < 0) tr("сейчас") else mmss(lines[from].startMs)) })
@@ -1536,7 +1544,7 @@ private fun RecordDialog(t: TrackInfo, position: () -> Long, close: () -> Unit, 
                 if (lines.isEmpty() || lyrics?.synced != true) Text(tr("У песни нет текста по времени: найдите его или отметьте строки сами («Синхронизация текста»)"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 val nowLine = lines.indexOfLast { it.startMs <= hereMs - offset }.coerceAtLeast(0)
                 val list = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (nowLine - 2).coerceAtLeast(0))
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().height(240.dp), state = list) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().height(minOf(240.dp, (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.4f).dp)), state = list) {
                     items(lines.size) { i ->
                         val l = lines[i]
                         // the lines between the chosen ends are marked: what goes into the video

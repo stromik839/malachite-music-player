@@ -83,9 +83,4 @@ page page-widget '{"navPosition":"BOTTOM"}' SettingsWidgets
 page page-lyrics '{}' SettingsLyrics
 page page-advanced '{}' SettingsAdvanced
 
-adb logcat -d -v threadtime > "$OUT/logcat.txt"
-if grep -A3 "FATAL EXCEPTION" "$OUT/logcat.txt" | grep -q "Process: app.malachite.player.stand"; then
-  echo "::error::the stand crashed"; grep -A30 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -60; BAD=$((BAD + 1))
-fi
-echo "leaps in $BAD places"
-[ "$BAD" = 0 ]
+finish

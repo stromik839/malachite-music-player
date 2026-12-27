@@ -6,12 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Block
@@ -31,7 +28,6 @@ import androidx.compose.material.icons.filled.Spellcheck
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,6 +50,7 @@ import app.malachite.player.MalachiteApp
 import app.malachite.player.data.SoundIdKey
 import app.malachite.player.heal.HealStep
 import app.malachite.player.ui.LocalNavigator
+import app.malachite.player.ui.components.AlertDialog
 
 private class StepInfo(val step: HealStep, val icon: ImageVector, val title: String, val hint: String)
 
@@ -97,6 +94,7 @@ fun HealChoiceDialog(paths: List<String>?, close: () -> Unit) {
     val allOn = HealStep.ALL.all { it in steps }
     val someOn = HealStep.ALL.any { it in steps }
     AlertDialog(
+        most = 480.dp,
         onDismissRequest = close,
         title = {
             Text(when {
@@ -106,7 +104,7 @@ fun HealChoiceDialog(paths: List<String>?, close: () -> Unit) {
             })
         },
         text = {
-            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+            Column {
                 app.malachite.player.ui.components.ExpandableText(
                     tr("Отметьте, что сделать — по отдельности или всё сразу. Делаются только уверенные исправления; сомнительные остаются во вкладке «Исцеление», их можно разобрать вручную."),
                 )

@@ -4,9 +4,6 @@ import app.malachite.core.i18n.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -25,6 +22,7 @@ import app.malachite.core.audio.TagEdit
 import app.malachite.core.library.TrackInfo
 import app.malachite.player.MalachiteApp
 import app.malachite.player.ui.LocalNavigator
+import app.malachite.player.ui.components.AlertDialog
 import app.malachite.player.ui.components.formatTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -98,7 +96,7 @@ fun InfoManyDialog(tracks: List<TrackInfo>, close: () -> Unit) {
         onDismissRequest = close,
         title = { Text(tr("Сведения о выбранном")) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 @Composable fun row(k: String, v: String) = Text("$k: $v", style = MaterialTheme.typography.bodyMedium)
                 row(tr("Песен"), tracks.size.toString())
                 row(tr("Длительность"), formatTime(tracks.sumOf { it.durationMs }))
@@ -144,7 +142,7 @@ fun EditTagsManyDialog(tracks: List<TrackInfo>, close: () -> Unit) {
         onDismissRequest = { if (!busy) close() },
         title = { Text(tr("Теги у выбранных (${tracks.size})")) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 @Composable fun field(v: String, set: (String) -> Unit, label: String, first: String) = OutlinedTextField(
                     v, set, label = { Text(label) }, singleLine = true, enabled = !busy,
                     placeholder = if (first.isEmpty()) ({ Text(differs) }) else null,

@@ -328,6 +328,6 @@ fun MalachiteTheme(settings: AppSettings, scheme: ColorScheme? = null, content: 
     }
     val numbers = remember(typography) { settings.face(FontPlace.TIME).let { Typography().withFonts(it, it, it, scale) } }
     androidx.compose.runtime.CompositionLocalProvider(LocalNumbers provides numbers, app.malachite.player.ui.components.LocalMotion provides settings.animations, LocalGlides provides rememberGlides(colors, settings.animations)) {
-        MaterialTheme(colorScheme = colors, typography = typography, content = content)
+        MaterialTheme(colorScheme = colors, typography = typography) { app.malachite.player.ui.components.InWindow(content) }
     }
 }

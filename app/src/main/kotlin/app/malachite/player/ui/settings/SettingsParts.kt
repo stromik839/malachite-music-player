@@ -1,5 +1,6 @@
 package app.malachite.player.ui.settings
 
+import app.malachite.player.ui.components.AlertDialog
 import app.malachite.player.ui.components.growing
 import app.malachite.player.ui.components.Chips
 import app.malachite.core.i18n.tr
@@ -28,7 +29,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import app.malachite.player.ui.components.FilterChip

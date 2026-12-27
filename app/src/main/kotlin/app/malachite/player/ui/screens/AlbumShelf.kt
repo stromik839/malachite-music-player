@@ -1,6 +1,7 @@
 package app.malachite.player.ui.screens
 
 import androidx.compose.ui.draw.drawBehind
+import app.malachite.player.ui.components.AlertDialog
 import app.malachite.player.ui.components.songsCount
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.scrollBy
@@ -35,7 +36,6 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Sort
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem

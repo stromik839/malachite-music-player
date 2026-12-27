@@ -182,7 +182,7 @@ fun MainScaffold() {
         val today = java.time.LocalDate.now()
         val key = if (recapOffer) "${today.year}" else "%d-%02d".format(today.year, today.monthValue)
         fun done() { offerOpen = false; graph.settings.update { it.copy(recapOffered = key) } }
-        androidx.compose.material3.AlertDialog(
+        app.malachite.player.ui.components.AlertDialog(
             onDismissRequest = { done() },
             title = { Text(if (recapOffer) tr("Итоги года готовы") else tr("Итоги месяца готовы")) },
             text = { Text(tr("Твоя музыка за это время: песни, исполнители, альбомы и часы")) },
@@ -215,7 +215,7 @@ fun MainScaffold() {
     // (a bottom bar would eat the little height there is). The user's own "left / right" stays.
     val window = androidx.compose.ui.platform.LocalConfiguration.current
     // half of a split screen, a small floating window, a phone on its side: all the height there is is for the list
-    val low = window.screenHeightDp < LOW_WINDOW
+    val low = window.screenHeightDp < app.malachite.player.ui.components.LOW_WINDOW
     val roomy = window.screenWidthDp >= 600 || (window.screenWidthDp > window.screenHeightDp && window.screenHeightDp < 480) || low
     // a window twice as wide as tall (2×1): the panel where the user wants it there (below by default)
     val wideShort = window.screenWidthDp >= window.screenHeightDp * 1.6f
@@ -577,9 +577,6 @@ private fun MiniPlayer(style: PartStyle, frost: Bitmap?, animate: Boolean, heigh
         }
     }
 }
-
-/** A window lower than this (dp) keeps its height for the list: the tabs go to the side, the bars are lower. */
-private const val LOW_WINDOW = 460
 
 /** The mini player's line: a move larger than this between two looks is a jump (glided), not the music playing on. */
 private const val MINI_JUMP_MS = 2000L

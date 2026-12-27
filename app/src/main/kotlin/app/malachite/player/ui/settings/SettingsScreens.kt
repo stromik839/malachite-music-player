@@ -1094,7 +1094,7 @@ fun DeleteOriginalsControl(compact: Boolean = false) {
         msg?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall) }
     }
     if (confirm) {
-        androidx.compose.material3.AlertDialog(
+        app.malachite.player.ui.components.AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text(tr("Разрешить удаление песен вне главной папки?")) },
             text = {

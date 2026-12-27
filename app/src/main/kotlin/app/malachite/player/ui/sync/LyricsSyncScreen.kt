@@ -1,5 +1,6 @@
 package app.malachite.player.ui.sync
 
+import androidx.compose.foundation.layout.fillMaxHeight
 import app.malachite.player.ui.settings.SwitchRow
 import app.malachite.player.ui.settings.Hint
 import app.malachite.player.ui.settings.Group
@@ -371,7 +372,7 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
                     delta()?.let { listState.scrollBy(it) }
                 }
             }
-            Column(Modifier.fillMaxSize().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            val sung: @Composable (Modifier) -> Unit = { m -> Column(m, horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("${formatTime(pos)} • %.2fx • $marked/${r.total}".format(speed), style = MaterialTheme.typography.labelLarge)
                 LinearProgressIndicator(
                     progress = { if (r.total > 0) marked.toFloat() / r.total else 0f },
@@ -391,6 +392,9 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
                         )
                     }
                 }
+            } }
+            // [most]: how high the button may be, so that the lines keep their place in a low window
+            val controls: @Composable (Modifier, androidx.compose.ui.unit.Dp) -> Unit = { m, most -> Column(m, horizontalAlignment = Alignment.CenterHorizontally) {
                 if (r.mode == SyncRecorder.Mode.WORDS) {
                     Text(tr("Слово: «${r.currentText}»"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                 }
@@ -404,7 +408,7 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
                     Spacer(Modifier.height(6.dp))
                 }
                 Box(
-                    syncButtonShape(settings.syncButtonWidthDp, settings.syncButtonHeightDp, settings.syncButtonCorner)
+                    syncButtonShape(settings.syncButtonWidthDp, minOf(settings.syncButtonHeightDp, most.value.toInt()), settings.syncButtonCorner)
                         .background(if (r.holding) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer)
                         .pointerInput(r) {
                             detectTapGestures(onPress = {
@@ -434,6 +438,17 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
                     OutlinedButton(onClick = { r.skip(); tick++; note("«Пропустить»", r) }) { Text(tr("Пропустить"), maxLines = 1) } // i18n:off (a log line)
                     OutlinedButton(onClick = { g.player.toggle(); note(if (st.isPlaying) "«Пауза»" else "«Играть»", r) }) { Text(if (st.isPlaying) tr("Пауза") else tr("Играть"), maxLines = 1) } // i18n:off (a log line)
                     TextButton(onClick = { note("«Готово»", r); result = r.result(); g.player.restoreSpeed(); stage = 2 }) { Text(tr("Готово"), maxLines = 1) } // i18n:off (a log line)
+                }
+            } }
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp)) {
+                // a phone on its side, a low window: the lines at the left, what is pressed at the right
+                val high = maxHeight
+                if (high < 380.dp && maxWidth >= 420.dp) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    sung(Modifier.weight(1f).fillMaxHeight())
+                    controls(Modifier.weight(1f).verticalScroll(rememberScrollState()), high * 0.4f)
+                } else Column {
+                    sung(Modifier.weight(1f))
+                    controls(Modifier, high * 0.36f)
                 }
             }
         }

@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -45,6 +44,7 @@ import app.malachite.player.data.SyncDraft
 import app.malachite.player.data.SyncDrafts
 import app.malachite.player.ui.LocalNavigator
 import app.malachite.player.ui.Screen
+import app.malachite.player.ui.components.AlertDialog
 import app.malachite.player.ui.components.formatTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

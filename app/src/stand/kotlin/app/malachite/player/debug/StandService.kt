@@ -613,7 +613,8 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
         val props = androidx.compose.ui.semantics.SemanticsProperties
         val things = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false).mapNotNull { n ->
             val words = n.config.getOrElse(props.Text) { emptyList() }.joinToString(" ") { it.text }.ifBlank { n.config.getOrElse(props.ContentDescription) { emptyList() }.joinToString(" ") }
-            if (words.isBlank()) return@mapNotNull null
+            // (a page under the song screen is not there for anybody; words drawn one over another while one of them leaves are)
+            if (words.isBlank() || up(n).any { it.config.isClearingSemantics }) return@mapNotNull null
             val at = n.positionInRoot
             val scrolls = up(n).any { it.config.contains(props.VerticalScrollAxisRange) || it.config.contains(props.HorizontalScrollAxisRange) }
             val whole = androidx.compose.ui.geometry.Rect(at, androidx.compose.ui.geometry.Size(n.size.width.toFloat(), n.size.height.toFloat()))
@@ -701,7 +702,8 @@ private class OffUi(svc: StandService, private val w: Int, private val h: Int, d
         return withContext(Dispatchers.IO) {
             var img = reader.acquireLatestImage()
             var tries = 0
-            while (img == null && tries++ < 200) { Thread.sleep(5); img = reader.acquireLatestImage() }
+            // (a busy emulator may take seconds)
+            while (img == null && tries++ < 2000) { Thread.sleep(5); img = reader.acquireLatestImage() }
             val im = img ?: throw IllegalStateException("no picture")
             val p = im.planes[0]
             val full = Bitmap.createBitmap(p.rowStride / p.pixelStride, h, Bitmap.Config.ARGB_8888)

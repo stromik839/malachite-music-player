@@ -37,11 +37,12 @@ object LyricsGuide {
 
     /**
      * Top and bottom of the frame inside the lyrics panel (pixels from the panel's top). The
-     * album line counts only when it is right above the panel (not beside it, as in landscape).
+     * album line counts only when it is right above the panel, no further than [near] (not beside it, as in
+     * landscape, nor with the title between them, as in a small window).
      */
-    fun frame(panel: Rect?, capsuleTop: Float, panelHeight: Float): Pair<Float, Float> {
+    fun frame(panel: Rect?, capsuleTop: Float, panelHeight: Float, near: Float): Pair<Float, Float> {
         val header = headerText
-        val top = if (panel != null && header != null && header.center.x in panel.left..panel.right && header.bottom <= panel.top + 1f) {
+        val top = if (panel != null && header != null && header.center.x in panel.left..panel.right && header.bottom <= panel.top + 1f && header.bottom >= panel.top - near) {
             header.bottom - panel.top
         } else 0f
         val bottom = if (capsuleTop.isNaN() || capsuleTop <= top) panelHeight else capsuleTop

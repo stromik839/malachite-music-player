@@ -197,10 +197,13 @@ fun LyricsPanel(t: TrackInfo, speed: Float = 1f, /** A tap beside the words of a
             // opened by mistake or simply too slow: the search can be dropped at any moment
             TextButton(onClick = { searchJob?.cancel(); searching = false; offline = false }) { Text(tr("Отмена")) }
         }
-        PanelState.NONE -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            // no lyrics: the cover keeps the place (an empty panel with two buttons looked broken)
-            app.malachite.player.ui.components.CoverImage(t, size = 220.dp, corner = 18.dp, sizePx = 600)
-            Spacer(Modifier.height(4.dp))
+        PanelState.NONE -> BoxWithConstraints(contentAlignment = Alignment.Center) { Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // no lyrics: the cover keeps the place (an empty panel with two buttons looked broken), as big as the buttons leave it
+            val side = minOf(this@BoxWithConstraints.maxHeight - 190.dp, 220.dp)
+            if (side >= 72.dp) {
+                app.malachite.player.ui.components.CoverImage(t, size = side, corner = 18.dp, sizePx = 600)
+                Spacer(Modifier.height(4.dp))
+            }
             Text(if (notFound) tr("Текст не найден автоматически") else if (user.noLyrics) tr("Отмечено: без текста") else tr("Текста пока нет"),
                 style = MaterialTheme.typography.titleMedium)
             Button(onClick = { search() }) { Text(tr("Найти текст")) }
@@ -208,7 +211,7 @@ fun LyricsPanel(t: TrackInfo, speed: Float = 1f, /** A tap beside the words of a
                 TextButton(onClick = { nav.show(DialogRequest.FindLyrics(t)) }) { Text(tr("Выбрать вариант / вставить свой")) }
                 TextButton(onClick = { g.library.setNoLyrics(t.path, true) }) { Text(tr("В песне нет слов")) }
             }
-        }
+        } }
         PanelState.LINES -> if (l != null) {
             val family = remember(settings.lyricsFont, settings.lyricsFontFile) { fontFamily(settings.lyricsFont, settings.lyricsFontFile) }
             LyricsLines(t, l, speed, pos, settings, family, onEmpty = onEmpty)
@@ -322,7 +325,7 @@ internal fun LyricsLines(
         // covers the bottom of the panel, so the panel's own middle was too low). The setting
         // moves it higher or lower from there.
         // a rendered video takes the frame the screen had (its own window has no album line above)
-        val (frameTop, frameBottom) = scene?.frame ?: if (small != null) 0f to heightPx else LyricsGuide.frame(panel, capsuleTop, heightPx)
+        val (frameTop, frameBottom) = scene?.frame ?: if (small != null) 0f to heightPx else LyricsGuide.frame(panel, capsuleTop, heightPx, 24 * density.density)
         // the size of the panel, its frame and the part of it a video keeps
         androidx.compose.runtime.SideEffect {
             if (rendering || small != null) return@SideEffect
@@ -489,7 +492,10 @@ internal fun LyricsLines(
         }
         // fine-tuning of the timing, in its own capsule so it never merges with the text
         // (its top is the bottom of the frame the line being sung is centred in)
-        if (!rendering && small == null) Surface(
+        // (in a small window the room is the words')
+        val capsule = !rendering && small == null && maxHeight >= 200.dp
+        if (!capsule) androidx.compose.runtime.SideEffect { capsuleTop = Float.NaN }
+        if (capsule) Surface(
             Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp).onGloballyPositioned { capsuleTop = it.positionInParent().y },
             shape = RoundedCornerShape(50),
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),

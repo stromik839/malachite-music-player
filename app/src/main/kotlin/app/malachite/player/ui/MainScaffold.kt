@@ -214,7 +214,9 @@ fun MainScaffold() {
     // Tablets, laptop windows and phones turned on their side: the tab panel goes to the side
     // (a bottom bar would eat the little height there is). The user's own "left / right" stays.
     val window = androidx.compose.ui.platform.LocalConfiguration.current
-    val roomy = window.screenWidthDp >= 600 || (window.screenWidthDp > window.screenHeightDp && window.screenHeightDp < 480)
+    // half of a split screen, a small floating window, a phone on its side: all the height there is is for the list
+    val low = window.screenHeightDp < LOW_WINDOW
+    val roomy = window.screenWidthDp >= 600 || (window.screenWidthDp > window.screenHeightDp && window.screenHeightDp < 480) || low
     // a window twice as wide as tall (2×1): the panel where the user wants it there (below by default)
     val wideShort = window.screenWidthDp >= window.screenHeightDp * 1.6f
     val navPosition = if (wideShort && settings.navWide != app.malachite.player.data.WideNav.SAME) {
@@ -226,7 +228,7 @@ fun MainScaffold() {
         // the "online" tab exists only while the online section is switched on
         val tabs = settings.tabs.filter { it != Tab.ONLINE || settings.onlineEnabled }
         app.malachite.player.ui.theme.FlowAccent(settings.shimmerTabs) { TabBar(
-            tabs, nav.currentTab, navPosition, settings.navStyle, settings.showTabLabels, frost,
+            tabs, nav.currentTab, navPosition, settings.navStyle, settings.showTabLabels && !low, frost,
             settings.navCompact, settings.tabLabelScale,
             settings.tabSlide, settings.tabSlideDelayMs, if (settings.animations) settings.tabSlideAnim else app.malachite.player.data.TabSlideAnim.NONE,
         ) { nav.openTab(it) } }
@@ -238,7 +240,7 @@ fun MainScaffold() {
             enter = if (settings.animations) slideInVertically { it } + androidx.compose.animation.fadeIn() else androidx.compose.animation.EnterTransition.None,
             exit = if (settings.animations) slideOutVertically { it } + androidx.compose.animation.fadeOut() else androidx.compose.animation.ExitTransition.None,
         ) {
-            Box(Modifier.tourTarget("mini")) { MiniPlayer(settings.miniPlayerStyle, frost, settings.animations) }
+            Box(Modifier.tourTarget("mini")) { MiniPlayer(settings.miniPlayerStyle, frost, settings.animations, if (low) 52.dp else 62.dp, next = window.screenWidthDp >= 280) }
         }
     }
     // the AcoustID key failed during healing: one window, wherever the user is
@@ -251,7 +253,7 @@ fun MainScaffold() {
     }
     val content: @Composable () -> Unit = {
         Column(Modifier.fillMaxSize()) {
-            TopBar(settings.topBarStyle, frost)
+            if (window.screenHeightDp >= 150) TopBar(settings.topBarStyle, frost, if (low) 46.dp else 56.dp)
             Box(Modifier.weight(1f).fillMaxWidth().then(app.malachite.player.ui.components.A11yGroup)) {
                 val key = nav.currentKey
                 // which screen the detailed log reports frames for
@@ -309,6 +311,8 @@ fun MainScaffold() {
     val hideWhenCovered = Modifier.drawWithContent { if (!covered) drawContent() }
         .then(if (covered) Modifier.clearAndSetSemantics { } else Modifier)
 
+    // a strip of a window has room for the small player and a row of the list, not for the tabs
+    val tabsFit = window.screenHeightDp >= 200 && window.screenWidthDp >= 200
     // the frosted glass behind the whole window, the screens and the panels alike
     if (settings.blur) FrostLayer(frost, 0.32f, settings.animations, hideWhenCovered.fillMaxSize())
     Box(Modifier.fillMaxSize().then(hideWhenCovered).windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -316,8 +320,14 @@ fun MainScaffold() {
             NavPosition.BOTTOM -> Column(Modifier.fillMaxSize()) {
                 if (settings.miniPlayerOnTop) mini()
                 Box(Modifier.weight(1f)) { content() }
-                if (!settings.miniPlayerOnTop) mini()
-                navBar()
+                // low and wide: the small player and the tabs stand beside one another, not one over the other
+                if (low && current != null && !settings.miniPlayerOnTop && window.screenWidthDp >= 560) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { mini() }
+                    Box(Modifier.weight(1f)) { navBar() }
+                } else {
+                    if (!settings.miniPlayerOnTop) mini()
+                    if (tabsFit) navBar()
+                }
             }
             NavPosition.TOP -> Column(Modifier.fillMaxSize()) {
                 navBar()
@@ -326,7 +336,7 @@ fun MainScaffold() {
                 if (!settings.miniPlayerOnTop) mini()
             }
             NavPosition.LEFT -> Row(Modifier.fillMaxSize()) {
-                navBar()
+                if (tabsFit) navBar()
                 Column(Modifier.weight(1f)) {
                     if (settings.miniPlayerOnTop) mini()
                     Box(Modifier.weight(1f)) { content() }
@@ -339,7 +349,7 @@ fun MainScaffold() {
                     Box(Modifier.weight(1f)) { content() }
                     if (!settings.miniPlayerOnTop) mini()
                 }
-                navBar()
+                if (tabsFit) navBar()
             }
         }
     }
@@ -472,11 +482,11 @@ private fun titleOf(s: Screen): String = when (s) {
 }
 
 @Composable
-private fun TopBar(style: PartStyle, frost: Bitmap?) {
+private fun TopBar(style: PartStyle, frost: Bitmap?, height: androidx.compose.ui.unit.Dp) {
     val nav = LocalNavigator.current
     val scale = style.scale.coerceIn(0.7f, 1.6f)
     PartBackground(style, MaterialTheme.colorScheme.background, frost, Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().then(app.malachite.player.ui.components.A11yGroup).height(56.dp * scale).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().then(app.malachite.player.ui.components.A11yGroup).height(height * scale).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             val deep = nav.stack.size > 1
             // the arrow comes out and the title glides aside; without it the title stands at its own margin
             SideSlot(deep) { IconButton(onClick = { nav.back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("Назад")) } }
@@ -487,7 +497,7 @@ private fun TopBar(style: PartStyle, frost: Bitmap?) {
                 nav.currentKey to titleOf(nav.current), Modifier.weight(1f), swap = Swap.RISE, align = Alignment.CenterStart, resize = false,
             ) { (_, title) ->
                 app.malachite.player.ui.components.FitText(
-                    title, remember(style) { style.copy(lineHeight = style.fontSize * 1.25f) }, Modifier.fillMaxWidth(), maxLines = 2, minSize = 13.sp,
+                    title, remember(style) { style.copy(lineHeight = style.fontSize * 1.25f) }, Modifier.fillMaxWidth(), maxLines = 2, minSize = 9.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
@@ -502,7 +512,7 @@ private fun TopBar(style: PartStyle, frost: Bitmap?) {
 
 
 @Composable
-private fun MiniPlayer(style: PartStyle, frost: Bitmap?, animate: Boolean) {
+private fun MiniPlayer(style: PartStyle, frost: Bitmap?, animate: Boolean, height: androidx.compose.ui.unit.Dp, /** Whether there is room for «next». */ next: Boolean) {
     val graph = MalachiteApp.graph
     val nav = LocalNavigator.current
     // under the open song screen it keeps the song it had: its own change of songs, seen by nobody,
@@ -550,10 +560,10 @@ private fun MiniPlayer(style: PartStyle, frost: Bitmap?, animate: Boolean) {
             )
             // the cover, the words and the buttons stand under those of the list above
             Row(
-                Modifier.fillMaxWidth().height(62.dp * scale).padding(start = app.malachite.player.ui.components.Edge.side, end = app.malachite.player.ui.components.Edge.icon),
+                Modifier.fillMaxWidth().height(height * scale).padding(start = app.malachite.player.ui.components.Edge.side, end = app.malachite.player.ui.components.Edge.icon),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Swapping(t, key = { it.path }, resize = false) { CoverImage(it, size = app.malachite.player.ui.components.Edge.cover * scale) }
+                Swapping(t, key = { it.path }, resize = false) { CoverImage(it, size = minOf(app.malachite.player.ui.components.Edge.cover, height - 8.dp) * scale) }
                 Spacer(Modifier.width(app.malachite.player.ui.components.Edge.gap))
                 Swapping(t, Modifier.weight(1f).clipToBounds(), rememberSongSwap(st.index), key = { it.path }, resize = false) { song ->
                     Column(Modifier.fillMaxWidth()) {
@@ -562,11 +572,14 @@ private fun MiniPlayer(style: PartStyle, frost: Bitmap?, animate: Boolean) {
                     }
                 }
                 IconButton(onClick = { graph.player.toggle() }) { PlayPauseIcon(st.isPlaying, if (st.isPlaying) tr("Пауза") else tr("Играть"), 30.dp * scale) }
-                IconButton(onClick = { graph.player.next() }) { Icon(Icons.Filled.SkipNext, tr("Дальше")) }
+                if (next) IconButton(onClick = { graph.player.next() }) { Icon(Icons.Filled.SkipNext, tr("Дальше")) }
             }
         }
     }
 }
+
+/** A window lower than this (dp) keeps its height for the list: the tabs go to the side, the bars are lower. */
+private const val LOW_WINDOW = 460
 
 /** The mini player's line: a move larger than this between two looks is a jump (glided), not the music playing on. */
 private const val MINI_JUMP_MS = 2000L

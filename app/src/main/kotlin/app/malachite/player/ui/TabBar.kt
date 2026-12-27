@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -258,7 +259,9 @@ fun TabBar(
     }
     val panelPlace = Modifier.onGloballyPositioned { panelCoords[0] = it; iconCoords.keys.toList().forEach { i -> place(i) } }
 
-    val item: @Composable (Int, Tab, Modifier) -> Unit = { i, tab, m ->
+    // [side]: the room at both sides of an icon; many tabs in a narrow window have less of it (the icons themselves
+    // were squeezed to dots instead); [words]: whether the names fit under them
+    val item: @Composable (Int, Tab, Modifier, androidx.compose.ui.unit.Dp, Boolean) -> Unit = { i, tab, m, side, words ->
         val lit = if (dragging) i == hovered else tab == selected
         // the colours glide from tab to tab with the pill instead of jumping
         val tint by androidx.compose.animation.animateColorAsState(
@@ -266,14 +269,14 @@ fun TabBar(
             tween(220), label = "tabTint",
         )
         Column(
-            m.tourTarget("tab_${tab.name}").clip(RoundedCornerShape(if (compact) 50 else 30)).clickable { onSelect(tab) }.padding(vertical = 6.dp * scale, horizontal = 4.dp),
+            m.tourTarget("tab_${tab.name}").clip(RoundedCornerShape(if (compact) 50 else 30)).clickable { onSelect(tab) }.padding(vertical = 6.dp * scale, horizontal = if (side < 8.dp) 0.dp else 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             Box(
                 Modifier
                     .onGloballyPositioned { c -> iconCoords[i] = c; place(i) }
-                    .padding(horizontal = 14.dp * scale, vertical = 4.dp * scale),
+                    .padding(horizontal = side, vertical = 4.dp * scale),
             ) {
                 Icon(
                     tab.icon(), tab.title,
@@ -281,7 +284,7 @@ fun TabBar(
                     tint = tint,
                 )
             }
-            if (labels) {
+            if (words) {
                 Text(
                     tab.title,
                     style = MaterialTheme.typography.labelSmall.let { t -> t.copy(fontSize = t.fontSize * labelScale.coerceIn(0.6f, 1.2f)) },
@@ -299,13 +302,13 @@ fun TabBar(
             scaleX = 1f - 0.06f * (stretch.value * jellyK).coerceAtMost(1.5f)
             scaleY = 1f + 0.02f * (stretch.value * jellyK).coerceAtMost(1.5f)
         } else Modifier
-        PartBackground(style, bg, frost, Modifier.fillMaxHeight().then(gives).then(sideIsland).width(84.dp * scale).tourTarget("nav").then(app.malachite.player.ui.components.A11yGroup)) {
+        PartBackground(style, bg, frost, Modifier.fillMaxHeight().then(gives).then(sideIsland).width((if (labels) 84.dp else 64.dp) * scale).tourTarget("nav").then(app.malachite.player.ui.components.A11yGroup)) {
             // scrolls when the window is too low for all tabs (a phone on its side)
             Column(
                 Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).flowing().then(panelPlace).then(pillDraw).then(gesture).padding(vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
             ) {
-                tabs.forEachIndexed { i, t -> item(i, t, Modifier.fillMaxWidth()) }
+                tabs.forEachIndexed { i, t -> item(i, t, Modifier.fillMaxWidth(), 14.dp * scale, labels) }
             }
         }
     } else {
@@ -318,8 +321,16 @@ fun TabBar(
             scaleX = 1f + 0.02f * (stretch.value * jellyK).coerceAtMost(1.5f)
         } else Modifier
         PartBackground(style, bg, frost, Modifier.fillMaxWidth().then(gives).then(island).tourTarget("nav").then(app.malachite.player.ui.components.A11yGroup)) {
-            Row(Modifier.fillMaxWidth().flowing().then(panelPlace).then(pillDraw).then(gesture).padding(horizontal = 4.dp, vertical = 2.dp)) {
-                tabs.forEachIndexed { i, t -> item(i, t, Modifier.weight(1f)) }
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val each = (maxWidth - 8.dp) / tabs.size
+                val icon = 24.dp * scale
+                if (each >= icon + 6.dp) Row(Modifier.fillMaxWidth().flowing().then(panelPlace).then(pillDraw).then(gesture).padding(horizontal = 4.dp, vertical = 2.dp)) {
+                    val side = ((each - icon) / 2 - 4.dp).coerceIn(3.dp, 14.dp * scale)
+                    tabs.forEachIndexed { i, t -> item(i, t, Modifier.weight(1f), side, labels && each >= 44.dp) }
+                } else Row(
+                    // more tabs than the window is wide: they scroll, and the finger scrolls them instead of carrying the pill
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).flowing().then(panelPlace).then(pillDraw).padding(horizontal = 4.dp, vertical = 2.dp),
+                ) { tabs.forEachIndexed { i, t -> item(i, t, Modifier.width(icon + 20.dp), 8.dp, false) } }
             }
         }
     }

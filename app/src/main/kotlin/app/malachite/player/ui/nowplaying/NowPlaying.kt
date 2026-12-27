@@ -376,21 +376,24 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
     val visualizerHeight = if (style != app.malachite.player.data.VisualizerStyle.LYRICS) settings.visualizerHeightDp.coerceIn(48, 200).dp
         else with(androidx.compose.ui.platform.LocalDensity.current) { maxOf(settings.visualizerHeightDp.coerceIn(48, 320).dp, (smallLyricsSize(settings) * settings.lyricsFont.size * 2.6f).sp.toDp() + 34.dp) }
     // the artist's name and the heart flow with the buttons below (they stood in one colour among them)
-    val title: @Composable (Int, Boolean) -> Unit = { lines, dots -> app.malachite.player.ui.theme.FlowAccent(settings.shimmerTitle ?: settings.shimmerPlay, glides = true) {
+    val title: @Composable (Int, Boolean, Boolean) -> Unit = { lines, dots, heart -> app.malachite.player.ui.theme.FlowAccent(settings.shimmerTitle ?: settings.shimmerPlay, glides = true) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp).flowing(), verticalAlignment = Alignment.CenterVertically) {
             // the next song's name comes from the side it lies on in the queue
             Swapping(t, Modifier.weight(1f), swap, key = { it.path }, resize = false) { song ->
                 Column(Modifier.fillMaxWidth()) {
                     // a long name is written smaller before it is cut, in a row as high as always
-                    if (lines > 1) Text(song.displayTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = lines, overflow = TextOverflow.Ellipsis)
+                    // (a very long one in two small rows there; no word is ever broken in two)
+                    if (lines > 1) app.malachite.player.ui.components.FitText(song.displayTitle, MaterialTheme.typography.titleLarge, Modifier.fillMaxWidth(), maxLines = lines, minSize = 12.sp, fontWeight = FontWeight.Bold)
                     else Box(Modifier.height(with(androidx.compose.ui.platform.LocalDensity.current) { MaterialTheme.typography.headlineSmall.lineHeight.toDp() } + 2.dp), contentAlignment = Alignment.CenterStart) {
-                        app.malachite.player.ui.components.FitText(song.displayTitle, MaterialTheme.typography.headlineSmall, Modifier.fillMaxWidth(), maxLines = 1, minSize = 16.sp, fontWeight = FontWeight.Bold)
+                        app.malachite.player.ui.components.FitText(song.displayTitle, MaterialTheme.typography.headlineSmall, Modifier.fillMaxWidth(), maxLines = 2, minSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
-                    Text(song.displayArtist, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickable { nav.push(Screen.ArtistDetail(TextFold.strictKey(song.groupArtist))) })
+                    app.malachite.player.ui.components.FitText(
+                        song.displayArtist, MaterialTheme.typography.titleMedium, Modifier.clickable { nav.push(Screen.ArtistDetail(TextFold.strictKey(song.groupArtist))) },
+                        maxLines = 1, minSize = 11.sp, color = MaterialTheme.colorScheme.primary,
+                    )
                 }
             }
-            if (online == null) IconButton(onClick = { g.library.toggleFavorite(t.path) }, Modifier.offset(x = ICON_MARGIN)) {
+            if (online == null && heart) IconButton(onClick = { g.library.toggleFavorite(t.path) }, Modifier.offset(x = ICON_MARGIN)) {
                 // another song's heart is softly blended in, only a tap makes it beat
                 Heart(fav, tr("Избранное"), of = t.path)
             }
@@ -477,7 +480,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
     if (recordDialog) RecordDialog(t, { pos.ms }, { recordDialog = false }) { showLyrics = true }
 
     // the cover with what stands under it, in the room there is
-    val picture: @Composable () -> Unit = {
+    val picture: @Composable (androidx.compose.ui.unit.Dp) -> Unit = { below ->
         CoverOver(
             { width, height ->
                 when {
@@ -489,7 +492,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                     else -> minOf(visualizerHeight, height * 0.36f)
                 }
             },
-            settings.animations, cover,
+            settings.animations, below, cover,
         ) { gap -> SoftPlace(settings.visualizer && !ring, fades = true) { visualizer(Modifier.fillMaxSize(), underLast, gap) } }
     }
 
@@ -514,33 +517,33 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                     ) {
                         if (plan.header) header()
-                        title(plan.lines, !plan.header)
+                        title(plan.lines, !plan.header, true)
                         if (plan.seek) seek()
                         transport(plan.buttons)
                         if (plan.bottom) bottom()
                     }
                 }
                 Spacer(Modifier.width(18.dp))
-                Box(Modifier.weight(1f).fillMaxHeight().padding(vertical = 8.dp), contentAlignment = Alignment.Center) { lyricsOr(picture) }
+                Box(Modifier.weight(1f).fillMaxHeight().padding(vertical = 8.dp), contentAlignment = Alignment.Center) { lyricsOr { picture(0.dp) } }
             }
             // A phone held upright: one under another, not wider than is comfortable.
             Shape.TALL -> Column(Modifier.widthIn(max = 640.dp).fillMaxHeight().padding(horizontal = sides)) {
                 header()
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { lyricsOr(picture) }
-                title(1, false)
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { lyricsOr { picture(TITLE_TOP) } }
+                title(1, false, true)
                 seek()
                 transport(plan.buttons)
                 bottom()
             }
             // A small or a square window, half of a split screen: the cover is small and stands beside the title, the
             // room between them and the seek bar is for the lines. What does not fit goes, the least needed first.
-            Shape.SMALL -> Column(Modifier.widthIn(max = 640.dp).fillMaxHeight().padding(horizontal = sides), verticalArrangement = Arrangement.Center) {
+            Shape.SMALL -> Column(Modifier.widthIn(max = 640.dp).fillMaxHeight().padding(horizontal = sides, vertical = SMALL_EDGE.dp), verticalArrangement = Arrangement.Center) {
                 if (plan.header) header()
                 val thumb by androidx.compose.animation.core.animateFloatAsState(plan.thumb, if (settings.animations) tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing) else androidx.compose.animation.core.snap(), label = "thumb")
-                Row(Modifier.fillMaxWidth().height(thumb.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(maxOf(thumb, plan.row).dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(thumb.dp).padding(vertical = 4.dp), contentAlignment = Alignment.Center) { CoverArea(t, small = true) { showLyrics = !showLyrics } }
                     Spacer(Modifier.width(12.dp))
-                    Box(Modifier.weight(1f)) { title(plan.lines, !plan.header) }
+                    Box(Modifier.weight(1f)) { title(plan.lines, !plan.header, plan.heart) }
                     if (!plan.transport) {
                         IconButton(onClick = { g.player.toggle() }) { PlayPauseIcon(st.isPlaying, if (st.isPlaying) tr("Пауза") else tr("Играть"), 30.dp, tint = MaterialTheme.colorScheme.primary) }
                         IconButton(onClick = { g.player.next() }) { Icon(Icons.Filled.SkipNext, tr("Дальше"), tint = MaterialTheme.colorScheme.primary) }
@@ -577,7 +580,14 @@ private class Plan(
     val buttons: Float = 1f,
     /** In a small window: the cover beside the title (dp), and whether there is a place for the lines or the lyrics under them. */
     val thumb: Float = 0f, val middle: Boolean = false,
+    /** The heart beside the title: not where the title itself has no room. */
+    val heart: Boolean = true,
+    /** The least height of the row with the title (dp). */
+    val row: Float = 0f,
 )
+
+/** What a small window leaves free at its top and its bottom (dp). */
+private const val SMALL_EDGE = 4f
 
 /**
  * What fits a window [w] × [h] dp, so that nothing ever lies over anything else: [under] is the height of what
@@ -609,7 +619,7 @@ private fun plan(w: Float, h: Float, under: Float, letters: Float, lyrics: Boole
     if (h - all - under >= maxOf(150f, inside * 0.45f)) return Plan(Shape.TALL, side, buttons = buttons(inside))
     val k = buttons(inside)
     val row = maxOf(64f, title - 2f)
-    var left = h - row
+    var left = h - 2 * SMALL_EDGE - row
     val hasTransport = left >= 72f * k
     if (hasTransport) left -= 72f * k
     val hasSeek = left >= seek
@@ -624,8 +634,12 @@ private fun plan(w: Float, h: Float, under: Float, letters: Float, lyrics: Boole
     if (hasHeader) left -= header
     // what is left makes the cover bigger, once the lines have as much as was set for them
     val more = if (lyrics) 0f else if (middle) (left - maxOf(under, words)).coerceAtLeast(0f) else left.coerceAtLeast(0f)
-    val thumb = (row + more).coerceIn(row, maxOf(row, inside * 0.45f))
-    return Plan(Shape.SMALL, side, hasHeader, hasSeek, hasTransport, bottom, if (thumb >= title + 28f * letters) 2 else 1, k, thumb, middle)
+    // the name of the song keeps the width of a dozen letters beside the cover and the buttons
+    val buttonsThere = (if (hasHeader) 0f else 40f) + (if (hasTransport) 0f else 96f)
+    val heart = inside - 12f - row - buttonsThere - 40f >= 100f * letters
+    val widest = minOf(inside * 0.45f, inside - 12f - buttonsThere - (if (heart) 40f else 0f) - 110f * letters)
+    val thumb = (row + more).coerceIn(minOf(row, maxOf(44f, widest)), maxOf(minOf(row, maxOf(44f, widest)), widest))
+    return Plan(Shape.SMALL, side, hasHeader, hasSeek, hasTransport, bottom, if (thumb >= title + 28f * letters) 3 else 1, k, thumb, middle, heart, row)
 }
 
 /** The empty margin of an icon button around its icon. */
@@ -797,6 +811,8 @@ private val TITLE_TOP = 16.dp
 @Composable
 private fun CoverOver(
     height: (androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> androidx.compose.ui.unit.Dp, animate: Boolean,
+    /** How far below this place the next letters begin: that much of the empty room there belongs to it too. */
+    below: androidx.compose.ui.unit.Dp,
     cover: @Composable () -> Unit, under: @Composable (Gap) -> Unit,
 ) {
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -810,7 +826,7 @@ private fun CoverOver(
             val top = a.measure(androidx.compose.ui.unit.Constraints.fixed(room.maxWidth, high))
             val side = minOf(room.maxWidth, high - 2 * COVER_MARGIN.roundToPx()).coerceAtLeast(0)
             gap.above = (high - side) / 2
-            gap.below = TITLE_TOP.roundToPx()
+            gap.below = below.roundToPx()
             val bottom = b.measure(androidx.compose.ui.unit.Constraints.fixed(room.maxWidth, gap.above + low + gap.below))
             layout(room.maxWidth, room.maxHeight) { top.place(0, 0); bottom.place(0, high - gap.above) }
         }

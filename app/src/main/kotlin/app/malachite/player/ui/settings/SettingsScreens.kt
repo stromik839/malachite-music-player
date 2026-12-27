@@ -100,7 +100,7 @@ fun SettingsScreen() {
         // a search over the settings and the help: write what you need – "обложка", "тема", "текст"
         OutlinedTextField(
             query, { query = it }, Modifier.fillMaxWidth(),
-            placeholder = { Text(tr("Найти настройку или ответ…")) },
+            placeholder = { app.malachite.player.ui.components.Placeholder(tr("Найти настройку или ответ…")) },
             leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true, shape = app.malachite.player.ui.components.SearchFieldShape, colors = app.malachite.player.ui.components.searchFieldColors(),
         )
         if (query.isNotBlank()) {

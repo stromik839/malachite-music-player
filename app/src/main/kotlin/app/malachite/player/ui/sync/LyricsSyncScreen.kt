@@ -1,5 +1,8 @@
 package app.malachite.player.ui.sync
 
+import app.malachite.player.ui.settings.SwitchRow
+import app.malachite.player.ui.settings.Hint
+import app.malachite.player.ui.settings.Group
 import app.malachite.player.ui.components.Buttons
 import app.malachite.player.ui.components.Chips
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -255,27 +258,27 @@ fun LyricsSyncScreen(path: String, resume: Boolean = false) {
             if (!resume) OutlinedButton(onClick = { nav.push(Screen.LyricsEdit(t.path)) }, modifier = Modifier.fillMaxWidth()) {
                 Text(tr("Исправить отдельные строки, не синхронизируя заново"))
             }
-            Text(tr("1. Текст песни (по одной строке). Пометки [Припев], (Куплет), «Текст песни…» удаляются автоматически."),
-                style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().height(220.dp), label = { Text(tr("Текст")) })
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(removeParens, { removeParens = it }); Spacer(Modifier.size(8.dp))
-                Text(tr("Убирать любой текст в круглых скобках (подпевки)"), style = MaterialTheme.typography.bodyMedium)
+            Group(tr("1. Текст песни")) {
+                Hint(tr("По одной строке. Пометки [Припев], (Куплет), «Текст песни…» удаляются автоматически."))
+                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().height(220.dp), label = { Text(tr("Текст")) })
+                SwitchRow(tr("Убирать любой текст в круглых скобках (подпевки)"), removeParens) { removeParens = it }
             }
-            Text(tr("2. Что отмечать нажатием"), style = MaterialTheme.typography.titleSmall)
-            Chips {
-                FilterChip(!wordMode, { wordMode = false }, label = { Text(tr("Строки")) })
-                FilterChip(wordMode, { wordMode = true }, label = { Text(tr("Каждое слово")) })
+            Group(tr("2. Что отмечать нажатием")) {
+                Chips {
+                    FilterChip(!wordMode, { wordMode = false }, label = { Text(tr("Строки")) })
+                    FilterChip(wordMode, { wordMode = true }, label = { Text(tr("Каждое слово")) })
+                }
             }
-            Text(tr("3. Скорость во время записи: %.2fx").format(speed), style = MaterialTheme.typography.titleSmall)
-            Chips {
-                listOf(0.5f, 0.6f, 0.75f, 0.9f, 1f, 1.25f).forEach { v -> FilterChip(speed == v, { speed = v }, label = { Text("${v}x", maxLines = 1) }) }
+            Group(tr("3. Скорость во время записи: %.2fx").format(speed)) {
+                Chips {
+                    listOf(0.5f, 0.6f, 0.75f, 0.9f, 1f, 1.25f).forEach { v -> FilterChip(speed == v, { speed = v }, label = { Text("${v}x", maxLines = 1) }) }
+                }
+                Hint(tr("Время всё равно сохраняется для обычной скорости 1x."))
             }
-            Text(tr("Время всё равно сохраняется для обычной скорости 1x."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(tr("4. Ваша задержка реакции: ${reaction.toInt()} мс"), style = MaterialTheme.typography.titleSmall)
-            Slider(reaction, { reaction = it }, valueRange = 0f..400f)
-            Text(tr("Если отметки получаются чуть позже слов — увеличьте. Пересчитывается с учётом выбранной скорости."),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Group(tr("4. Ваша задержка реакции: ${reaction.toInt()} мс")) {
+                Slider(reaction, { reaction = it }, valueRange = 0f..400f)
+                Hint(tr("Если отметки получаются чуть позже слов — увеличьте. Пересчитывается с учётом выбранной скорости."))
+            }
             val lines = LyricsCleaner.singableLines(text, LyricsCleaner.Options(removeParens))
             Button(modifier = Modifier.fillMaxWidth(), enabled = lines.isNotEmpty(), onClick = {
                 g.settings.update { it.copy(syncReactionMs = reaction.toInt()) }

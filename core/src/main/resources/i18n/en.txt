@@ -6708,3 +6708,9 @@ Looking for new songs: {} of {} checked
 
 Добавляю песни: {} из {}
 Adding songs: {} of {}
+
+1. Текст песни
+1. The lyrics
+
+По одной строке. Пометки [Припев], (Куплет), «Текст песни…» удаляются автоматически.
+One line each. Marks such as [Chorus], (Verse), «Lyrics of…» are removed by themselves.

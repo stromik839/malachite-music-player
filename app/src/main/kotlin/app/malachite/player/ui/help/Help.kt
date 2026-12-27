@@ -450,7 +450,7 @@ fun HelpScreen() {
     SettingsPage {
         OutlinedTextField(
             query, { query = it }, Modifier.fillMaxWidth(),
-            placeholder = { Text(tr("Что вы ищете? Например: обложка, текст, тема")) },
+            placeholder = { app.malachite.player.ui.components.Placeholder(tr("Что вы ищете? Например: обложка, текст, тема")) },
             leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true, shape = app.malachite.player.ui.components.SearchFieldShape, colors = app.malachite.player.ui.components.searchFieldColors(),
         )
         if (query.isBlank()) {

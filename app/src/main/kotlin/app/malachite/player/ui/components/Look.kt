@@ -163,6 +163,10 @@ fun Chips(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     }
 }
 
+/** What can be written into a field, on one line: smaller rather than on two. */
+@Composable
+fun Placeholder(text: String) = FitText(text, LocalTextStyle.current, maxLines = 1, minSize = 11.sp)
+
 /** The look of a field to search in: with a backdrop, as the cards have, and as round as they are. */
 @Composable
 fun searchFieldColors() = androidx.compose.material3.OutlinedTextFieldDefaults.colors(

@@ -284,9 +284,11 @@ private fun Fact(text: String) {
 @Composable
 fun TermsScreen() {
     SettingsPage {
-        Text(Terms.TITLE, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Hint(tr("Версия ${Terms.VERSION} от ${Terms.DATE}. Вы приняли эти условия при первом запуске."))
-        TermsText()
+        app.malachite.player.ui.components.NoteCard {
+            Text(Terms.TITLE, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Hint(tr("Версия ${Terms.VERSION} от ${Terms.DATE}. Вы приняли эти условия при первом запуске."))
+            TermsText()
+        }
         Spacer(Modifier.height(24.dp))
     }
 }

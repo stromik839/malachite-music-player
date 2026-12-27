@@ -1231,7 +1231,7 @@ fun SearchScreen() {
         OutlinedTextField(
             q, { q = it },
             Modifier.fillMaxWidth().padding(start = Edge.side, end = Edge.side, top = 8.dp, bottom = 4.dp),
-            placeholder = { Text(tr("Песня, исполнитель, альбом… (можно латиницей)")) },
+            placeholder = { app.malachite.player.ui.components.Placeholder(tr("Песня, исполнитель, альбом… (можно латиницей)")) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = if (q.isNotEmpty()) ({ IconButton(onClick = { q = "" }) { Icon(Icons.Filled.Close, tr("Очистить")) } }) else null,
             singleLine = true, shape = app.malachite.player.ui.components.SearchFieldShape, colors = app.malachite.player.ui.components.searchFieldColors(),

@@ -272,7 +272,7 @@ fun OnlineScreen(initialQuery: String = "") {
         OutlinedTextField(
             query, { query = it },
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
-            placeholder = { Text(tr("Исполнитель, альбом или песня")) },
+            placeholder = { app.malachite.player.ui.components.Placeholder(tr("Исполнитель, альбом или песня")) },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = { TextButton(onClick = { search() }, enabled = !busy) { Text(tr("Найти")) } },
             singleLine = true, shape = app.malachite.player.ui.components.SearchFieldShape, colors = app.malachite.player.ui.components.searchFieldColors(),
@@ -370,23 +370,23 @@ fun OnlineScreen(initialQuery: String = "") {
                 }
             }
             if (opened == null && found != null && !found.isEmpty && !busy && artists.isEmpty() && albums.isEmpty() && list.isEmpty()) item {
-                Text(tr("Здесь ничего не нашлось — посмотрите на других вкладках поиска."), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                app.malachite.player.ui.components.NoteCard(tr("Здесь ничего не нашлось — посмотрите на других вкладках поиска."), Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
             }
             if (opened == null && results == null && !busy) item {
-                Text(
+                app.malachite.player.ui.components.NoteCard(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp)) { Text(
                     tr("Можно писать через запятую: исполнитель, альбом, песня — в любом порядке и любой частью. " +
                         "Точное совпадение не нужно: первыми идут самые похожие."),
-                    Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), style = MaterialTheme.typography.bodyMedium,
-                )
+                    style = MaterialTheme.typography.bodyMedium,
+                ) }
             }
             if (opened == null && results == null && !busy) item {
-                Text(
+                app.malachite.player.ui.components.NoteCard(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { Text(
                     tr("Целиком песни есть в открытых каталогах: Audius (музыканты сами выкладывают свои треки; скачать можно то, " +
                         "что автор разрешил) и Internet Archive (открытая библиотека: свободные релизы, записи концертов). " +
                         "Почти любую выпущенную песню найдёт каталог Deezer, но у него можно слушать только отрывок в 30 секунд: " +
                         "целиком такие песни бесплатно и открыто никто не раздаёт. Права на записи принадлежат их авторам."),
-                    Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                ) }
             }
             if (whole.isNotEmpty() && opened == null) item { OnlineHeader(tr("Можно слушать целиком")) }
             items(whole, key = { it.id }) { item ->

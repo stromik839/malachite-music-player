@@ -272,7 +272,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                     val p = c.positionInRoot()
                     LyricsGuide.headerText = androidx.compose.ui.geometry.Rect(p.x, p.y, p.x + c.size.width, p.y + albumBaseline)
                 }
-                Swapping(t, measured, swap, Alignment.TopCenter, key = { it.album }, resize = false) { song ->
+                Swapping(t, measured, swap, Alignment.TopCenter, key = { it.album }, resize = false, keeps = true) { song ->
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                         Text(song.album.ifBlank { "—" }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
                             onTextLayout = { albumBaseline = it.lastBaseline },
@@ -313,7 +313,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
         // Its place is always there: it used to be gone until the next song's words were read, and the
         // cover jumped down and up again at every change of songs. Lines and pictures come and go softly in it.
         app.malachite.player.ui.components.Instead(
-            now, place, key = { it.key },
+            now, place, key = { it.key }, keeps = true,
             // (a picture has its style for a key, words have their song)
             move = { from, to -> underCover(swap, from !is app.malachite.player.data.VisualizerStyle, to !is app.malachite.player.data.VisualizerStyle) },
         ) { shown ->
@@ -372,7 +372,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                 contentAlignment = Alignment.Center,
             ) {
                 // one song's words go as the next one's come; while they go they stay where they were
-                Swapping(t, Modifier.fillMaxSize(), swap, Alignment.Center, key = { it.path }, resize = false) { song ->
+                Swapping(t, Modifier.fillMaxSize(), swap, Alignment.Center, key = { it.path }, resize = false, keeps = true) { song ->
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LyricsPanel(song, st.speed, onEmpty = { showLyrics = false }, pos = pos.of(song.path)) }
                 }
             }
@@ -1454,10 +1454,15 @@ private fun RecordDialog(t: TrackInfo, position: () -> Long, close: () -> Unit, 
                 )
                 // a little more of the song around the chosen lines
                 fun secs(ms: Int) = tr("%.1f с").format(ms / 1000f)
-                Text(tr("Запас до первой строки: ") + secs(settings.recordLeadMs), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
-                androidx.compose.material3.Slider(settings.recordLeadMs.toFloat(), { v -> g.settings.update { it.copy(recordLeadMs = (kotlin.math.round(v / 250f) * 250).toInt()) } }, valueRange = 0f..10_000f)
-                Text(tr("Запас после последней строки: ") + secs(settings.recordTailMs), style = MaterialTheme.typography.labelLarge)
-                androidx.compose.material3.Slider(settings.recordTailMs.toFloat(), { v -> g.settings.update { it.copy(recordTailMs = (kotlin.math.round(v / 250f) * 250).toInt()) } }, valueRange = 0f..10_000f)
+                // (only where a line was chosen: from «now» and to the end of the song there is nothing to add)
+                SoftPlace(from >= 0) { Column {
+                    Text(tr("Запас до первой строки: ") + secs(settings.recordLeadMs), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
+                    androidx.compose.material3.Slider(settings.recordLeadMs.toFloat(), { v -> g.settings.update { it.copy(recordLeadMs = (kotlin.math.round(v / 250f) * 250).toInt()) } }, valueRange = 0f..10_000f)
+                } }
+                SoftPlace(to >= 0) { Column {
+                    Text(tr("Запас после последней строки: ") + secs(settings.recordTailMs), style = MaterialTheme.typography.labelLarge)
+                    androidx.compose.material3.Slider(settings.recordTailMs.toFloat(), { v -> g.settings.update { it.copy(recordTailMs = (kotlin.math.round(v / 250f) * 250).toInt()) } }, valueRange = 0f..10_000f)
+                } }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(tr("Плавно из черноты в начале"), Modifier.weight(1f))
                     androidx.compose.material3.Switch(settings.recordFadeIn, { v -> g.settings.update { it.copy(recordFadeIn = v) } })

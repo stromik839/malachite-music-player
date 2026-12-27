@@ -48,6 +48,7 @@ song "First Song" 21000 2500; order go --es screen player --ei ms 1500 > /dev/nu
 
 # (the thin line of a visualizer beating is not a leap: its place is left out where one is seen)
 UNDER=0,.52,1,.70
+look fill       "a line fills word by word"                        -- --ei n 150
 look words-on   "the next song, both with words and a best moment" -- --es song "Second Song" --ei at 9000 --ei n 48
 look words-back "back to the one before"                           -- --es song "First Song" --ei at 41000 --ei n 48
 look late       "the player is 4 frames behind the screen"         -- --es song "Second Song" --ei at 0 --ei n 48 --ei lag 4

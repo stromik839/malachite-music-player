@@ -540,12 +540,12 @@ private fun MiniPlayer(style: PartStyle, frost: Bitmap?, animate: Boolean) {
             // Drawn here, not with the standard indicator: that one tells the phone's accessibility
             // services its value at each step, and while any such service is on, every step made
             // the whole screen's structure be built anew (twice a second, background included).
-            val active = MaterialTheme.colorScheme.primary
-            val track = MaterialTheme.colorScheme.secondaryContainer
+            val active = app.malachite.player.ui.theme.accentNow
+            val track = app.malachite.player.ui.theme.tonalNow
             Box(
                 Modifier.fillMaxWidth().height(2.dp).drawBehind {
-                    drawRect(track)
-                    drawRect(active, size = androidx.compose.ui.geometry.Size(size.width * progress.value.coerceIn(0f, 1f), size.height))
+                    drawRect(track.value)
+                    drawRect(active.value, size = androidx.compose.ui.geometry.Size(size.width * progress.value.coerceIn(0f, 1f), size.height))
                 },
             )
             // the cover, the words and the buttons stand under those of the list above

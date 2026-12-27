@@ -45,6 +45,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -309,8 +310,9 @@ fun <T> Swapping(
     state: T, modifier: Modifier = Modifier, swap: Swap = Swap.FADE, align: Alignment = Alignment.TopStart, key: (T) -> Any? = { it },
     /** Whether the place glides to the size of the new content, or has it at once. */
     resize: Boolean = true,
+    keeps: Boolean = false,
     content: @Composable (T) -> Unit,
-) = Instead(state, modifier, align, key, resize, move = { _, _ -> swapping(swap) }, content = content)
+) = Instead(state, modifier, align, key, resize, keeps, move = { _, _ -> swapping(swap) }, content = content)
 
 private fun swapping(swap: Swap): Movement {
     val into = fadeIn(tween(USUAL, delayMillis = 60))
@@ -333,6 +335,11 @@ private class There(val key: Any?, var state: Any?, on: Boolean) {
     val on = MutableTransitionState(on)
     var come by mutableStateOf(EnterTransition.None)
     var leave by mutableStateOf(ExitTransition.None)
+
+    /** The colours it was last seen in. */
+    lateinit var colors: androidx.compose.material3.ColorScheme
+    var ink = Color.Unspecified
+    var flow: app.malachite.player.ui.theme.Flow? = null
 }
 
 /**
@@ -349,6 +356,11 @@ fun <T> Instead(
     state: T, modifier: Modifier = Modifier, align: Alignment = Alignment.TopStart, key: (T) -> Any? = { it },
     /** Whether the place glides to the size of the new content, or has it at once. */
     resize: Boolean = false,
+    /**
+     * What is leaving keeps the colours it had: else it takes those of the next song for its last moments (a line
+     * just sung turned white). Not inside a part whose colours are turned as a whole ([Modifier.flowing] around this).
+     */
+    keeps: Boolean = false,
     /** It has a switch of its own: «Анимации интерфейса» does not stop it. */
     always: Boolean = false,
     move: (Any?, Any?) -> Movement,
@@ -370,6 +382,9 @@ fun <T> Instead(
     LaunchedEffect(all) {
         snapshotFlow { all.filter { it.on.isIdle && !it.on.currentState && !it.on.targetState } }.collect { gone -> if (gone.isNotEmpty()) all.removeAll(gone) }
     }
+    val colors = MaterialTheme.colorScheme
+    val ink = LocalContentColor.current
+    val flow = app.malachite.player.ui.theme.LocalFlow.current
     val size = remember { Animatable(IntSize.Zero, IntSize.VectorConverter) }
     val goal = remember { arrayOf(IntSize.Zero) }
     val scope = rememberCoroutineScope()
@@ -379,9 +394,12 @@ fun <T> Instead(
                 androidx.compose.runtime.key(one.key) {
                     AnimatedVisibility(one.on, Modifier.layoutId(if (one.key == now) 1 else 0), one.come, one.leave, label = "instead") {
                         // what is leaving keeps the last thing that had its key
-                        if (one.key == now) one.state = state
+                        if (one.key == now) { one.state = state; one.colors = colors; one.ink = ink; one.flow = flow }
                         @Suppress("UNCHECKED_CAST")
-                        content(one.state as T)
+                        if (!keeps) content(one.state as T)
+                        else CompositionLocalProvider(LocalContentColor provides one.ink, app.malachite.player.ui.theme.LocalFlow provides one.flow) {
+                            MaterialTheme(one.colors, MaterialTheme.shapes, MaterialTheme.typography) { content(one.state as T) }
+                        }
                     }
                 }
             }
@@ -579,7 +597,7 @@ fun Chevron(open: Boolean, label: String? = null, tint: Color = LocalContentColo
 
 /** Three little bars beside the song being played, jumping while it sounds and at rest while it is paused. */
 @Composable
-fun PlayingBars(sounding: Boolean, modifier: Modifier = Modifier, size: Dp = 18.dp, tint: Color = MaterialTheme.colorScheme.primary) {
+fun PlayingBars(sounding: Boolean, modifier: Modifier = Modifier, size: Dp = 18.dp, tint: androidx.compose.runtime.State<Color> = app.malachite.player.ui.theme.accentNow) {
     val live = sounding && LocalMotion.current
     val time = remember { mutableFloatStateOf(0f) }
     val swing = animateFloatAsState(if (live) 1f else 0f, tween(350), label = "bars")
@@ -603,7 +621,7 @@ fun PlayingBars(sounding: Boolean, modifier: Modifier = Modifier, size: Dp = 18.
                 val rest = REST[i]
                 val h = full * (rest + (move - rest) * swing.value).coerceIn(0.16f, 1f)
                 drawRoundRect(
-                    tint, Offset((3f + 5f * i) * w, this.size.height / 2f + full / 2f - h),
+                    tint.value, Offset((3f + 5f * i) * w, this.size.height / 2f + full / 2f - h),
                     androidx.compose.ui.geometry.Size(3f * w, h), androidx.compose.ui.geometry.CornerRadius(1.5f * w),
                 )
             }

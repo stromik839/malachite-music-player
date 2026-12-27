@@ -86,7 +86,7 @@ fun InfoPill(text: String, icon: ImageVector? = null, modifier: Modifier = Modif
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) { Icon(icon, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(6.dp)) }
+        if (icon != null) { AccentIcon(icon, 16.dp); Spacer(Modifier.width(6.dp)) }
         // a count rolls over when a filter leaves fewer songs
         if (maxLines == 1) RollingText(text, MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         else Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
@@ -110,15 +110,27 @@ fun NoteCard(text: String, modifier: Modifier = Modifier) = NoteCard(modifier) {
 /** An icon button beside other buttons: with a backdrop and as high as they are. */
 @Composable
 fun SideButton(icon: ImageVector, label: String, tint: Color? = null, onClick: () -> Unit) {
-    FilledTonalIconButton(onClick, Modifier.size(40.dp), colors = IconButtonDefaults.filledTonalIconButtonColors()) {
+    FilledTonalIconButton(onClick, Modifier.size(40.dp).backed(app.malachite.player.ui.theme.tonalNow, androidx.compose.foundation.shape.CircleShape), colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = Color.Transparent)) {
         Icon(icon, label, Modifier.size(20.dp), tint = tint ?: MaterialTheme.colorScheme.onSecondaryContainer)
     }
+}
+
+/** [color] behind this, read while drawing: it may be on its way to another one (see Glides). */
+fun Modifier.backed(color: androidx.compose.runtime.State<Color>, shape: androidx.compose.ui.graphics.Shape, alpha: Float = 1f): Modifier =
+    clip(shape).drawBehind { color.value.let { drawRect(if (alpha == 1f) it else it.copy(alpha = it.alpha * alpha)) } }
+
+/** A picture in the accent that glides to the next song's (an icon of the standard kind has it in one frame). */
+@Composable
+fun AccentIcon(icon: ImageVector, size: Dp, modifier: Modifier = Modifier) {
+    val accent = app.malachite.player.ui.theme.accentNow
+    val picture = androidx.compose.ui.graphics.vector.rememberVectorPainter(icon)
+    Box(modifier.size(size).drawBehind { with(picture) { draw(this@drawBehind.size, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(accent.value)) } })
 }
 
 /** An icon in place of a cover: on a square of the same size, so that such rows stand in line with the songs. */
 @Composable
 fun IconSquare(icon: ImageVector, size: Dp = Edge.cover, tint: Color = MaterialTheme.colorScheme.primary) {
-    Box(Modifier.size(size).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).backed(app.malachite.player.ui.theme.tonalNow, RoundedCornerShape(10.dp), 0.6f), contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(size * 0.5f), tint = tint)
     }
 }

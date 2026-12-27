@@ -181,8 +181,7 @@ fun CoverImage(
     Box(
         modifier
             .size(size)
-            .clip(RoundedCornerShape(corner))
-            .background(MaterialTheme.colorScheme.secondaryContainer),
+            .backed(app.malachite.player.ui.theme.tonalNow, RoundedCornerShape(corner)),
         contentAlignment = Alignment.Center,
     ) {
         if (bmp != null) {
@@ -196,11 +195,13 @@ fun CoverImage(
 /** The name of a song in a list: the one playing is bold and in the accent ([lit]: 0…1, how far it is that one). */
 @Composable
 private fun LitTitle(name: String, lit: Float) {
+    // (read here, not while drawing: it is one row, and only while it glides)
+    val accent = if (lit > 0f) app.malachite.player.ui.theme.accentNow.value else androidx.compose.ui.graphics.Color.Unspecified
     @Composable
     fun line(on: Boolean, alpha: Float, modifier: Modifier = Modifier) = Text(
         name, modifier, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge,
         fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-        color = (if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface).let { if (alpha < 1f) it.copy(alpha = alpha) else it },
+        color = (if (on) accent else MaterialTheme.colorScheme.onSurface).let { if (alpha < 1f) it.copy(alpha = alpha) else it },
     )
     when {
         lit <= 0f -> line(false, 1f)
@@ -273,8 +274,8 @@ fun TrackRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (lit.value > 0f) PlayingBars(sounding, Modifier.swelling(lit))
-        if (heart.value > 0f) Icon(Icons.Filled.Favorite, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.swelling(heart).padding(start = 4.dp).size(16.dp))
+        if (lit.value > 0f) PlayingBars(sounding, Modifier.swelling(lit), tint = app.malachite.player.ui.theme.accentNow)
+        if (heart.value > 0f) AccentIcon(Icons.Filled.Favorite, 16.dp, Modifier.swelling(heart).padding(start = 4.dp))
         val dots = @Composable { IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, tr("Ещё")) } }
         if (turn != null) RowEnd(turn, place, selected == true, onTick = onClick, dots = dots)
         else if (selected != null) androidx.compose.material3.Checkbox(selected, { onClick() })

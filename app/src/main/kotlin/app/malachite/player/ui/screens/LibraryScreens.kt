@@ -254,12 +254,19 @@ fun PlayButtons(tracks: List<TrackInfo>, /** More small buttons, each in a [Side
         val narrow = maxWidth < 300.dp
         val pad = PaddingValues(horizontal = 12.dp)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = { g.player.play(tracks, 0) }, enabled = tracks.isNotEmpty(), modifier = Modifier.weight(1f), contentPadding = pad) {
+            // (their colours glide to the next song's, see Glides)
+            Button(
+                onClick = { g.player.play(tracks, 0) }, enabled = tracks.isNotEmpty(), modifier = Modifier.weight(1f), contentPadding = pad,
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = app.malachite.player.ui.theme.accentNow.value),
+            ) {
                 if (!narrow) { Icon(Icons.Filled.PlayArrow, null, Modifier.size(22.dp)); Spacer(Modifier.width(6.dp)) }
                 ButtonText(tr("Слушать"))
             }
             Spacer(Modifier.width(8.dp))
-            FilledTonalButton(onClick = { g.player.play(tracks, 0, shuffle = true) }, enabled = tracks.isNotEmpty(), modifier = Modifier.weight(1f), contentPadding = pad) {
+            FilledTonalButton(
+                onClick = { g.player.play(tracks, 0, shuffle = true) }, enabled = tracks.isNotEmpty(), modifier = Modifier.weight(1f), contentPadding = pad,
+                colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(containerColor = app.malachite.player.ui.theme.tonalNow.value),
+            ) {
                 if (!narrow) { Icon(Icons.Filled.Shuffle, null, Modifier.size(22.dp)); Spacer(Modifier.width(6.dp)) }
                 ButtonText(tr("Вперемешку"))
             }

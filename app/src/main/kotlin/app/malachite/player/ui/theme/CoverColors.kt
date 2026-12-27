@@ -201,10 +201,39 @@ object LastLook {
 fun rememberGlidingColor(color: Color, animate: Boolean): State<Color> {
     val glide = remember { Animatable(color) }
     LaunchedEffect(color, animate) {
+        // (it is there already the first time: no half a second of frames for nothing)
+        if (glide.value == color && !glide.isRunning) return@LaunchedEffect
         if (animate) glide.animateTo(color, tween(450, easing = FastOutSlowInEasing)) else glide.snapTo(color)
     }
     return glide.asState()
 }
+
+/**
+ * The colours the parts of a page stand out with, on their way to the next song's: one set for the whole theme,
+ * read only while drawing. The buttons of a list, its hearts and the squares without a cover had the new colour
+ * in one frame, while the background behind them was still gliding to it.
+ */
+@androidx.compose.runtime.Stable
+class Glides(
+    val accent: State<Color>,
+    /** Of the quieter buttons and squares. */
+    val tonal: State<Color>,
+)
+
+val LocalGlides = androidx.compose.runtime.staticCompositionLocalOf<Glides?> { null }
+
+@Composable
+internal fun rememberGlides(colors: ColorScheme, animate: Boolean): Glides {
+    val accent = rememberGlidingColor(colors.primary, animate)
+    val tonal = rememberGlidingColor(colors.secondaryContainer, animate)
+    return remember(accent, tonal) { Glides(accent, tonal) }
+}
+
+/** The accent and the quieter colour of this place (read them while drawing). */
+val accentNow: State<Color>
+    @Composable get() = LocalGlides.current?.accent ?: androidx.compose.runtime.rememberUpdatedState(androidx.compose.material3.MaterialTheme.colorScheme.primary)
+val tonalNow: State<Color>
+    @Composable get() = LocalGlides.current?.tonal ?: androidx.compose.runtime.rememberUpdatedState(androidx.compose.material3.MaterialTheme.colorScheme.secondaryContainer)
 
 /**
  * Whether something on the screen is being scrolled: the app's root hears every scroll of every

@@ -170,7 +170,8 @@ fun LyricsPanel(t: TrackInfo, speed: Float = 1f, /** A tap beside the words of a
         if (lyrics == null) loading = true
         lyrics = if (g.library.isOnline(t.path)) lyrics else withContext(Dispatchers.IO) { SongAhead.read(t.path).lyrics }
         loading = false
-        if (lyrics == null && settings.lyricsAutoSearch && !noWords && !searching) search()
+        // (looked for once: it is read again after every change of the library)
+        if (lyrics == null && settings.lyricsAutoSearch && !noWords && !searching && !notFound) search()
     }
 
     val found = lyrics

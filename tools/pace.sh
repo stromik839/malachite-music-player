@@ -7,7 +7,7 @@ OUT=pace-report
 
 LOOK='{"visualizer":true,"visualizerStyle":"LYRICS","visualizerInstead":"WAVE","visualizerLyricsCome":"AROUND","visualizerLyricsSize":1.35,"lyricsFont":"MONO","blur":true,"coverColorsEverywhere":true,"shimmerSeek":"HARMONY","shimmerPlay":"HARMONY","shimmerVisualizer":"HARMONY","shimmerTabs":"HARMONY"}'
 adb shell cmd package compile -m speed -f app.malachite.player.stand
-order set --es json "$LOOK"; order library; order ui --ei w 1080 --ei h 2400 --ei dpi 440 --ei top 96 --ei bottom 48 --ei ms 2500
+order set --es json "$LOOK"; order library; order ui --ei w 540 --ei h 1200 --ei dpi 220 --ei top 48 --ei bottom 24 --ei ms 2500
 SONGS=("Second Song" "Fourth Song" "First Song" "Third Song" "Fifth Song")
 song "First Song" 21000 2500
 
@@ -25,24 +25,18 @@ rounds() {
 order go --es screen player --ei ms 1500 > /dev/null; rounds player
 order go --es screen list --ei ms 900 > /dev/null; order go --es screen SONGS --ei ms 1200 > /dev/null; rounds list
 python3 - "$OUT/pace.txt" << 'PY'
+# the main thread's own time (tenths of a millisecond) in each of the 60 frames: composing, effects and layout + drawing
 import re, sys, collections
-all_, long_ = collections.defaultdict(list), collections.defaultdict(list)
+all_ = collections.defaultdict(list)
 for l in open(sys.argv[1]):
-    m = re.match(r"(\w+) .*?всего (\d+) мс, коротких (\d+), долгие[^:]*:[^:]*:(.*)", l) or re.match(r"(\w+) .*?всего (\d+) мс, коротких (\d+)()", l)
-    if not m:
-        continue
-    all_[m.group(1)].append(int(m.group(2)))
-    long_[m.group(1)].append(sorted((int(a) + int(b) for a, b in re.findall(r"\d+:(\d+)\([\d+]*\)\+(\d+)", l)), reverse=True))
-for k in all_:
-    n = len(all_[k])
-    print(f"== {k}: {n} changes; all 60 frames {sum(all_[k]) / n:.0f} ms, the longest frame {sum((x or [9])[0] for x in long_[k]) / n:.0f} ms, "
-          f"the three longest {sum(sum(x[:3]) for x in long_[k]) / n:.0f} ms, frames over 16 ms {sum(sum(v > 16 for v in x) for x in long_[k]) / n:.1f}, over 32 ms {sum(sum(v > 32 for v in x) for x in long_[k]) / n:.1f}")
+    m = re.match(r"(\w+) .*?рисование\):([ \d+]*);", l)
+    if m:
+        all_[m.group(1)].append([sum(map(int, f.split("+"))) / 10 for f in m.group(2).split()])
+for k, v in all_.items():
+    n = len(v)
+    mean = lambda f: sum(map(f, v)) / n
+    print(f"== {k}: {n} changes; 60 frames {mean(sum):.0f} ms, the longest {mean(max):.0f}, the three longest {mean(lambda x: sum(sorted(x)[-3:])):.0f}, "
+          f"over 8 ms {mean(lambda x: sum(y > 8 for y in x)):.1f} frames, over 16 ms {mean(lambda x: sum(y > 16 for y in x)):.1f}")
+    print("==   one by one: " + " ".join(f"{sum(x[i] for x in v if len(x) > i) / n:.0f}" for i in range(24)))
 PY
-order go --es screen player --ei ms 1500 > /dev/null
-for q in "Second Song" "First Song" "Second Song"; do
-  order ahead --es song "$q" --ei ms 700 > /dev/null
-  order why --es song "$q" --ei at 20000 --ei n 40 --ei top 60 | tr ';' '\n' | cut -c1-140 >> "$OUT/why.txt"; echo >> "$OUT/why.txt"
-  order run --ei ms 1500 > /dev/null
-done
-head -64 "$OUT/why.txt"
 finish; exit 0

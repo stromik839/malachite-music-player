@@ -473,8 +473,16 @@ private class OffUi(svc: StandService, private val host: StandActivity?, private
     private val display = if (host == null) virtualDisplay(svc, w, h, dpi) else null
     private val presentation = if (host == null) android.app.Presentation(svc, display!!.display, android.R.style.Theme_Material_NoActionBar) else null
     private val clock = BroadcastFrameClock()
-    private val recomposer = Recomposer(Dispatchers.Main + clock)
-    private val job = scope.launch(app.malachite.player.ui.SteadyClock(clock)) { recomposer.runRecomposeAndApplyChanges() }
+    /** The main thread's own time (not its waiting for the graphics) spent on effects, ns. */
+    private var effects = 0L
+    private val counted = object : kotlinx.coroutines.CoroutineDispatcher() {
+        private val h = androidx.core.os.HandlerCompat.createAsync(android.os.Looper.getMainLooper())
+        override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+            h.post { val t = android.os.Debug.threadCpuTimeNanos(); block.run(); effects += android.os.Debug.threadCpuTimeNanos() - t }
+        }
+    }
+    private val recomposer = Recomposer(counted + clock)
+    private val job = scope.launch(app.malachite.player.ui.SteadyClock(clock) + counted) { recomposer.runRecomposeAndApplyChanges() }
     private val reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2, HardwareBuffer.USAGE_GPU_COLOR_OUTPUT or HardwareBuffer.USAGE_CPU_READ_OFTEN)
     val view: ComposeView = ComposeView(host ?: presentation!!.context).apply {
         setViewTreeLifecycleOwner(svc)
@@ -520,6 +528,8 @@ private class OffUi(svc: StandService, private val host: StandActivity?, private
 
     /** Where the time of the last frame went (ns): telling the changes, the frame itself, what waited on the thread, laying out. */
     private val parts = LongArray(4)
+    /** The main thread's own time the last frame took: composing, effects, laying out (ns). */
+    private var cpu = 0L
 
     /** Time that passed while pictures were taken: the app's movements do not notice it. */
     private var skew by StandTime::skew
@@ -533,6 +543,8 @@ private class OffUi(svc: StandService, private val host: StandActivity?, private
     suspend fun still(work: suspend () -> Unit) { val t = System.nanoTime(); work(); skew += System.nanoTime() - t }
 
     private suspend fun frame() {
+        effects = 0L
+        val own = android.os.Debug.threadCpuTimeNanos()
         val a = System.nanoTime()
         Snapshot.sendApplyNotifications()
         val b = System.nanoTime()
@@ -540,10 +552,13 @@ private class OffUi(svc: StandService, private val host: StandActivity?, private
         todo.filter { it.first <= count }.let { due -> if (due.isNotEmpty()) { todo.removeAll(due); due.forEach { it.second() }; Snapshot.sendApplyNotifications() } }
         sent = System.nanoTime() - skew
         clock.sendFrame(sent)
+        val composed = android.os.Debug.threadCpuTimeNanos() - own
         val c = System.nanoTime()
         yield(); yield()
         val d = System.nanoTime()
+        val lay0 = android.os.Debug.threadCpuTimeNanos()
         lay()
+        cpu = composed + effects + android.os.Debug.threadCpuTimeNanos() - lay0
         parts[0] = b - a; parts[1] = c - b; parts[2] = d - c; parts[3] = System.nanoTime() - d
     }
 
@@ -612,12 +627,16 @@ private class OffUi(svc: StandService, private val host: StandActivity?, private
         val said = StringBuilder()
         var all = 0L
         var short = 0
+        val own = StringBuilder()
         repeat(n) {
             val t0 = System.nanoTime()
             frame()
             val t1 = System.nanoTime()
+            val put = cpu
             val c = reader.surface.lockHardwareCanvas()
+            val draw0 = android.os.Debug.threadCpuTimeNanos()
             view.draw(c)
+            own.append(' ').append(put / 100_000).append('+').append((android.os.Debug.threadCpuTimeNanos() - draw0) / 100_000)
             reader.surface.unlockCanvasAndPost(c)
             val t2 = System.nanoTime()
             reader.acquireLatestImage()?.close()
@@ -625,7 +644,7 @@ private class OffUi(svc: StandService, private val host: StandActivity?, private
             if (t2 - t0 > 9_000_000) said.append(" ${(t0 - from) / 1_000_000}:${(t1 - t0) / 1_000_000}(${parts.joinToString("+") { "${it / 1_000_000}" }})+${(t2 - t1) / 1_000_000}") else short++
             delay((11 - (t2 - t0) / 1_000_000).coerceAtLeast(1))
         }
-        return "всего ${all / 1_000_000} мс, коротких $short, долгие (когда:сборка+рисование):$said"
+        return "всего ${all / 1_000_000} мс, свои (десятые мс, сборка+рисование):$own; коротких $short, долгие (когда:сборка+рисование):$said"
     }
 
     /** The next frame of a 60 Hz screen, whatever the clock says. */

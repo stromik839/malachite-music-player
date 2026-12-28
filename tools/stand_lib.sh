@@ -18,7 +18,7 @@ order() {
   adb shell "am start-foreground-service -n app.malachite.player.stand/app.malachite.player.debug.StandService --es id $id --es do $q" < /dev/null | grep -iE "error|exception"
   for _ in $(seq 400); do
     r=$(adb shell "grep -a ^$id /data/data/app.malachite.player.stand/files/stand.log 2> /dev/null" < /dev/null | tr -d '\r')
-    [ -n "$r" ] && { echo "${r#$id }" | cut -c1-1500; [[ "$r" == "$id ok"* ]]; return; }
+    [ -n "$r" ] && { echo "${r#$id }" | cut -c1-3000; [[ "$r" == "$id ok"* ]]; return; }
     sleep .3
   done
   echo "no answer"; return 1

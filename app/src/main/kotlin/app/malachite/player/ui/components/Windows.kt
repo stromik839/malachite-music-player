@@ -53,7 +53,9 @@ private const val LEAST_HEIGHT = 280f
 fun InWindow(content: @Composable () -> Unit) {
     val window = LocalConfiguration.current
     val density = LocalDensity.current
-    val k = minOf(window.screenWidthDp / LEAST_WIDTH, window.screenHeightDp / LEAST_HEIGHT).coerceIn(0.7f, 1f)
+    // (0: the system does not tell)
+    val k = if (window.screenWidthDp <= 0 || window.screenHeightDp <= 0) 1f
+        else minOf(window.screenWidthDp / LEAST_WIDTH, window.screenHeightDp / LEAST_HEIGHT).coerceIn(0.7f, 1f)
     val bigger = remember(window, k) {
         if (k == 1f) window else Configuration(window).apply {
             screenWidthDp = (window.screenWidthDp / k).toInt()

@@ -164,7 +164,8 @@ fun LyricsPanel(t: TrackInfo, speed: Float = 1f, /** A tap beside the words of a
         }
     }
 
-    LaunchedEffect(t.path, timing, SongAhead.revision) {
+    val saved by SongAhead.revision.collectAsState()
+    LaunchedEffect(t.path, timing, saved) {
         if (scene != null) return@LaunchedEffect
         if (lyrics == null) loading = true
         lyrics = if (g.library.isOnline(t.path)) lyrics else withContext(Dispatchers.IO) { SongAhead.read(t.path).lyrics }

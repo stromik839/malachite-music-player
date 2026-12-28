@@ -395,7 +395,8 @@ private fun NowPlayingContent(look: SongLook, st: PlayerUiState) {
     val marked by rememberOwn(t.path) { it.bestMomentMs }
     val timing by rememberOwn(t.path) { LyricsTiming(it) }
     val chorus = remember(t.path) { BestFound().also { b -> if (online == null) SongAhead.ready(t.path)?.let { b.at = it.chorus; b.known = true } } }
-    LaunchedEffect(t.path, timing, SongAhead.revision) {
+    val saved by SongAhead.revision.collectAsState()
+    LaunchedEffect(t.path, timing, saved) {
         chorus.at = if (online != null) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SongAhead.read(t.path).chorus }
         chorus.known = true
     }
@@ -1703,7 +1704,8 @@ private fun rememberSyncedLyrics(t: TrackInfo): SongLyrics {
     val timing by rememberOwn(t.path) { LyricsTiming(it) }
     // read ahead with the cover, they are there together with the song
     val kept = remember(t.path) { SongLyrics().also { k -> if (!g.library.isOnline(t.path)) SongAhead.ready(t.path)?.let { k.value = it.lyrics; k.settled = true } } }
-    LaunchedEffect(t.path, timing, SongAhead.revision) {
+    val saved by SongAhead.revision.collectAsState()
+    LaunchedEffect(t.path, timing, saved) {
         kept.value = if (g.library.isOnline(t.path)) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SongAhead.read(t.path).lyrics }
         kept.settled = true
     }

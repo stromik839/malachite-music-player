@@ -1,11 +1,12 @@
 package app.malachite.player.data
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
 import app.malachite.core.library.TrackUserData
 import app.malachite.core.lyrics.BestMoment
 import app.malachite.core.lyrics.Lyrics
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * The words of a song and the best moment found in them, read ahead for the song playing and those "next" and
@@ -20,9 +21,14 @@ object SongAhead {
             of.lyricsTempo == u.lyricsTempo && of.lyricsSource == u.lyricsSource
     }
 
-    /** Grows when words are saved over others: whoever shows a song's words reads them again. */
-    var revision by mutableIntStateOf(0)
-        private set
+    private val saved = MutableStateFlow(0)
+
+    /**
+     * Grows when words are saved over others: whoever shows a song's words reads them again. (Not a state of Compose:
+     * this object may come to life on the thread of the covers while a screen is being composed, and that screen
+     * must not read a state younger than itself.)
+     */
+    val revision: StateFlow<Int> = saved.asStateFlow()
 
     private const val KEPT = 6
     private val kept = object : LinkedHashMap<String, Ready>(8, 0.75f, true) {
@@ -51,7 +57,7 @@ object SongAhead {
     /** The words of [path] – null: of any song, by healing or from a backup – were saved anew or deleted. */
     fun forget(path: String?) {
         synchronized(kept) { if (path == null) kept.clear() else kept.remove(path) }
-        revision++
+        saved.update { it + 1 }
     }
 
     private val NOTHING = Ready(null, null, null)

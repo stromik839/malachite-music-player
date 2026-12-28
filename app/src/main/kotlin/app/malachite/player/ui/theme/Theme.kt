@@ -313,12 +313,30 @@ private fun Typography.withFonts(head: Face, name: Face, text: Face, scale: Floa
 /** The text styles of times and counts ([FontPlace.TIME]): the same sizes as [MaterialTheme.typography]. */
 val LocalNumbers = androidx.compose.runtime.staticCompositionLocalOf { Typography() }
 
+/** The colours of the settings, for what has none of its own. */
 @Composable
-fun MalachiteTheme(settings: AppSettings, scheme: ColorScheme? = null, content: @Composable () -> Unit) {
+fun rememberMenuScheme(settings: AppSettings): ColorScheme {
     val dark = isSystemInDarkTheme()
-    val menu = remember(settings.themeMode, settings.accent, settings.customAccent, settings.customBackground, settings.customSurface, dark) {
+    return remember(settings.themeMode, settings.accent, settings.customAccent, settings.customBackground, settings.customSurface, dark) {
         settings.menuScheme(dark)
     }
+}
+
+/**
+ * A part of a page in colours of its own; the letters and the sizes are those of the page. (New colours compose
+ * everything under a theme again: given to the parts of a page one by one, they do not hold the screen at once.)
+ */
+@Composable
+fun PartTheme(colors: ColorScheme, animate: Boolean, content: @Composable () -> Unit) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalGlides provides rememberGlides(colors, animate),
+        androidx.compose.material3.LocalContentColor provides colors.onBackground,
+    ) { MaterialTheme(colorScheme = colors, shapes = MaterialTheme.shapes, typography = MaterialTheme.typography, content = content) }
+}
+
+@Composable
+fun MalachiteTheme(settings: AppSettings, scheme: ColorScheme? = null, content: @Composable () -> Unit) {
+    val menu = rememberMenuScheme(settings)
     // Changed at once: every change of these composes the whole app again, so never step by step.
     // The big surfaces glide to new colours while drawing instead (see rememberGlidingColor).
     val colors = scheme ?: menu

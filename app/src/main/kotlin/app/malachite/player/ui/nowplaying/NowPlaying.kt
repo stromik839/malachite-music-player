@@ -217,12 +217,14 @@ fun NowPlayingScreen() {
     // the colours were worked out ahead (CoverPrefetch), never here while the screen slides in:
     // that work, the cover read only now and the blur together held the opening up for a fifth of
     // a second, and the screen showed "no cover" in the settings' colours in the meantime
-    val scheme = app.malachite.player.ui.theme.rememberSettledScheme(
+    val menu = app.malachite.player.ui.theme.rememberMenuScheme(settings)
+    val colors = app.malachite.player.ui.theme.rememberSettledScheme(
         rememberCoverScheme(t, settings.shade(dark), settings.coverColorsInPlayer || settings.coverColorsEverywhere),
-    )
-    MalachiteTheme(settings, scheme) {
+    ) ?: menu
+    // what all songs have in common: the letters and the sizes. The colours every part takes for itself (see [Part])
+    MalachiteTheme(settings, remember(menu) { colors }) {
         // the background glides to the next song's colour while drawing; nothing is composed again
-        val background = rememberGlidingColor(MaterialTheme.colorScheme.background, settings.animations)
+        val background = rememberGlidingColor(colors.background, settings.animations)
         // Surface: text and icons take the readable colour of this (cover) theme, never default black.
         androidx.compose.material3.Surface(
             Modifier.fillMaxSize().drawBehind { drawRect(background.value) },
@@ -231,17 +233,43 @@ fun NowPlayingScreen() {
         ) {
         Box(Modifier.fillMaxSize().clickable(enabled = false) {}) {
             if (settings.coverColorsInPlayer || settings.coverColorsEverywhere) FrostLayer(rememberFrost(t), 0.25f, settings.animations)
-            NowPlayingContent(t, st)
+            NowPlayingContent(remember(t, colors) { SongLook(t, colors) }, st)
         }
         }
     }
 }
 
+/** A song as the screen shows it: with the colours of its cover. */
+@androidx.compose.runtime.Immutable
+private class SongLook(val track: TrackInfo, val colors: androidx.compose.material3.ColorScheme)
+
+/**
+ * A part of the song screen: [content] shows [value] in the colours of [look]. It goes on to the next song [after]
+ * frames later than that comes. Composed all in one frame, the parts held the screen for eight frames of a phone at
+ * every change of songs – just when everything should set off. What changes within a song is shown at once.
+ */
 @Composable
-private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
+private fun <T> Part(look: SongLook, value: T, after: Int, animate: Boolean, content: @Composable (T) -> Unit) {
+    // (not states: the composition itself puts here what it shows)
+    val shown = remember { arrayOf<Any?>(look, value) }
+    var turn by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    @Suppress("UNUSED_EXPRESSION") turn
+    if (after == 0 || shown[0] === look) { shown[0] = look; shown[1] = value }
+    LaunchedEffect(look) {
+        if (shown[0] === look) return@LaunchedEffect
+        repeat(after) { androidx.compose.runtime.withFrameNanos { } }
+        shown[0] = look
+        turn++
+    }
+    @Suppress("UNCHECKED_CAST")
+    app.malachite.player.ui.theme.PartTheme((shown[0] as SongLook).colors, animate) { content(shown[1] as T) }
+}
+
+@Composable
+private fun NowPlayingContent(look: SongLook, st: PlayerUiState) {
+    val t = look.track
     val g = MalachiteApp.graph
     val nav = LocalNavigator.current
-    val fav by rememberOwn(t.path) { it.favorite }
     var showLyrics by remember { mutableStateOf(false) }
     var speedSheet by remember { mutableStateOf(false) }
     var queueSheet by remember { mutableStateOf(false) }
@@ -263,8 +291,8 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
     // Each part is a function of its own with only what it shows: the player tells of itself five to eight times at
     // every change of songs (loading, playing, the length), and each time the whole screen was put together anew.
     val openMenu = { menu = true }
-    val header: @Composable () -> Unit = { PlayerHeader(t, swap, openMenu) }
     val settings by g.settings.state.collectAsState()
+    val header: @Composable () -> Unit = { Part(look, t, 1, settings.animations) { song -> PlayerHeader(song, swap, openMenu) } }
     // The visualizer under the cover (with the lyrics the screen is theirs). Its place is kept
     // while the music is paused too, so the cover does not jump when it starts; the bars fade.
     val barsShown by androidx.compose.animation.core.animateFloatAsState(
@@ -283,7 +311,7 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
     // what stood under the cover last: it fades away there while the rays come out around the cover
     val kept = remember { arrayOf(underNow) }
     val underLast = if (ring) kept[0] else underNow.also { kept[0] = it }
-    val visualizer: @Composable (Modifier, UnderCover, Gap?) -> Unit = { place, now, gap -> app.malachite.player.ui.theme.FlowAccent(settings.shimmerVisualizer, glides = true) {
+    val visualizer: @Composable (Modifier, UnderCover, Gap?) -> Unit = { place, live, gap -> Part(look, live, 2, settings.animations) { now -> app.malachite.player.ui.theme.FlowAccent(settings.shimmerVisualizer, glides = true) {
         // Its place is always there: it used to be gone until the next song's words were read, and the
         // cover jumped down and up again at every change of songs. Lines and pictures come and go softly in it.
         app.malachite.player.ui.components.Instead(
@@ -317,15 +345,15 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                 ),
             )
         }
-    } }
+    } } }
     // the cover, square or with the rays around it
     val cover: @Composable () -> Unit = {
         androidx.compose.animation.Crossfade(ring, Modifier.fillMaxSize(), if (settings.animations) tween(260) else androidx.compose.animation.core.snap(), label = "ring") { rays ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 if (rays) {
                     if (ring) visualizer(Modifier.fillMaxSize(), underNow, null)
-                    Box(Modifier.fillMaxSize(RING_COVER), contentAlignment = Alignment.Center) { CoverArea(t, round = true) { showLyrics = true } }
-                } else CoverArea(t) { showLyrics = true }
+                    Box(Modifier.fillMaxSize(RING_COVER), contentAlignment = Alignment.Center) { Part(look, t, 0, settings.animations) { CoverArea(it, round = true) { showLyrics = true } } }
+                } else Part(look, t, 0, settings.animations) { CoverArea(it) { showLyrics = true } }
             }
         }
     }
@@ -346,8 +374,10 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                 contentAlignment = Alignment.Center,
             ) {
                 // one song's words go as the next one's come; while they go they stay where they were
-                Swapping(t, Modifier.fillMaxSize(), swap, Alignment.Center, key = { it.path }, resize = false, keeps = true) { song ->
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LyricsPanel(song, st.speed, onEmpty = { showLyrics = false }, pos = pos.of(song.path)) }
+                Part(look, t, 2, settings.animations) { now ->
+                    Swapping(now, Modifier.fillMaxSize(), swap, Alignment.Center, key = { it.path }, resize = false, keeps = true) { song ->
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LyricsPanel(song, st.speed, onEmpty = { showLyrics = false }, pos = pos.of(song.path)) }
+                    }
                 }
             }
             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { other() }
@@ -357,9 +387,9 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
     val visualizerHeight = if (style != app.malachite.player.data.VisualizerStyle.LYRICS) settings.visualizerHeightDp.coerceIn(48, 200).dp
         else with(androidx.compose.ui.platform.LocalDensity.current) { maxOf(settings.visualizerHeightDp.coerceIn(48, 320).dp, (smallLyricsSize(settings) * settings.lyricsFont.size * 2.6f).sp.toDp() + 34.dp) }
     // the artist's name and the heart flow with the buttons below (they stood in one colour among them)
-    val title: @Composable (Int, Boolean, Boolean) -> Unit = { lines, dots, heart ->
-        SongTitle(t, swap, fav, lines, dots, online == null && heart, settings.shimmerTitle ?: settings.shimmerPlay, openMenu)
-    }
+    val title: @Composable (Int, Boolean, Boolean) -> Unit = { lines, dots, heart -> Part(look, t, 1, settings.animations) { song ->
+        SongTitle(song, swap, lines, dots, heart, settings.shimmerTitle ?: settings.shimmerPlay, openMenu)
+    } }
     // the best moment: marked by the user, or the chorus found in the synced lyrics. Kept for each
     // song apart: the previous song's chorus used to stay on the new song's bar until the new one was found
     val marked by rememberOwn(t.path) { it.bestMomentMs }
@@ -369,27 +399,30 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
         chorus.at = if (online != null) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SongAhead.read(t.path).chorus }
         chorus.known = true
     }
-    val seek: @Composable () -> Unit = {
+    val seek: @Composable () -> Unit = { Part(look, Unit, 0, settings.animations) {
         app.malachite.player.ui.theme.FlowAccent(settings.shimmerSeek) {
             SeekBar(t.path, here, st.durationMs, marked ?: chorus.at, marked != null || chorus.known, settings.animations) { g.player.seekTo(it) }
         }
-    }
+    } }
     // [k]: how big its buttons are drawn (a narrow window has no room for five big ones)
-    val transport: @Composable (Float) -> Unit = { k -> Transport(st.isPlaying, st.shuffle, st.repeatMode, k, settings.shimmerPlay, settings.animations) }
-    val bottom: @Composable () -> Unit = {
+    val transport: @Composable (Float) -> Unit = { k -> Part(look, Unit, 3, settings.animations) {
+        Transport(st.isPlaying, st.shuffle, st.repeatMode, k, settings.shimmerPlay, settings.animations)
+    } }
+    val bottom: @Composable () -> Unit = { Part(look, Unit, 4, settings.animations) {
         LowerButtons(
             st.speed, st.pitchSemitones, showLyrics, st.sleepAtMs > 0 || st.sleepAfterTrack, settings.shimmerPlay, settings.animations,
             { speedSheet = true }, { showLyrics = !showLyrics }, { sleepDialog = true }, { queueSheet = true },
         )
-    }
+    } }
 
     // the same sheet of tiles as the menu of a song in a list (it was a long drop-down list)
-    app.malachite.player.ui.components.ActionSheet(
+    if (menu || recordDialog) Part(look, Unit, 0, settings.animations) { app.malachite.player.ui.components.ActionSheet(
         menu, { menu = false }, t.displayTitle,
         listOf(t.displayArtist, t.album).filter { it.isNotBlank() }.joinToString(" • "),
         leading = { app.malachite.player.ui.components.CoverImage(t, size = 44.dp) },
     ) { nowPlayingActions(nav, t, online, { pos.ms }, { recordDialog = true }) { sleepDialog = true } }
     if (recordDialog) RecordDialog(t, { pos.ms }, { recordDialog = false }) { showLyrics = true }
+    }
 
     // the cover with what stands under it, in the room there is
     val picture: @Composable (androidx.compose.ui.unit.Dp) -> Unit = { below ->
@@ -453,10 +486,10 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
                 if (plan.header) header()
                 val thumb by androidx.compose.animation.core.animateFloatAsState(plan.thumb, if (settings.animations) tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing) else androidx.compose.animation.core.snap(), label = "thumb")
                 Row(Modifier.fillMaxWidth().height(maxOf(thumb, plan.row).dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(thumb.dp).padding(vertical = 4.dp), contentAlignment = Alignment.Center) { CoverArea(t, small = true) { showLyrics = !showLyrics } }
+                    Box(Modifier.size(thumb.dp).padding(vertical = 4.dp), contentAlignment = Alignment.Center) { Part(look, t, 0, settings.animations) { CoverArea(it, small = true) { showLyrics = !showLyrics } } }
                     Spacer(Modifier.width(12.dp))
                     Box(Modifier.weight(1f)) { title(plan.lines, !plan.header, plan.heart) }
-                    if (!plan.transport) {
+                    if (!plan.transport) Part(look, Unit, 3, settings.animations) {
                         IconButton(onClick = { g.player.toggle() }) { PlayPauseIcon(st.isPlaying, if (st.isPlaying) tr("Пауза") else tr("Играть"), 30.dp, tint = MaterialTheme.colorScheme.primary) }
                         IconButton(onClick = { g.player.next() }) { Icon(Icons.Filled.SkipNext, tr("Дальше"), tint = MaterialTheme.colorScheme.primary) }
                     }
@@ -471,15 +504,17 @@ private fun NowPlayingContent(t: TrackInfo, st: PlayerUiState) {
         }
         // the slider lies over the buttons, so the lyrics keep exactly the place they normally have
         // (on its side the lyrics are at the right, the buttons at the left; what does not fit scrolls)
-        if (LyricsGuide.adjusting) LyricsPositionPanel(
+        if (LyricsGuide.adjusting) Part(look, Unit, 0, settings.animations) { LyricsPositionPanel(
             if (plan.shape == Shape.WIDE) Modifier.align(Alignment.CenterStart).fillMaxWidth(0.5f)
             else Modifier.align(Alignment.BottomCenter).widthIn(max = 640.dp).heightIn(max = maxHeight * 0.62f),
-        ) { recordDialog = true }
+        ) { recordDialog = true } }
     }
 
-    if (speedSheet) SpeedPitchSheet(st) { speedSheet = false }
-    if (queueSheet) QueueSheet(st) { queueSheet = false }
-    if (sleepDialog) SleepDialog(st) { sleepDialog = false }
+    if (speedSheet || queueSheet || sleepDialog) Part(look, Unit, 0, settings.animations) {
+        if (speedSheet) SpeedPitchSheet(st) { speedSheet = false }
+        if (queueSheet) QueueSheet(st) { queueSheet = false }
+        if (sleepDialog) SleepDialog(st) { sleepDialog = false }
+    }
 }
 
 /** The top of the song screen: the arrow that closes it, the album and the menu of the song. */
@@ -514,11 +549,12 @@ private fun PlayerHeader(t: TrackInfo, swap: Swap, openMenu: () -> Unit) {
 /** The name of the song and its artist, with the heart ([heart]) and the menu ([dots]: there is no header above) beside them. */
 @Composable
 private fun SongTitle(
-    t: TrackInfo, swap: Swap, fav: Boolean, lines: Int, dots: Boolean, heart: Boolean,
+    t: TrackInfo, swap: Swap, lines: Int, dots: Boolean, heart: Boolean,
     shimmer: app.malachite.player.data.ShimmerMode, openMenu: () -> Unit,
 ) = app.malachite.player.ui.theme.FlowAccent(shimmer, glides = true) {
     val g = MalachiteApp.graph
     val nav = LocalNavigator.current
+    val fav by rememberOwn(t.path) { it.favorite }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp).flowing(), verticalAlignment = Alignment.CenterVertically) {
         // the next song's name comes from the side it lies on in the queue
         Swapping(t, Modifier.weight(1f), swap, key = { it.path }, resize = false) { song ->
@@ -535,7 +571,7 @@ private fun SongTitle(
                 )
             }
         }
-        if (heart) IconButton(onClick = { g.library.toggleFavorite(t.path) }, Modifier.offset(x = ICON_MARGIN)) {
+        if (heart && g.library.onlineItem(t.path) == null) IconButton(onClick = { g.library.toggleFavorite(t.path) }, Modifier.offset(x = ICON_MARGIN)) {
             // another song's heart is softly blended in, only a tap makes it beat
             Heart(fav, tr("Избранное"), of = t.path)
         }

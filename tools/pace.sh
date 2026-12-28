@@ -10,6 +10,8 @@ adb shell cmd package compile -m speed -f app.malachite.player.stand
 order set --es json "$LOOK"; order library; order ui --ei w 540 --ei h 1200 --ei dpi 220 --ei top 48 --ei bottom 24 --ei ms 2500
 SONGS=("Second Song" "Fourth Song" "First Song" "Third Song" "Fifth Song")
 song "First Song" 21000 2500
+# how fast this machine is: the build servers differ by half as much again and more, numbers of two runs are compared by this one
+echo "== this machine counts to a million in $(adb shell 'S=$(date +%s%N); i=0; while [ $i -lt 1000000 ]; do i=$((i+1)); done; echo $(( ($(date +%s%N) - S) / 1000000 ))' < /dev/null | tr -d '\r') ms"
 
 # rounds NAME: every song after the one before, five times over; the first round warms up
 rounds() {

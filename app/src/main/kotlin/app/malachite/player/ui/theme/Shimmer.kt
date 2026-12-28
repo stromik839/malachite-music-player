@@ -178,7 +178,10 @@ private fun rememberFlow(accent: Color, mode: ShimmerMode, periodMs: Int = 6000)
     val hue = remember { androidx.compose.animation.core.Animatable(target[0]) }
     val sat = remember { androidx.compose.animation.core.Animatable(target[1]) }
     val bri = remember { androidx.compose.animation.core.Animatable(target[2]) }
+    val seen = app.malachite.player.ui.components.LocalSeen.current
     androidx.compose.runtime.LaunchedEffect(target) {
+        // out of sight there is nobody to show the way to it
+        if (!seen()) { hue.snapTo(target[0]); sat.snapTo(target[1]); bri.snapTo(target[2]); return@LaunchedEffect }
         val now = hue.value
         var to = target[0]
         while (to - now > 180f) to -= 360f

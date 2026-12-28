@@ -171,13 +171,14 @@ fun Modifier.popped(scale: () -> Float): Modifier = drawWithContent {
 @Composable
 fun rememberLit(on: Boolean): androidx.compose.runtime.State<Float> {
     val motion = LocalMotion.current
+    val seen = LocalSeen.current
     val at = remember { mutableFloatStateOf(if (on) 1f else 0f) }
     val born = remember { on }
     var touched by remember { mutableStateOf(false) }
     if (on != born) touched = true
     if (touched) LaunchedEffect(on) {
         val to = if (on) 1f else 0f
-        if (motion) androidx.compose.animation.core.animate(at.floatValue, to, animationSpec = tween(USUAL, easing = FastOutSlowInEasing)) { v, _ -> at.floatValue = v } else at.floatValue = to
+        if (motion && seen()) androidx.compose.animation.core.animate(at.floatValue, to, animationSpec = tween(USUAL, easing = FastOutSlowInEasing)) { v, _ -> at.floatValue = v } else at.floatValue = to
     }
     return at
 }

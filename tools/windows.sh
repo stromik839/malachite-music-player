@@ -22,6 +22,10 @@ while read -r name w h top bottom; do
   order go --es screen list --ei ms 700 > /dev/null; order go --es screen SONGS --ei ms 700 > /dev/null; see "$name-songs"
   order go --es screen ALBUMS --ei ms 700 > /dev/null; see "$name-albums"
   order go --es screen SettingsPlayback --ei ms 900 > /dev/null; see "$name-settings"
+  # the pages of the settings with a live example above them
+  case $name in phone|phone-side|half|narrow|fold-side) for p in Lyrics Appearance Widgets Visualizer; do
+    order go --es screen "Settings$p" --ei ms 1200 > /dev/null; shoot "$name-example-$p"
+  done;; esac
   order go --es screen back --ei ms 500 > /dev/null
 done << 'SIZES'
 phone 393 873 24 24

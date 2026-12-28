@@ -225,6 +225,10 @@ fun LyricsPanel(t: TrackInfo, speed: Float = 1f, /** A tap beside the words of a
     } } }
 }
 
+/** The favourite lines: those the user marked; in an example, the third of every four. */
+private fun marksOf(l: Lyrics, keys: List<String>, marked: Collection<String>): Set<String> =
+    if (l.source == EXAMPLE_WORDS) keys.filterIndexed { i, _ -> i % 4 == 2 }.toSet() else marked.toSet()
+
 /** What the lyrics panel shows. */
 private enum class PanelState { DEMO, READING, SEARCHING, NONE, LINES }
 
@@ -257,9 +261,9 @@ internal fun LyricsLines(
     }
     val markedLines by rememberOwn(t.path) { it.markedLines }
     val lyricsTempo by rememberOwn(t.path) { it.lyricsTempo }
-    val marks = remember(markedLines) { markedLines.toSet() }
     // each line knows which repeat of its words it is: only the chosen one gets the mark
     val markKeys = remember(l) { app.malachite.core.lyrics.lineMarkKeys(l.lines.map { it.text }) }
+    val marks = remember(markedLines, markKeys) { marksOf(l, markKeys, markedLines) }
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val fontSize = s.lyricsFontSize * s.lyricsFont.size
     val textAlign = when (s.lyricsAlign) {
@@ -1025,8 +1029,8 @@ internal fun FlyingLyrics(
     val noteMode = s.lyricsPauseMode
     val l = remember(lFull, noteMode) { if (noteMode == app.malachite.player.data.PauseNoteMode.OFF) lFull else lFull.withoutPauseLines() }
     val markedLines by rememberOwn(t.path) { it.markedLines }
-    val marks = remember(markedLines) { markedLines.toSet() }
     val markKeys = remember(l) { app.malachite.core.lyrics.lineMarkKeys(l.lines.map { it.text }) }
+    val marks = remember(markedLines, markKeys) { marksOf(l, markKeys, markedLines) }
     // as fast as the lines of the full lyrics change («Прокрутка и смена строки»)
     val fly = when (s.lyricsAnim) {
         app.malachite.player.data.LyricsAnim.OFF -> 0

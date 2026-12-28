@@ -532,7 +532,7 @@ private fun PlayerHeader(t: TrackInfo, swap: Swap, openMenu: () -> Unit) {
 
 /** The name of the song and its artist, with the heart ([heart]) and the menu ([dots]: there is no header above) beside them. */
 @Composable
-private fun SongTitle(
+internal fun SongTitle(
     t: TrackInfo, swap: Swap, lines: Int, dots: Boolean, heart: Boolean,
     shimmer: app.malachite.player.data.ShimmerMode, openMenu: () -> Unit,
 ) = app.malachite.player.ui.theme.FlowAccent(shimmer, glides = true) {
@@ -566,7 +566,7 @@ private fun SongTitle(
 
 /** Shuffle, back, play, on, repeat; [k]: how big they are drawn (a narrow window has no room for five big ones). */
 @Composable
-private fun Transport(playing: Boolean, shuffle: Boolean, repeat: Int, k: Float, shimmer: app.malachite.player.data.ShimmerMode, animate: Boolean) =
+internal fun Transport(playing: Boolean, shuffle: Boolean, repeat: Int, k: Float, shimmer: app.malachite.player.data.ShimmerMode, animate: Boolean) =
     app.malachite.player.ui.theme.FlowAccent(shimmer, glides = true) {
         val g = MalachiteApp.graph
         Row(Modifier.fillMaxWidth().flowing(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
@@ -953,7 +953,7 @@ private fun CoverArea(t: TrackInfo, round: Boolean = false, /** Beside the title
 }
 
 @Composable
-private fun SeekBar(
+internal fun SeekBar(
     song: String, position: () -> Long, duration: Long,
     /** The best moment of the song; [bestKnown]: whether it has been looked for already. */
     best: Long?, bestKnown: Boolean,
@@ -1709,7 +1709,7 @@ private fun smallLyricsSize(s: app.malachite.player.data.AppSettings): Int =
  * way they are filled, softened and moved), only smaller. A tap opens the full ones.
  */
 @Composable
-private fun MiniLyrics(t: TrackInfo, lyrics: app.malachite.core.lyrics.Lyrics, speed: Float, modifier: Modifier, position: () -> Long, open: () -> Unit) {
+internal fun MiniLyrics(t: TrackInfo, lyrics: app.malachite.core.lyrics.Lyrics, speed: Float, modifier: Modifier, position: () -> Long, open: () -> Unit) {
     val settings by MalachiteApp.graph.settings.state.collectAsState()
     val family = remember(settings.lyricsFont, settings.lyricsFontFile) { app.malachite.player.ui.theme.fontFamily(settings.lyricsFont, settings.lyricsFontFile) }
     // so that the line being sung (often of two rows) and its neighbours fit; as much bigger as set

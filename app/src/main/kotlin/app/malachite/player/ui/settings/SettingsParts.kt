@@ -1,5 +1,6 @@
 package app.malachite.player.ui.settings
 
+import androidx.compose.material.icons.filled.Restore
 import app.malachite.player.ui.components.AlertDialog
 import app.malachite.player.ui.components.growing
 import app.malachite.player.ui.components.Chips
@@ -113,20 +114,60 @@ fun <T> RadioRow(title: String, selected: T, value: T, onSelect: (T) -> Unit) {
     }
 }
 
+/**
+ * A value on a slider. It changes as the finger goes, not when it lets go, so whatever shows it is a live example.
+ * A tap on the number opens a small keyboard for an exact one; the arrow beside it brings back [default], this one value only.
+ */
 @Composable
-fun SliderRow(title: String, value: Float, range: ClosedFloatingPointRange<Float>, label: (Float) -> String, steps: Int = 0, onChange: (Float) -> Unit) {
-    var v by remember(value) { mutableFloatStateOf(value) }
+fun SliderRow(
+    title: String, value: Float, range: ClosedFloatingPointRange<Float>, label: (Float) -> String, steps: Int = 0,
+    default: Float? = null, /** Changed while the finger goes; not where every step would start some work. */ live: Boolean = true,
+    /** An exact value can be typed; not where the slider goes through a list. */ typed: Boolean = true, onChange: (Float) -> Unit,
+) {
+    var v by remember { mutableFloatStateOf(value) }
+    var held by remember { mutableStateOf(false) }
+    var typing by remember { mutableStateOf(false) }
+    val set by androidx.compose.runtime.rememberUpdatedState(onChange)
+    var typings by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(value, held, typings) { if (!held) v = value }
+    androidx.compose.runtime.LaunchedEffect(held) {
+        var last = Float.NaN
+        while (held && live) {
+            if (v != last) {
+                last = v
+                val from = android.os.SystemClock.uptimeMillis()
+                set(v)
+                // what the change costs to show decides how often it is made: the finger is never held up by it
+                repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+                kotlinx.coroutines.delay(((android.os.SystemClock.uptimeMillis() - from - 32) * 2).coerceIn(0, 300))
+            } else androidx.compose.runtime.withFrameNanos { }
+        }
+    }
+    // «65 %» is 0.65 inside: the keyboard speaks as the label does
+    val percent = remember(range) { (range.endInclusive.takeIf { it != 0f } ?: range.start).let { e -> numberIn(label(e))?.let { kotlin.math.abs(it / e - 100f) < 2f } == true } }
+    val k = if (percent) 100f else 1f
+    // a finger goes by neat steps, about a hundred of them; only a typed number is exact
+    val grid = remember(range) { ((range.endInclusive - range.start) / 100f).let { x -> val ten = Math.pow(10.0, kotlin.math.floor(kotlin.math.log10(x.toDouble()))).toFloat(); listOf(5f, 2f, 1f).first { it * ten <= x * 1.001f } * ten } }
     Column {
         // what is set on the left, how much of it at the right end, where the slider ends too
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.bodyLarge)
+            Text(title, Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodyLarge)
+            if (default != null && kotlin.math.abs(v - default) > 0.0005f) androidx.compose.material3.Icon(
+                Icons.Filled.Restore, tr("Вернуть как было"),
+                Modifier.size(34.dp).clip(CircleShape).clickable { v = default; set(default) }.padding(7.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Text(
-                label(v), Modifier.widthIn(max = 190.dp), style = app.malachite.player.ui.theme.LocalNumbers.current.bodyLarge,
+                exactly(label(v), v * k), Modifier.widthIn(max = 190.dp).clip(RoundedCornerShape(8.dp)).clickable(enabled = typed) { typing = true }.padding(horizontal = 6.dp, vertical = 4.dp),
+                style = app.malachite.player.ui.theme.LocalNumbers.current.bodyLarge,
                 color = MaterialTheme.colorScheme.primary, textAlign = androidx.compose.ui.text.style.TextAlign.End,
             )
         }
-        Slider(v, { v = it }, valueRange = range, steps = steps, onValueChangeFinished = { onChange(v) })
+        Slider(
+            v, { held = true; v = if (steps > 0) it else (kotlin.math.round(it / grid) * grid).coerceIn(range.start, range.endInclusive) },
+            valueRange = range, steps = steps, onValueChangeFinished = { held = false; set(v) },
+        )
     }
+    if (typing) NumberPad(title, v * k, range.start * k, range.endInclusive * k, percent, { x -> v = (x / k).coerceIn(range.start, range.endInclusive); set(v); typings++ }) { typing = false }
 }
 
 @Composable

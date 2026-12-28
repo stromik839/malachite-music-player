@@ -1,5 +1,6 @@
 package app.malachite.player.widget
 
+import kotlinx.coroutines.asCoroutineDispatcher
 import app.malachite.core.i18n.tr
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -311,6 +312,22 @@ object WidgetUpdater {
         drainSoon(app)
     }
 
+    /** The widget of the example in the settings: it stands on no home screen that could be asked for its size. */
+    private const val EXAMPLE = Int.MIN_VALUE
+    @Volatile private var exampleDp = 340 to 320
+    private val exampleWork by lazy { io.asCoroutineDispatcher() }
+
+    /** The widget as it would look now at [w]×[h] dp. Called on the main thread (the player is asked there). */
+    suspend fun example(context: Context, w: Int, h: Int): RemoteViews? {
+        val app = context.applicationContext
+        val snap = snapshot()
+        return kotlinx.coroutines.withContext(exampleWork) {
+            exampleDp = w to h
+            prepareAssets(app, snap.path)
+            runCatching { build(app, AppWidgetManager.getInstance(app), EXAMPLE, snap) }.onFailure { AppLog.e("widget", "Пример виджета не нарисовался", it) }.getOrNull()
+        }
+    }
+
     private fun drainSoon(app: Context) {
         if (drainWaiting.compareAndSet(false, true)) io.execute { drain(app) }
     }
@@ -529,6 +546,7 @@ object WidgetUpdater {
      * the portrait placement, the wide width with the low height the landscape one.
      */
     private fun dimsOf(manager: AppWidgetManager, id: Int): Pair<Int, Int> {
+        if (id == EXAMPLE) return exampleDp
         val o = manager.getAppWidgetOptions(id)
         val landscape = MalachiteApp.instance.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val w = o.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)

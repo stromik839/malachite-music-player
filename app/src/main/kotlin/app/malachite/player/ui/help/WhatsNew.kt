@@ -24,7 +24,7 @@ import app.malachite.player.ui.components.AlertDialog
  */
 object WhatsNew {
     /** Raised whenever the list below changes: the window is shown once more after such an update. */
-    const val ID = 22
+    const val ID = 23
 
     class Item(val title: String, val text: String, val open: ((Navigator) -> Unit)? = null, val openLabel: String = "")
 
@@ -39,6 +39,11 @@ object WhatsNew {
     }
 
     fun items(): List<Item> = listOf(
+        Item(
+            tr("Ползунки живые"),
+            tr("Значение меняется, пока ведёте пальцем, и сразу видно, что выходит: у визуализатора, текста песни, оформления и виджета вверху страницы стоит живой пример. Стрелка у числа возвращает один этот ползунок. Нажмите на само число — откроются цифры, можно ввести точно, хоть 24.13."),
+            { it.push(Screen.SettingsVisualizer) }, tr("К визуализатору"),
+        ),
         Item(
             tr("Плеер в окне любого размера"),
             tr("Половина экрана, маленькое плавающее окно, телефон на боку, планшет: экран песни, списки, меню и вопросы складываются под то место, что есть. Лишнее уходит, нужное остаётся на виду. В совсем крошечном окне всё просто мельче."),

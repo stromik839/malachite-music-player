@@ -721,9 +721,12 @@ class SettingsRepository(private val context: Context) {
         return AppSettings()
     }
 
+    /** A slider changes them many times a second while it is held: the file is written this long after the first change. */
+    private val SAVE_AFTER_MS = 300L
+
     /** The settings still to be written (only the newest: those in between are never needed). */
     private val unsaved = java.util.concurrent.atomic.AtomicReference<AppSettings?>(null)
-    private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+    private val writer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "malachite-settings").apply { isDaemon = true }
     }
 
@@ -737,7 +740,7 @@ class SettingsRepository(private val context: Context) {
         val n = f(_state.value)
         if (n == _state.value) return
         _state.value = n
-        if (unsaved.getAndSet(n) == null) writer.execute(::writeUnsaved)
+        if (unsaved.getAndSet(n) == null) writer.schedule(::writeUnsaved, SAVE_AFTER_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
     private fun writeUnsaved() {

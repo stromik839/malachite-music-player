@@ -79,7 +79,7 @@ private fun Head(text: String) = Text(text, style = MaterialTheme.typography.tit
 /** The lines of the song in the visualizer's place. */
 @Composable
 private fun LineRows(s: AppSettings, up: Change) {
-    SliderRow(tr("Размер строк"), s.visualizerLyricsSize, 0.5f..2.5f, { percent(it) }) { v -> up { it.copy(visualizerLyricsSize = kotlin.math.round(v * 20) / 20f) } }
+    SliderRow(tr("Размер строк"), s.visualizerLyricsSize, 0.5f..2.5f, { percent(it) }, default = DEFAULTS.visualizerLyricsSize) { v -> up { it.copy(visualizerLyricsSize = v) } }
     Text(tr("Как приходят строки"), style = MaterialTheme.typography.bodyLarge)
     Chips {
         LyricsCome.entries.forEach { c -> FilterChip(s.visualizerLyricsCome == c, { up { it.copy(visualizerLyricsCome = c) } }, label = { Text(c.title) }) }
@@ -92,8 +92,7 @@ private fun LineRows(s: AppSettings, up: Change) {
 
 @Composable
 private fun HeightRow(s: AppSettings, up: Change, highest: Float = 192f) = SliderRow(
-    tr("Высота"), s.visualizerHeightDp.toFloat().coerceAtMost(highest), 64f..highest, { tr("${it.toInt()} dp") }, steps = ((highest - 64f) / 16f).toInt() - 1,
-) { v -> up { it.copy(visualizerHeightDp = kotlin.math.round(v).toInt()) } }
+    tr("Высота"), s.visualizerHeightDp.toFloat().coerceAtMost(highest), 64f..highest, { tr("${it.toInt()} dp") }, steps = ((highest - 64f) / 16f).toInt() - 1, default = DEFAULTS.visualizerHeightDp.toFloat().coerceAtMost(highest)) { v -> up { it.copy(visualizerHeightDp = kotlin.math.round(v).toInt()) } }
 
 /** What can be set for [style]. */
 @Composable
@@ -109,18 +108,17 @@ private fun LookRows(style: VisualizerStyle, s: AppSettings, up: Change, height:
                 VisualizerReact.BALANCED -> tr("И начала звуков, и то, что тянется")
             },
         )
-        SliderRow(tr("Чувствительность"), s.visualizerSensitivity, 0.5f..2f, { percent(it) }) { v -> up { it.copy(visualizerSensitivity = kotlin.math.round(v * 20) / 20f) } }
+        SliderRow(tr("Чувствительность"), s.visualizerSensitivity, 0.5f..2f, { percent(it) }, default = DEFAULTS.visualizerSensitivity) { v -> up { it.copy(visualizerSensitivity = v) } }
         SliderRow(
             tr("Скорость падения"), s.visualizerFall, 0.4f..2.5f,
-            { v -> when { v < 0.8f -> tr("медленно"); v > 1.4f -> tr("быстро"); else -> tr("обычно") } },
-        ) { v -> up { it.copy(visualizerFall = kotlin.math.round(v * 10) / 10f) } }
+            { v -> when { v < 0.8f -> tr("медленно"); v > 1.4f -> tr("быстро"); else -> tr("обычно") } }, default = DEFAULTS.visualizerFall) { v -> up { it.copy(visualizerFall = v) } }
         Head(tr("Расположение"))
         Chips { VisualizerOrder.entries.forEach { o -> FilterChip(s.visualizerOrder == o, { up { it.copy(visualizerOrder = o) } }, label = { Text(if (style.round) o.round else o.title) }) } }
         if (s.visualizerOrder.name.startsWith("STRONG")) Hint(tr("Полосы стоят не по частоте, а по силе звука в эту секунду: от самой сильной к самой слабой"))
     }
     // the rays around the cover have no place of their own under it
     if (height && style != VisualizerStyle.RING) HeightRow(s, up)
-    SliderRow(tr("Появление и исчезание"), s.visualizerFadeMs / 1000f, 0.1f..3f, { tr("%.1f с").format(it) }) { v -> up { it.copy(visualizerFadeMs = (v * 1000).toInt()) } }
+    SliderRow(tr("Появление и исчезание"), s.visualizerFadeMs / 1000f, 0.1f..3f, { tr("%.1f с").format(it) }, default = DEFAULTS.visualizerFadeMs / 1000f) { v -> up { it.copy(visualizerFadeMs = (v * 1000).toInt()) } }
     if (style.ofBands) FlareRows(s, up)
 }
 
@@ -132,7 +130,7 @@ private fun FlareRows(s: AppSettings, up: Change) {
         tr("Когда звук доходит до самого сильного места песни, цвета становятся ярче и насыщеннее, а визуализатор чуть больше"),
     ) { v -> up { it.copy(visualizerFlare = v) } }
     if (!s.visualizerFlare) return
-    SliderRow(tr("Сила вспышки"), s.visualizerFlareStrength, 0.3f..2.5f, { percent(it) }) { v -> up { it.copy(visualizerFlareStrength = kotlin.math.round(v * 10) / 10f) } }
+    SliderRow(tr("Сила вспышки"), s.visualizerFlareStrength, 0.3f..2.5f, { percent(it) }, default = DEFAULTS.visualizerFlareStrength) { v -> up { it.copy(visualizerFlareStrength = v) } }
     Text(tr("Цвет на вспышке"), style = MaterialTheme.typography.bodyLarge)
     // colours that go round by themselves have no opposite one: there it only gets brighter
     val turns = s.shimmerVisualizer.turns
@@ -146,18 +144,17 @@ private fun FlareRows(s: AppSettings, up: Change) {
     }
     SliderRow(
         tr("Как часто"), s.visualizerFlareRarity, 0f..1f,
-        { v -> when { v < 0.3f -> tr("часто"); v > 0.75f -> tr("только самое громкое"); else -> tr("на всплесках") } },
-    ) { v -> up { it.copy(visualizerFlareRarity = kotlin.math.round(v * 20) / 20f) } }
-    SliderRow(tr("Как быстро гаснет"), s.visualizerFlareFade, 0.3f..3f, { percent(it) }) { v -> up { it.copy(visualizerFlareFade = kotlin.math.round(v * 10) / 10f) } }
+        { v -> when { v < 0.3f -> tr("часто"); v > 0.75f -> tr("только самое громкое"); else -> tr("на всплесках") } }, default = DEFAULTS.visualizerFlareRarity) { v -> up { it.copy(visualizerFlareRarity = v) } }
+    SliderRow(tr("Как быстро гаснет"), s.visualizerFlareFade, 0.3f..3f, { percent(it) }, default = DEFAULTS.visualizerFlareFade) { v -> up { it.copy(visualizerFlareFade = v) } }
     SwitchRow(tr("Увеличение"), s.visualizerFlareScale) { v -> up { it.copy(visualizerFlareScale = v) } }
     // (the phone's graphics can do it from Android 12 on)
     val glows = android.os.Build.VERSION.SDK_INT >= 31
     if (glows) SwitchRow(tr("Свечение"), s.visualizerFlareGlow, tr("Мягкий свет вокруг визуализатора")) { v -> up { it.copy(visualizerFlareGlow = v) } }
-    if (glows && s.visualizerFlareGlow) SliderRow(tr("Сила свечения"), s.visualizerGlowAmount, 0.1f..2f, { percent(it) }) { v -> up { it.copy(visualizerGlowAmount = kotlin.math.round(v * 10) / 10f) } }
+    if (glows && s.visualizerFlareGlow) SliderRow(tr("Сила свечения"), s.visualizerGlowAmount, 0.1f..2f, { percent(it) }, default = DEFAULTS.visualizerGlowAmount) { v -> up { it.copy(visualizerGlowAmount = v) } }
     SwitchRow(tr("Встряска"), s.visualizerFlareShake, tr("Визуализатор чуть дрожит на самых сильных ударах")) { v -> up { it.copy(visualizerFlareShake = v) } }
     if (s.visualizerFlareShake) {
-        SliderRow(tr("Сила встряски"), s.visualizerShakeAmount, 0.1f..2f, { percent(it) }) { v -> up { it.copy(visualizerShakeAmount = kotlin.math.round(v * 10) / 10f) } }
-        SliderRow(tr("Скорость встряски"), s.visualizerShakeSpeed, 0.1f..2f, { percent(it) }) { v -> up { it.copy(visualizerShakeSpeed = kotlin.math.round(v * 10) / 10f) } }
+        SliderRow(tr("Сила встряски"), s.visualizerShakeAmount, 0.1f..2f, { percent(it) }, default = DEFAULTS.visualizerShakeAmount) { v -> up { it.copy(visualizerShakeAmount = v) } }
+        SliderRow(tr("Скорость встряски"), s.visualizerShakeSpeed, 0.1f..2f, { percent(it) }, default = DEFAULTS.visualizerShakeSpeed) { v -> up { it.copy(visualizerShakeSpeed = v) } }
     }
 }
 
@@ -166,8 +163,8 @@ private fun FlareRows(s: AppSettings, up: Change) {
 private fun TuneRows(style: VisualizerStyle, s: AppSettings, up: Change) {
     val t = s.visualizerTune
     fun put(f: (VisualizerTune) -> VisualizerTune) = up { it.copy(visualizerTune = f(it.visualizerTune)) }
-    @Composable fun row(name: String, v: Float, about: String? = null, range: ClosedFloatingPointRange<Float> = 0f..1f, label: (Float) -> String = { percent(it) }, set: (VisualizerTune, Float) -> VisualizerTune) {
-        SliderRow(name, v, range, label) { x -> put { set(it, kotlin.math.round(x * 50) / 50f) } }
+    @Composable fun row(name: String, of: (VisualizerTune) -> Float, about: String? = null, range: ClosedFloatingPointRange<Float> = 0f..1f, label: (Float) -> String = { percent(it) }, set: (VisualizerTune, Float) -> VisualizerTune) {
+        SliderRow(name, of(t), range, label, default = of(VisualizerTune())) { x -> put { set(it, x) } }
         if (about != null) Hint(about)
     }
     val scope = style == VisualizerStyle.SCOPE
@@ -182,23 +179,23 @@ private fun TuneRows(style: VisualizerStyle, s: AppSettings, up: Change) {
         }
     }
     if (scope) {
-        row(tr("Плавность линии"), t.scopeSmooth, tr("Больше — остаются только медленные волны, шипов нет в любой песне. Меньше — видно каждый звук")) { x, v -> x.copy(scopeSmooth = v) }
-        row(tr("Крупность волны"), t.scopeZoom) { x, v -> x.copy(scopeZoom = v) }
-        row(tr("Быстрота линии"), t.scopeSpeed, range = 0.06f..0.98f) { x, v -> x.copy(scopeSpeed = v) }
-        row(tr("Размах"), t.scopeSize, range = 0.2f..1.6f) { x, v -> x.copy(scopeSize = v) }
-        row(tr("Толщина линии"), t.scopeWidth, range = 0.6f..10f, label = { tr("%.1f dp").format(it) }) { x, v -> x.copy(scopeWidth = v) }
-        row(tr("Сужение к краям"), t.scopeEdges) { x, v -> x.copy(scopeEdges = v) }
-        row(tr("Свечение линии"), t.scopeGlow, range = 0f..2f) { x, v -> x.copy(scopeGlow = v) }
-        row(tr("Заливка под линией"), t.scopeFill) { x, v -> x.copy(scopeFill = v) }
-        row(tr("След за линией"), t.scopeTrail) { x, v -> x.copy(scopeTrail = v) }
+        row(tr("Плавность линии"), { it.scopeSmooth }, tr("Больше — остаются только медленные волны, шипов нет в любой песне. Меньше — видно каждый звук")) { x, v -> x.copy(scopeSmooth = v) }
+        row(tr("Крупность волны"), { it.scopeZoom }) { x, v -> x.copy(scopeZoom = v) }
+        row(tr("Быстрота линии"), { it.scopeSpeed }, range = 0.06f..0.98f) { x, v -> x.copy(scopeSpeed = v) }
+        row(tr("Размах"), { it.scopeSize }, range = 0.2f..1.6f) { x, v -> x.copy(scopeSize = v) }
+        row(tr("Толщина линии"), { it.scopeWidth }, range = 0.6f..10f, label = { tr("%.1f dp").format(it) }) { x, v -> x.copy(scopeWidth = v) }
+        row(tr("Сужение к краям"), { it.scopeEdges }) { x, v -> x.copy(scopeEdges = v) }
+        row(tr("Свечение линии"), { it.scopeGlow }, range = 0f..2f) { x, v -> x.copy(scopeGlow = v) }
+        row(tr("Заливка под линией"), { it.scopeFill }) { x, v -> x.copy(scopeFill = v) }
+        row(tr("След за линией"), { it.scopeTrail }) { x, v -> x.copy(scopeTrail = v) }
         SwitchRow(tr("Отражение"), t.scopeMirror, tr("Вторая такая же линия навстречу первой")) { v -> put { it.copy(scopeMirror = v) } }
         SwitchRow(tr("Поднимать тихие песни"), t.scopeAuto, tr("Волна всегда занимает всю высоту, как бы тихо ни играла песня")) { v -> put { it.copy(scopeAuto = v) } }
     } else {
-        row(tr("Плавность формы"), t.smooth, tr("Больше — один ровный холм. Меньше — каждая полоса сама по себе")) { x, v -> x.copy(smooth = v) }
-        row(tr("Резкость прыжка"), t.rise) { x, v -> x.copy(rise = v) }
-        row(tr("Упругость"), t.spring, tr("Полосы качаются после прыжка, каждая в своём ритме")) { x, v -> x.copy(spring = v) }
-        row(tr("Волна от сильной полосы"), t.lag, tr("Дальние полосы подхватывают прыжок чуть позже")) { x, v -> x.copy(lag = v) }
-        if (s.visualizerOrder.name.startsWith("STRONG")) row(tr("Общее дыхание"), t.breathe, tr("Насколько вся картинка поднимается и опадает разом"), range = 0f..0.9f) { x, v -> x.copy(breathe = v) }
+        row(tr("Плавность формы"), { it.smooth }, tr("Больше — один ровный холм. Меньше — каждая полоса сама по себе")) { x, v -> x.copy(smooth = v) }
+        row(tr("Резкость прыжка"), { it.rise }) { x, v -> x.copy(rise = v) }
+        row(tr("Упругость"), { it.spring }, tr("Полосы качаются после прыжка, каждая в своём ритме")) { x, v -> x.copy(spring = v) }
+        row(tr("Волна от сильной полосы"), { it.lag }, tr("Дальние полосы подхватывают прыжок чуть позже")) { x, v -> x.copy(lag = v) }
+        if (s.visualizerOrder.name.startsWith("STRONG")) row(tr("Общее дыхание"), { it.breathe }, tr("Насколько вся картинка поднимается и опадает разом"), range = 0f..0.9f) { x, v -> x.copy(breathe = v) }
     }
 }
 
@@ -208,17 +205,19 @@ fun VisualizerScreen() {
     val g = app.malachite.player.MalachiteApp.graph
     val s by g.settings.state.collectAsState()
     val st by g.player.state.collectAsState()
-    val style = if (s.visualizerStyle == VisualizerStyle.LYRICS) s.visualizerInstead else s.visualizerStyle
-    androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
-        if (s.visualizer) androidx.compose.foundation.layout.Box(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp).height(if (style.round) 190.dp else 130.dp)
-                .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer),
-            contentAlignment = androidx.compose.ui.Alignment.Center,
-        ) {
-            app.malachite.player.ui.nowplaying.OwnVisualizer(style, s, Modifier.fillMaxSize().padding(10.dp))
-            if (!st.isPlaying) Text(tr("Включите песню — пример пойдёт вместе с ней"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    // the lines of the song have a visualizer beside them, for the songs without words: both are set here
+    val lines = s.visualizerStyle == VisualizerStyle.LYRICS
+    val style = if (lines) s.visualizerInstead else s.visualizerStyle
+    WithExample(if (lines) 230.dp else if (style.round) 190.dp else 130.dp, shown = s.visualizer, example = {
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().padding(10.dp)) {
+            if (lines) androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxWidth()) { app.malachite.player.ui.nowplaying.LyricsExample(small = true) }
+            androidx.compose.foundation.layout.Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                app.malachite.player.ui.nowplaying.OwnVisualizer(style, s, Modifier.fillMaxSize())
+                if (!st.isPlaying) Text(tr("Включите песню — пример пойдёт вместе с ней"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
-        androidx.compose.foundation.layout.Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp)) {
+    }) {
+        androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
             VisualizerGroup(s) { f -> g.settings.update(f) }
         }
     }

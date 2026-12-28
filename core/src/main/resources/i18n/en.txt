@@ -7086,3 +7086,21 @@ Play a song: the example goes along with it
 
 Настроить с живым примером
 Tune with a live example
+
+От {} до {}
+From {} to {}
+
+Вернуть как было
+Back to what it was
+
+Эта строка отмечена как любимая
+This line is marked as a favourite
+
+Меняйте настройки — всё видно сразу
+Change the settings and see it at once
+
+Ползунки живые
+Sliders are live
+
+Значение меняется, пока ведёте пальцем, и сразу видно, что выходит: у визуализатора, текста песни, оформления и виджета вверху страницы стоит живой пример. Стрелка у числа возвращает один этот ползунок. Нажмите на само число — откроются цифры, можно ввести точно, хоть 24.13.
+The value changes while your finger moves, and you see the result at once: the visualizer, the lyrics, the appearance and the widget have a live example at the top of the page. The arrow by the number brings back that one slider. Tap the number itself for a keypad and type it exactly, even 24.13.

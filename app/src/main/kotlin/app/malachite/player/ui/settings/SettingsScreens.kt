@@ -1,5 +1,8 @@
 package app.malachite.player.ui.settings
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
 import app.malachite.player.ui.components.Buttons
 import app.malachite.player.ui.components.Chips
 import androidx.compose.material.icons.filled.Palette
@@ -153,7 +156,7 @@ fun SettingsScreen() {
 // ---------------------------------------------------------------------- appearance
 
 @Composable
-fun SettingsAppearanceScreen() {
+private fun AppearanceSettings() {
     val g = MalachiteApp.graph
     val nav = LocalNavigator.current
     val s by g.settings.state.collectAsState()
@@ -316,7 +319,7 @@ fun SettingsAppearanceScreen() {
             } else {
                 FontChips(s.menuFont, s.menuFontFile, "menu") { f, file -> up { it.copy(menuFont = f, menuFontFile = file ?: it.menuFontFile) } }
             }
-            SliderRow(tr("Размер текста меню"), s.fontScale, 0.8f..1.4f, { "%.0f%%".format(it * 100) }) { v -> up { it.copy(fontScale = v) } }
+            SliderRow(tr("Размер текста меню"), s.fontScale, 0.8f..1.4f, { "%.0f%%".format(it * 100) }, default = DEFAULTS.fontScale) { v -> up { it.copy(fontScale = v) } }
         }
         Group(tr("Текст песни")) {
             NavRow(tr("Шрифт и вид текста песни"), tr("Всё о тексте песни — в разделе «Тексты песен»")) { nav.push(Screen.SettingsLyrics) }
@@ -364,7 +367,7 @@ fun SyncedLyricsLook(s: app.malachite.player.data.AppSettings, up: ((app.malachi
                 app.malachite.player.data.PauseNoteMode.OFF -> tr("Проигрыши никак не отмечены.")
             },
         )
-        SliderRow(tr("Яркость остальных строк"), s.lyricsInactiveAlpha, 0.15f..0.9f, { "%.0f%%".format(it * 100) }) { v -> up { it.copy(lyricsInactiveAlpha = v) } }
+        SliderRow(tr("Яркость остальных строк"), s.lyricsInactiveAlpha, 0.15f..0.9f, { "%.0f%%".format(it * 100) }, default = DEFAULTS.lyricsInactiveAlpha) { v -> up { it.copy(lyricsInactiveAlpha = v) } }
         ColorSetting(tr("Цвет спетых слов (по умолчанию — акцент)"), s.lyricsSungColor) { c -> up { it.copy(lyricsSungColor = c) } }
         // (a line lit up as a whole has the colour of the sung words at once)
         if (s.lyricsWordFill != app.malachite.player.data.WordFill.LINE) ColorSetting(tr("Цвет текущей строки (по умолчанию — цвет текста)"), s.lyricsActiveColor) { c -> up { it.copy(lyricsActiveColor = c) } }
@@ -375,7 +378,7 @@ fun SyncedLyricsLook(s: app.malachite.player.data.AppSettings, up: ((app.malachi
             app.malachite.player.data.LineMarkStyle.entries.forEach { m -> FilterChip(s.lineMarkStyle == m, { up { it.copy(lineMarkStyle = m) } }, label = { Text(m.title) }) }
         }
         if (s.lineMarkStyle != app.malachite.player.data.LineMarkStyle.MARKER) {
-            SliderRow(tr("Толщина линии"), s.lineMarkThickness, 1f..8f, { tr("${it.toInt()} dp") }, steps = 6) { v -> up { it.copy(lineMarkThickness = v) } }
+            SliderRow(tr("Толщина линии"), s.lineMarkThickness, 1f..8f, { tr("${it.toInt()} dp") }, steps = 6, default = DEFAULTS.lineMarkThickness) { v -> up { it.copy(lineMarkThickness = v) } }
         }
         ColorSetting(tr("Цвет отметки (по умолчанию — акцент)"), s.lineMarkColor) { c -> up { it.copy(lineMarkColor = c) } }
     }
@@ -390,7 +393,7 @@ fun SettingsMenuScreen() {
         Group(tr("Положение панели вкладок")) {
             NavPosition.entries.forEach { p -> RadioRow(p.title, s.navPosition, p) { v -> up { it.copy(navPosition = v) } } }
             SwitchRow(tr("Подписи под значками"), s.showTabLabels) { v -> up { it.copy(showTabLabels = v) } }
-            if (s.showTabLabels) SliderRow(tr("Размер подписей"), s.tabLabelScale, 0.6f..1.2f, { "%d %%".format((it * 100).toInt()) }) { v -> up { it.copy(tabLabelScale = v) } }
+            if (s.showTabLabels) SliderRow(tr("Размер подписей"), s.tabLabelScale, 0.6f..1.2f, { "%d %%".format((it * 100).toInt()) }, default = DEFAULTS.tabLabelScale) { v -> up { it.copy(tabLabelScale = v) } }
             SwitchRow(
                 tr("Компактная панель"), s.navCompact,
                 tr("Панель снизу или сверху — небольшим закруглённым островком, а не полосой от края до края"),
@@ -427,7 +430,7 @@ fun SettingsMenuScreen() {
                     ).forEach { (j, label) -> FilterChip(s.tabJelly == j, { up { it.copy(tabJelly = j) } }, label = { Text(label) }) }
                 }
                 if (s.tabJelly != app.malachite.player.data.JellyStyle.OFF) {
-                    SliderRow(tr("Сила желе"), s.tabJellyStrength, 0.2f..2.5f, { tr("%d %%").format((it * 100).toInt()) }) { v -> up { it.copy(tabJellyStrength = (v * 10).toInt() / 10f) } }
+                    SliderRow(tr("Сила желе"), s.tabJellyStrength, 0.2f..2.5f, { tr("%d %%").format((it * 100).toInt()) }, default = DEFAULTS.tabJellyStrength) { v -> up { it.copy(tabJellyStrength = v) } }
                     SwitchRow(tr("Панель тоже пружинит"), s.tabPanelGives, tr("Когда таблетку тянут за край или быстро ведут, сама панель чуть поддаётся и возвращается")) { v -> up { it.copy(tabPanelGives = v) } }
                 }
             }
@@ -457,25 +460,26 @@ fun SettingsMenuScreen() {
                 }
             }
         }
-        PartEditor(tr("Панель вкладок"), s.navStyle) { v -> up { it.copy(navStyle = v) } }
-        PartEditor(tr("Мини-плеер"), s.miniPlayerStyle) { v -> up { it.copy(miniPlayerStyle = v) } }
-        PartEditor(tr("Верхняя строка"), s.topBarStyle) { v -> up { it.copy(topBarStyle = v) } }
+        PartEditor(tr("Панель вкладок"), s.navStyle, DEFAULTS.navStyle) { v -> up { it.copy(navStyle = v) } }
+        PartEditor(tr("Мини-плеер"), s.miniPlayerStyle, DEFAULTS.miniPlayerStyle) { v -> up { it.copy(miniPlayerStyle = v) } }
+        PartEditor(tr("Верхняя строка"), s.topBarStyle, DEFAULTS.topBarStyle) { v -> up { it.copy(topBarStyle = v) } }
         if (Tab.ALBUMS in s.tabs) Group(tr("Альбомы")) {
-            SliderRow(tr("Колонок в сетке"), s.albumGridColumns.toFloat(), 1f..4f, { it.toInt().toString() }, steps = 2) { v -> up { it.copy(albumGridColumns = v.toInt()) } }
+            SliderRow(tr("Колонок в сетке"), s.albumGridColumns.toFloat(), 1f..4f, { it.toInt().toString() }, steps = 2, default = DEFAULTS.albumGridColumns.toFloat()) { v -> up { it.copy(albumGridColumns = v.toInt()) } }
+            AlbumsExample(s.albumGridColumns.coerceIn(1, 4))
         }
     }
 }
 
 @Composable
-private fun PartEditor(title: String, style: PartStyle, onChange: (PartStyle) -> Unit) {
+private fun PartEditor(title: String, style: PartStyle, usual: PartStyle, onChange: (PartStyle) -> Unit) {
     val all by MalachiteApp.graph.settings.state.collectAsState()
     Group(title) {
         // (with the cover's colours or the frosted glass everywhere the parts have none of their own)
         if (!all.coverColorsEverywhere) ColorSetting(tr("Цвет"), style.color) { c -> onChange(style.copy(color = c)) }
         // through a frosted panel the cover has to be seen: more than this it never covers
         val most = if (all.blur) 0.5f else if (style.blur) 0.72f else 1f
-        SliderRow(tr("Непрозрачность"), style.alpha.coerceAtMost(most), 0f..most, { "%.0f%%".format(it * 100) }) { v -> onChange(style.copy(alpha = v)) }
-        SliderRow(tr("Размер"), style.scale, 0.7f..1.6f, { "%.0f%%".format(it * 100) }) { v -> onChange(style.copy(scale = v)) }
+        SliderRow(tr("Непрозрачность"), style.alpha.coerceAtMost(most), 0f..most, { "%.0f%%".format(it * 100) }, default = usual.alpha.coerceAtMost(most)) { v -> onChange(style.copy(alpha = v)) }
+        SliderRow(tr("Размер"), style.scale, 0.7f..1.6f, { "%.0f%%".format(it * 100) }, default = usual.scale) { v -> onChange(style.copy(scale = v)) }
         if (!all.blur) SwitchRow(tr("Размытие (обложка за панелью)"), style.blur, tr("Матовое стекло из обложки текущей песни")) { v -> onChange(style.copy(blur = v)) }
     }
 }
@@ -538,7 +542,7 @@ fun SettingsLibraryScreen() {
             msg?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         }
         Group(tr("Новые песни на устройстве")) {
-            SliderRow(tr("Проверять каждые"), s.scanIntervalMin.toFloat(), 1f..120f, { tr("${it.toInt()} мин") }) { v ->
+            SliderRow(tr("Проверять каждые"), s.scanIntervalMin.toFloat(), 1f..120f, { tr("${it.toInt()} мин") }, default = DEFAULTS.scanIntervalMin.toFloat(), live = false) { v ->
                 up { it.copy(scanIntervalMin = v.toInt()) }
                 g.scanScheduler.restartTimer(); g.scanScheduler.schedulePeriodic()
             }
@@ -557,7 +561,7 @@ fun SettingsLibraryScreen() {
             last?.let { Hint(tr("Последняя проверка: $it")) }
         }
         Group(tr("Что не считать музыкой")) {
-            SliderRow(tr("Минимальная длительность"), s.importRules.minDurationSec.toFloat(), 0f..180f, { tr("${it.toInt()} с") }) { v ->
+            SliderRow(tr("Минимальная длительность"), s.importRules.minDurationSec.toFloat(), 0f..180f, { tr("${it.toInt()} с") }, default = DEFAULTS.importRules.minDurationSec.toFloat(), live = false) { v ->
                 up { it.copy(importRules = it.importRules.copy(minDurationSec = v.toInt())) }
             }
             Hint(tr("Голосовые сообщения (Telegram, WhatsApp, Viber, VK…), видео, записи звонков и диктофона, рингтоны, будильники и звуки уведомлений не добавляются никогда."))
@@ -608,14 +612,14 @@ fun SettingsLibraryScreen() {
 // ---------------------------------------------------------------------- lyrics
 
 @Composable
-fun SettingsLyricsScreen() {
+private fun LyricsSettings() {
     val g = MalachiteApp.graph
     val s by g.settings.state.collectAsState()
     fun up(f: (app.malachite.player.data.AppSettings) -> app.malachite.player.data.AppSettings) = g.settings.update(f)
     SettingsPage {
         Group(tr("Шрифт текстов песен")) {
             FontChips(s.lyricsFont, s.lyricsFontFile, "lyrics") { f, file -> up { it.copy(lyricsFont = f, lyricsFontFile = file ?: it.lyricsFontFile) } }
-            SliderRow(tr("Размер"), s.lyricsFontSize.toFloat(), 14f..40f, { "${it.toInt()} sp" }) { v -> up { it.copy(lyricsFontSize = v.toInt()) } }
+            SliderRow(tr("Размер"), s.lyricsFontSize.toFloat(), 14f..40f, { "${it.toInt()} sp" }, default = DEFAULTS.lyricsFontSize.toFloat()) { v -> up { it.copy(lyricsFontSize = v.toInt()) } }
             SwitchRow(tr("Жирный текст"), s.lyricsBold) { v -> up { it.copy(lyricsBold = v) } }
         }
         SyncedLyricsLook(s) { f -> up(f) }
@@ -629,7 +633,7 @@ fun SettingsLyricsScreen() {
                     pct < 0 -> tr("выше на ${-pct}%")
                     else -> tr("ниже на ${pct}%")
                 }
-            }) { v -> up { it.copy(lyricsAnchorShift = kotlin.math.round(v) / 100f) } }
+            }, default = DEFAULTS.lyricsAnchorShift * 100f) { v -> up { it.copy(lyricsAnchorShift = v / 100f) } }
             Button(modifier = Modifier.fillMaxWidth(), onClick = {
                 if (g.player.state.value.currentPath != null) {
                     app.malachite.player.ui.nowplaying.LyricsGuide.adjusting = true
@@ -651,23 +655,22 @@ fun SettingsLyricsScreen() {
             SwitchRow(tr("Также вшивать текст в файл песни"), s.lyricsEmbedInFile, tr("Тогда текст увидят и другие плееры")) { v -> up { it.copy(lyricsEmbedInFile = v) } }
         }
         Group(tr("Ручная синхронизация")) {
-            SliderRow(tr("Задержка реакции"), s.syncReactionMs.toFloat(), 0f..400f, { tr("${it.toInt()} мс") }) { v -> up { it.copy(syncReactionMs = v.toInt()) } }
+            SliderRow(tr("Задержка реакции"), s.syncReactionMs.toFloat(), 0f..400f, { tr("${it.toInt()} мс") }, default = DEFAULTS.syncReactionMs.toFloat()) { v -> up { it.copy(syncReactionMs = v.toInt()) } }
             Hint(tr("Вычитается из каждой отметки с поправкой на скорость, с которой вы записывали."))
-            SliderRow(tr("Сохранять незаконченную синхронизацию каждые"), s.syncAutosaveSec.toFloat(), 5f..120f, { tr("${it.toInt()} с") }) { v ->
+            SliderRow(tr("Сохранять незаконченную синхронизацию каждые"), s.syncAutosaveSec.toFloat(), 5f..120f, { tr("${it.toInt()} с") }, default = DEFAULTS.syncAutosaveSec.toFloat()) { v ->
                 up { it.copy(syncAutosaveSec = v.toInt()) }
             }
             Hint(tr("Кроме того, она сохраняется, когда вы уходите с экрана или сворачиваете плеер. Продолжить можно в разделе «Процессы»."))
             SliderRow(
                 tr("Строки «♪» отмечаются сами"), s.syncPauseSec.toFloat(), 0f..15f,
-                { if (it < 1f) tr("нет, нажимать вручную") else tr("через ${it.toInt()} с тишины") }, steps = 14,
-            ) { v -> up { it.copy(syncPauseSec = v.toInt()) } }
+                { if (it < 1f) tr("нет, нажимать вручную") else tr("через ${it.toInt()} с тишины") }, steps = 14, default = DEFAULTS.syncPauseSec.toFloat()) { v -> up { it.copy(syncPauseSec = v.toInt()) } }
             Hint(tr("«♪» — проигрыш без слов. Если после строки вы не нажимаете кнопку столько секунд, «♪» начинается сам с того места, где закончилось пение, и длится до следующего нажатия. Нажали раньше — «♪» пропускается, нажатие идёт следующей строке."))
             Text(tr("Кнопка «Держите, пока поётся»"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-            SliderRow(tr("Ширина"), s.syncButtonWidthDp.toFloat(), 100f..600f, { if (it >= 590f) tr("во всю ширину") else tr("${it.toInt()} dp") }) { v ->
+            SliderRow(tr("Ширина"), s.syncButtonWidthDp.toFloat(), 100f..600f, { if (it >= 590f) tr("во всю ширину") else tr("${it.toInt()} dp") }, default = DEFAULTS.syncButtonWidthDp.toFloat()) { v ->
                 up { it.copy(syncButtonWidthDp = v.toInt()) }
             }
-            SliderRow(tr("Высота"), s.syncButtonHeightDp.toFloat(), 80f..320f, { tr("${it.toInt()} dp") }) { v -> up { it.copy(syncButtonHeightDp = v.toInt()) } }
-            SliderRow(tr("Скругление углов"), s.syncButtonCorner.toFloat(), 0f..50f, { if (it >= 49.5f) tr("полностью круглые") else "${it.toInt()}%" }) { v ->
+            SliderRow(tr("Высота"), s.syncButtonHeightDp.toFloat(), 80f..320f, { tr("${it.toInt()} dp") }, default = DEFAULTS.syncButtonHeightDp.toFloat()) { v -> up { it.copy(syncButtonHeightDp = v.toInt()) } }
+            SliderRow(tr("Скругление углов"), s.syncButtonCorner.toFloat(), 0f..50f, { if (it >= 49.5f) tr("полностью круглые") else "${it.toInt()}%" }, default = DEFAULTS.syncButtonCorner.toFloat()) { v ->
                 up { it.copy(syncButtonCorner = v.toInt()) }
             }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -690,8 +693,8 @@ fun SettingsPlaybackScreen() {
         Group(tr("Скорость и питч по умолчанию")) {
             // a pitch that follows the speed is not set by hand
             fun linked(it: app.malachite.player.data.AppSettings) = if (it.linkPitchToSpeed) it.copy(pitchSemitones = (12 * kotlin.math.log2(it.speed.toDouble())).toFloat().coerceIn(-12f, 12f)) else it
-            SliderRow(tr("Скорость"), s.speed, 0.25f..3f, { "%.2fx".format(it) }) { v -> up { linked(it.copy(speed = v)) }; g.player.restoreSpeed() }
-            if (!s.linkPitchToSpeed) SliderRow(tr("Питч"), s.pitchSemitones, -12f..12f, { tr("%+.1f полутона").format(it) }) { v -> up { it.copy(pitchSemitones = v) }; g.player.restoreSpeed() }
+            SliderRow(tr("Скорость"), s.speed, 0.25f..3f, { "%.2fx".format(it) }, default = DEFAULTS.speed) { v -> up { linked(it.copy(speed = v)) }; g.player.restoreSpeed() }
+            if (!s.linkPitchToSpeed) SliderRow(tr("Питч"), s.pitchSemitones, -12f..12f, { tr("%+.1f полутона").format(it) }, default = DEFAULTS.pitchSemitones) { v -> up { it.copy(pitchSemitones = v) }; g.player.restoreSpeed() }
             SwitchRow(tr("Питч следует за скоростью"), s.linkPitchToSpeed, tr("Как пластинка: быстрее — выше («nightcore»), медленнее — ниже («slowed»)")) { v -> up { linked(it.copy(linkPitchToSpeed = v)) }; g.player.restoreSpeed() }
             SwitchRow(tr("Запоминать скорость/питч для каждой песни"), s.rememberSpeedPerSong) { v -> up { it.copy(rememberSpeedPerSong = v) } }
         }
@@ -704,8 +707,8 @@ fun SettingsPlaybackScreen() {
         Group(tr("Переход между песнями")) {
             SliderRow(
                 tr("Плавный переход"), s.crossfadeSec.toFloat(), 0f..12f,
-                { if (it < 0.5f) tr("выключен") else tr("${it.toInt()} с") }, steps = 11,
-            ) { v -> up { it.copy(crossfadeSec = v.toInt()) } }
+                { if (it < 0.5f) tr("выключен") else tr("${it.toInt()} с") }, steps = 11, default = DEFAULTS.crossfadeSec.toFloat()) { v -> up { it.copy(crossfadeSec = v.toInt()) } }
+            if (s.crossfadeSec > 0) FadeExample(s.crossfadeSec.toFloat())
             Hint(tr("Конец песни затихает, а следующая в это время набирает громкость. Работает для песен на телефоне; онлайн-песни и «Повтор одной» сменяются как обычно."))
         }
         VisualizerEntry(s) { change -> up(change) }
@@ -745,7 +748,7 @@ private fun OnlineCacheRows() {
     SliderRow(
         tr("Хранить прослушанные онлайн-песни"), index.toFloat(), 0f..(steps.size - 1).toFloat(),
         { i -> steps[i.toInt().coerceIn(0, steps.size - 1)].let { mb -> if (mb == 0) tr("не хранить") else if (mb < 1024) tr("до $mb МБ") else tr("до ${mb / 1024} ГБ") } },
-        steps = steps.size - 2,
+        steps = steps.size - 2, default = steps.indexOf(DEFAULTS.onlineCacheMb).toFloat(), live = false, typed = false,
     ) { v -> g.settings.update { it.copy(onlineCacheMb = steps[v.toInt().coerceIn(0, steps.size - 1)]) } }
     Hint(
         tr("Песня, которую дослушали, играет потом и без интернета (раздел «Онлайн» → «Слушали — играют без интернета»). Когда место кончается, первыми уходят те, что давно не слушали. Новый размер — со следующего запуска плеера.") +
@@ -805,7 +808,7 @@ fun EqualizerScreen() {
                 }
             }
             bands.forEachIndexed { i, (hz, level) ->
-                SliderRow(if (hz >= 1000) tr("${hz / 1000} кГц") else tr("$hz Гц"), level.toFloat(), min.toFloat()..max.toFloat(), { tr("%+.1f дБ").format(it / 100f) }) { v ->
+                SliderRow(if (hz >= 1000) tr("${hz / 1000} кГц") else tr("$hz Гц"), level.toFloat(), min.toFloat()..max.toFloat(), { tr("%+.1f дБ").format(it / 100f) }, default = 0f) { v ->
                     AudioEffects.setBand(i, v.toInt()); bands = AudioEffects.bands()
                 }
             }
@@ -817,7 +820,7 @@ fun EqualizerScreen() {
 // ---------------------------------------------------------------------- widgets
 
 @Composable
-fun SettingsWidgetsScreen() {
+private fun WidgetSettingsRows() {
     val g = MalachiteApp.graph
     val s by g.settings.state.collectAsState()
     val context = LocalContext.current
@@ -840,7 +843,7 @@ fun SettingsWidgetsScreen() {
             Hint(tr("Один виджет любого размера: растяните его на рабочем столе. Маленький — обложка и кнопка, средний — кнопки, большой — строки синхронизированного текста, самый большой — ещё и полоса перемотки (нажмите в нужное место)."))
             SwitchRow(tr("Цвета из обложки (как в плеере)"), w.useCoverColors) { v -> up { it.copy(useCoverColors = v) } }
             if (!w.useCoverColors) ColorSetting(tr("Цвет фона"), w.backgroundColor) { c -> up { it.copy(backgroundColor = c) } }
-            SliderRow(tr("Непрозрачность фона"), w.backgroundAlpha, 0f..1f, { "%.0f%%".format(it * 100) }) { v -> up { it.copy(backgroundAlpha = v) } }
+            SliderRow(tr("Непрозрачность фона"), w.backgroundAlpha, 0f..1f, { "%.0f%%".format(it * 100) }, default = DEFAULTS.widget.backgroundAlpha) { v -> up { it.copy(backgroundAlpha = v) } }
             Hint(tr("Цвета виджета берутся из темы приложения (или из обложки, как в плеере); цвет текста подбирается сам."))
             SwitchRow(tr("Показывать обложку"), w.showCover) { v -> up { it.copy(showCover = v) } }
             SwitchRow(tr("Полоса перемотки (самые большие)"), w.showSeekBar) { v -> up { it.copy(showSeekBar = v) } }
@@ -885,7 +888,7 @@ fun SettingsWidgetsScreen() {
                 FontChips(w.font, w.fontFile, "widget") { f, file -> up { it.copy(font = f, fontFile = file ?: it.fontFile) } }
                 if ((w.font == FontChoice.CUSTOM || w.font.res != 0) && !w.exactText) Hint(tr("Этот шрифт виден только при включённом «Точно как в плеере»."))
                 SwitchRow(tr("Жирный текст"), w.bold) { v -> up { it.copy(bold = v) } }
-                SliderRow(tr("Размер строк"), w.textScale, 0.7f..1.4f, { "%.0f%%".format(it * 100) }) { v -> up { it.copy(textScale = v) } }
+                SliderRow(tr("Размер строк"), w.textScale, 0.7f..1.4f, { "%.0f%%".format(it * 100) }, default = DEFAULTS.widget.textScale) { v -> up { it.copy(textScale = v) } }
                 Hint(tr("Строки"))
                 Chips {
                     LyricsAlign.entries.forEach { a -> FilterChip(w.align == a, { up { it.copy(align = a) } }, label = { Text(a.title) }) }
@@ -899,7 +902,7 @@ fun SettingsWidgetsScreen() {
                 }
                 SwitchRow(tr("Плавная смена строки"), w.fade, tr("Старая строка гаснет, новая проявляется")) { v -> up { it.copy(fade = v) } }
                 SwitchRow(tr("Увеличивать текущую строку"), w.scaleActive) { v -> up { it.copy(scaleActive = v) } }
-                SliderRow(tr("Яркость остальных строк"), w.inactiveAlpha, 0.15f..0.9f, { "%.0f%%".format(it * 100) }) { v -> up { it.copy(inactiveAlpha = v) } }
+                SliderRow(tr("Яркость остальных строк"), w.inactiveAlpha, 0.15f..0.9f, { "%.0f%%".format(it * 100) }, default = DEFAULTS.widget.inactiveAlpha) { v -> up { it.copy(inactiveAlpha = v) } }
                 if (w.wordFill || w.accentCurrentLine) ColorSetting(tr("Цвет спетых слов (по умолчанию — акцент)"), w.sungColor) { c -> up { it.copy(sungColor = c) } }
                 ColorSetting(tr("Цвет текущей строки (по умолчанию — цвет текста)"), w.activeColor) { c -> up { it.copy(activeColor = c) } }
                 androidx.compose.material3.OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { up { fromPlayer(it) } }) { Text(tr("Взять вид из плеера")) }
@@ -1154,4 +1157,26 @@ private fun TileGrid(tiles: List<SettingTile>) {
             }
         }
     }
+}
+
+/** The look of the lyrics under the words themselves: every change is seen on them at once. */
+@Composable
+fun SettingsLyricsScreen() = WithExample(170.dp, example = { app.malachite.player.ui.nowplaying.LyricsExample() }) { LyricsSettings() }
+
+/** Colours, letters and shimmer under a small song screen, where all of them meet. */
+@Composable
+fun SettingsAppearanceScreen() {
+    val g = MalachiteApp.graph
+    val st by g.player.state.collectAsState()
+    val s by g.settings.state.collectAsState()
+    // (its rows of letters grow with them)
+    val high = 178.dp + 74.dp * (s.fontScale * androidx.compose.ui.platform.LocalConfiguration.current.fontScale - 1f).coerceAtLeast(0f)
+    WithExample(high, least = high, shown = st.currentPath != null, example = { app.malachite.player.ui.nowplaying.SongExample() }) { AppearanceSettings() }
+}
+
+/** The widget's settings under the widget itself. */
+@Composable
+fun SettingsWidgetsScreen() {
+    val s by MalachiteApp.graph.settings.state.collectAsState()
+    WithExample(236.dp, least = 130.dp, example = { WidgetExample(s.widget) }) { WidgetSettingsRows() }
 }

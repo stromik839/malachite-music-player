@@ -334,6 +334,18 @@ internal fun LyricsLines(
         androidx.compose.runtime.SideEffect {
             if (rendering || small != null) return@SideEffect
             val p = panel ?: return@SideEffect
+            // from a low or a narrow place – a small window, a phone on its side – the video is as on a phone held
+            // upright: a strip as wide and as low as that place would be no video
+            if (heightPx < p.width * 0.8f || p.width < 300 * density.density) {
+                val w = android.content.res.Resources.getSystem().displayMetrics.let { minOf(it.widthPixels, it.heightPixels) }
+                val h = w * 6 / 5
+                val at = h * (0.5f + (LyricsGuide.videoShift() ?: s.lyricsAnchorShift).coerceIn(-0.4f, 0.4f))
+                val half = minOf(at, h - at)
+                app.malachite.player.record.VideoRender.frameInPanel = 0f to h.toFloat()
+                app.malachite.player.record.VideoRender.panelSize = android.util.Size(w, h)
+                app.malachite.player.record.VideoRender.cropInPanel = android.graphics.Rect(0, (at - half).toInt(), w, (at + half).toInt())
+                return@SideEffect
+            }
             // the frame's top is the album line's baseline: the tails of its letters (у, д, р) hang
             // below it, so the video starts a little lower
             val tails = 10 * density.density

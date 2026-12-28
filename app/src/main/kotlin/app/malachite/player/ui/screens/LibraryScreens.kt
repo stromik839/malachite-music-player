@@ -552,7 +552,8 @@ fun AlbumDetailScreen(key: String) {
     }
     TrackList(shown, numbered = true, header = {
         Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            CoverImage(a.cover, size = 220.dp, corner = 18.dp, sizePx = 600)
+            // (in a low window the songs have to be seen too)
+            CoverImage(a.cover, size = minOf(220f, maxOf(96f, androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.3f)).dp, corner = 18.dp, sizePx = 600)
             Spacer(Modifier.size(12.dp))
             FitText(
                 a.title, MaterialTheme.typography.headlineSmall, maxLines = 3, minSize = 15.sp, fontWeight = FontWeight.Bold,

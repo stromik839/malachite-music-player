@@ -302,10 +302,12 @@ fun rememberSettledScheme(
         if (shown[0] === target) return@LaunchedEffect
         val asked = android.os.SystemClock.uptimeMillis()
         while (!ScrollActivity.quietFor(SETTLE_MS)) kotlinx.coroutines.delay(SETTLE_MS / 3)
-        if (covered()) {
-            kotlinx.coroutines.delay(COVERED_MS)
-            while (covered() && moving()) kotlinx.coroutines.withTimeoutOrNull(COVERED_MS) { androidx.compose.runtime.snapshotFlow { covered() }.first { !it } }
+        while (covered()) {
+            // closed – at once; still open after a while – only if nothing moves there now
+            val closed = kotlinx.coroutines.withTimeoutOrNull(COVERED_MS) { androidx.compose.runtime.snapshotFlow { covered() }.first { !it } } != null
+            if (closed || !moving()) break
         }
+        if (shown[0] === target) return@LaunchedEffect
         shown[0] = target
         say(android.os.SystemClock.uptimeMillis() - asked)
         turn++

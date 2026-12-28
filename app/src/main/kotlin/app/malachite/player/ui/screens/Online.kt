@@ -217,7 +217,7 @@ fun OnlineScreen(initialQuery: String = "") {
 
     // Online songs play through the same player as everything else: queue, notification,
     // lock screen, widget. They are just not part of the library until they are downloaded.
-    val player by g.player.state.collectAsState()
+    val player by app.malachite.player.ui.rememberPlayerForPages()
 
     fun search() {
         val q = query.trim()

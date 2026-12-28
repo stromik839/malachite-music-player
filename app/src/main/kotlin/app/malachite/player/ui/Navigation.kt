@@ -2,6 +2,7 @@ package app.malachite.player.ui
 
 import app.malachite.core.i18n.tr
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -179,6 +180,24 @@ fun screenOf(code: String): Screen? {
         "folder" -> Screen.Folder(rest)
         "search" -> Screen.Search
         else -> null
+    }
+}
+
+/**
+ * The player's state for the pages under the song screen. While that covers them they stay with what they showed
+ * last and go on when it is closed: composed for the next song, seen by nobody, they took its frames from the change
+ * of songs everybody looks at.
+ */
+@androidx.compose.runtime.Composable
+fun rememberPlayerForPages(): androidx.compose.runtime.State<app.malachite.player.playback.PlayerUiState> {
+    val nav = LocalNavigator.current
+    val live = app.malachite.player.MalachiteApp.graph.player.state.collectAsState()
+    return androidx.compose.runtime.remember(nav) {
+        var last: app.malachite.player.playback.PlayerUiState? = null
+        androidx.compose.runtime.derivedStateOf {
+            val kept = last
+            if (kept != null && nav.covered) kept else live.value.also { last = it }
+        }
     }
 }
 

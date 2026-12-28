@@ -190,7 +190,7 @@ fun TrackList(
     // Each row follows only its own "playing" and "favourite". The list used to read the whole
     // player state and the whole data: each of the five to eight player events of one "next"
     // composed every row on the screen again (with its menu), and the list stuttered.
-    val playerState = g.player.state.collectAsState()
+    val playerState = app.malachite.player.ui.rememberPlayerForPages()
     val playingPath = remember { androidx.compose.runtime.derivedStateOf { playerState.value.currentPath } }
     val dataState = g.library.data.collectAsState()
     val sel = app.malachite.player.ui.components.rememberSelection("songs")
@@ -799,7 +799,7 @@ fun PlaylistDetailScreen(name: String) {
     val playlists by g.library.playlists.collectAsState()
     val tracks by g.library.tracks.collectAsState()
     // only the song playing (each row follows its own), not every change of the player
-    val playerState = g.player.state.collectAsState()
+    val playerState = app.malachite.player.ui.rememberPlayerForPages()
     val playingPath = remember { androidx.compose.runtime.derivedStateOf { playerState.value.currentPath } }
     val nav = LocalNavigator.current
     val p = playlists.firstOrNull { it.name == name } ?: run { EmptyState(Icons.Filled.QueueMusic, tr("Плейлист не найден"), ""); return }

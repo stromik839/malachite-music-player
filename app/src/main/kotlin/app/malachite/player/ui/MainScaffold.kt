@@ -193,9 +193,12 @@ fun MainScaffold() {
     // only the song playing and whether the player is there: the shell of the app is not composed
     // again at each of the player's events (several at every switch of songs)
     val playerState = graph.player.state.collectAsState()
-    val currentPath by remember { androidx.compose.runtime.derivedStateOf { playerState.value.currentPath } }
+    // (under the open song screen this page stays with the song it had, until there is none at all)
+    val shownState = rememberPlayerForPages()
+    val currentPath by remember { androidx.compose.runtime.derivedStateOf { if (playerState.value.currentPath == null) null else shownState.value.currentPath } }
     val connected by remember { androidx.compose.runtime.derivedStateOf { playerState.value.connected } }
-    val current = currentPath?.let { graph.library.track(it) }
+    // (the song shown here may be deleted meanwhile, while the next one plays)
+    val current = currentPath?.let { graph.library.track(it) ?: playerState.value.currentPath?.let { now -> graph.library.track(now) } }
     // the cover of the song playing, blurred beforehand: the frosted glass of the window and the panels
     val frost = rememberFrost(current, waiting = !connected)
     val heal by graph.healing.state.collectAsState()
@@ -516,11 +519,7 @@ private fun TopBar(style: PartStyle, frost: Bitmap?, height: androidx.compose.ui
 private fun MiniPlayer(style: PartStyle, frost: Bitmap?, animate: Boolean, height: androidx.compose.ui.unit.Dp, /** Whether there is room for «next». */ next: Boolean) {
     val graph = MalachiteApp.graph
     val nav = LocalNavigator.current
-    // under the open song screen it keeps the song it had: its own change of songs, seen by nobody,
-    // ran at the same time as the one everybody looks at
-    val live = graph.player.state.collectAsState()
-    val kept = remember { arrayOf(live.value) }
-    val st = if (nav.covered) kept[0] else live.value.also { kept[0] = it }
+    val st by rememberPlayerForPages()
     val t = st.currentPath?.let { graph.library.track(it) } ?: return
     val scale = style.scale.coerceIn(0.7f, 1.6f)
     /** Null for the moment in which the player is in another song than the one shown here. */

@@ -374,7 +374,7 @@ fun NoAlbumScreen() {
     val nav = LocalNavigator.current
     val all by g.library.albums.collectAsState()
     // only the song playing (each tile follows its own), not every change of the player
-    val playerState = g.player.state.collectAsState()
+    val playerState = app.malachite.player.ui.rememberPlayerForPages()
     val playingPath = remember { androidx.compose.runtime.derivedStateOf { playerState.value.currentPath } }
     val songs = remember(all) {
         all.filter { it.hasNoAlbum() }.flatMap { it.tracks }.map { TextFold.strictKey(it.displayTitle) to it }.sortedBy { it.first }.map { it.second }

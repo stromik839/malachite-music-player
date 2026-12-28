@@ -311,7 +311,7 @@ fun SongsScreen() {
                 PlayButtons(sorted)
                 ListViewBar(app.malachite.player.data.ListKind.SONGS, view) {
                     InfoPill(
-                        songsCount(sorted.size) + " • " + formatTime(sorted.sumOf { it.durationMs }) + if (view.filters.isNotEmpty()) tr(" (из ${tracks.size})") else "",
+                        songsCount(sorted.size) + " • " + formatTime(remember(sorted) { sorted.sumOf { it.durationMs } }) + if (view.filters.isNotEmpty()) tr(" (из ${tracks.size})") else "",
                         Icons.Filled.MusicNote,
                     )
                 }

@@ -188,6 +188,12 @@ fun viewIndices(tracks: List<TrackInfo>, view: ListView, data: LibraryData, titl
     val rank = { i: Int -> titleRank?.get(tracks[i].path) ?: i }
     val keys = Keys()
     fun t(i: Int) = tracks[i]
+    /** From the greatest [key] to the least, equal ones as they stand; the key is worked out once for each song, not at every comparison. */
+    fun down(key: (Int) -> Long): List<Int> {
+        val of = LongArray(tracks.size)
+        for (i in list) of[i] = key(i)
+        return list.sortedWith { a, b -> of[b].compareTo(of[a]) }
+    }
     list = when (view.order) {
         Order.TITLE -> if (titleRank == null) list else list.sortedBy(rank)
         Order.ARTIST -> list.sortedWith(compareBy<Int>({ keys[t(it).displayArtist] }, { keys[t(it).album] }, { t(it).disc }, { t(it).track }).thenBy(rank))
@@ -196,14 +202,14 @@ fun viewIndices(tracks: List<TrackInfo>, view: ListView, data: LibraryData, titl
         // songs without a year go to the end either way
         Order.NEWEST -> list.sortedWith(compareBy<Int> { yearOf(t(it).year) == 0 }.thenByDescending { yearOf(t(it).year) }.thenBy(rank))
         Order.OLDEST -> list.sortedWith(compareBy<Int> { yearOf(t(it).year) == 0 }.thenBy { yearOf(t(it).year) }.thenBy(rank))
-        Order.ADDED -> list.sortedByDescending { added(t(it), data) }
-        Order.PLAYS -> list.sortedWith(compareByDescending<Int> { data.user(t(it).path).playCount }.thenBy(rank))
-        Order.LAST_PLAYED -> list.sortedByDescending { data.user(t(it).path).lastPlayed }
-        Order.DURATION -> list.sortedByDescending { t(it).durationMs }
+        Order.ADDED -> down { added(t(it), data) }
+        Order.PLAYS -> down { (data.user(t(it).path).playCount.toLong() shl 32) + (Int.MAX_VALUE - rank(it)) }
+        Order.LAST_PLAYED -> down { data.user(t(it).path).lastPlayed }
+        Order.DURATION -> down { t(it).durationMs }
         else -> list
     }
-    // a stable sort: within the favourites and within the rest the order stays
-    if (view.favoritesFirst) list = list.sortedBy { !data.user(t(it).path).favorite }
+    // within the favourites and within the rest the order stays
+    if (view.favoritesFirst) list = list.partition { data.user(t(it).path).favorite }.let { (hearts, rest) -> hearts + rest }
     return list
 }
 

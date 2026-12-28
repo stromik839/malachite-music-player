@@ -24,7 +24,7 @@ import app.malachite.player.ui.components.AlertDialog
  */
 object WhatsNew {
     /** Raised whenever the list below changes: the window is shown once more after such an update. */
-    const val ID = 21
+    const val ID = 22
 
     class Item(val title: String, val text: String, val open: ((Navigator) -> Unit)? = null, val openLabel: String = "")
 
@@ -39,6 +39,11 @@ object WhatsNew {
     }
 
     fun items(): List<Item> = listOf(
+        Item(
+            tr("Плеер в окне любого размера"),
+            tr("Половина экрана, маленькое плавающее окно, телефон на боку, планшет: экран песни, списки, меню и вопросы складываются под то место, что есть. Лишнее уходит, нужное остаётся на виду. В совсем крошечном окне всё просто мельче."),
+            playerOrSongs(), tr("К песне"),
+        ),
         Item(
             tr("Песни сменяются плавно"),
             tr("Название, альбом и строки текста уезжают, и на их место приезжают новые, сколько раз подряд ни нажми «дальше». Черта лучшего момента едет к своему месту в новой песне, время под полосой добегает вместе с ползунком. Обложка больше не прыгает."),

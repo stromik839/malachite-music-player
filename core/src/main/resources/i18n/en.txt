@@ -6966,3 +6966,9 @@ November
 
 декабрь
 December
+
+Плеер в окне любого размера
+The player in a window of any size
+
+Половина экрана, маленькое плавающее окно, телефон на боку, планшет: экран песни, списки, меню и вопросы складываются под то место, что есть. Лишнее уходит, нужное остаётся на виду. В совсем крошечном окне всё просто мельче.
+Half of the screen, a small floating window, the phone on its side, a tablet: the song screen, the lists, the menus and the questions arrange themselves in the room there is. What is not needed goes, what is stays in sight. In a really tiny window everything is simply smaller.

@@ -115,6 +115,7 @@ import app.malachite.player.ui.settings.SettingsScreen
 import app.malachite.player.ui.settings.SettingsWidgetsScreen
 import app.malachite.player.ui.sync.LyricsSyncScreen
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 fun Tab.icon(): ImageVector = when (this) {
     Tab.SONGS -> Icons.Filled.MusicNote
@@ -307,9 +308,29 @@ fun MainScaffold() {
     // drawn at all (it stays as it was, scroll positions too): the frosted glass and the lists under
     // it were drawn with every frame of the visualizer for nothing.
     val playerShown = remember { androidx.compose.animation.core.MutableTransitionState(false) }
-    playerShown.targetState = nav.playerOpen && current != null
+    val wanted = nav.playerOpen && current != null
+    // Closed after other songs have come on: the page under it goes on to the one playing now while it is still out
+    // of sight, and only then the song screen slides away – over a page that is ready, in the colours of this song.
+    var open by remember { androidx.compose.runtime.mutableStateOf(wanted) }
+    val behind = remember(wanted) {
+        !wanted && androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { shownState.value.currentPath != playerState.value.currentPath }
+    }
+    LaunchedEffect(wanted) {
+        if (behind) repeat(CATCH_UP_FRAMES) { androidx.compose.runtime.withFrameNanos { } }
+        open = wanted
+    }
+    playerShown.targetState = wanted || (open && behind)
     val covered = playerShown.isIdle && playerShown.currentState
-    androidx.compose.runtime.SideEffect { nav.covered = covered }
+    // paused, nothing moves on the song screen: the page under it goes on to the song unnoticed
+    var resting by remember { androidx.compose.runtime.mutableStateOf(false) }
+    LaunchedEffect(covered) {
+        resting = false
+        if (covered) androidx.compose.runtime.snapshotFlow { playerState.value.isPlaying }.collectLatest { playing ->
+            resting = false
+            if (!playing) { delay(REST_MS); resting = true }
+        }
+    }
+    androidx.compose.runtime.SideEffect { nav.covered = covered && wanted && !resting }
     // nor is it there for the phone's accessibility services: while one is on, Compose builds a copy of
     // the whole screen's structure after every change, and the lists under the song screen were half of it
     val hideWhenCovered = Modifier.drawWithContent { if (!covered) drawContent() }
@@ -577,6 +598,12 @@ private fun MiniPlayer(style: PartStyle, frost: Bitmap?, animate: Boolean, heigh
         }
     }
 }
+
+/** How many frames the page under the song screen has to go on to the song playing now before that one slides away. */
+private const val CATCH_UP_FRAMES = 2
+
+/** How long the music is paused before the page under the song screen goes on to its song. */
+private const val REST_MS = 1800L
 
 /** The mini player's line: a move larger than this between two looks is a jump (glided), not the music playing on. */
 private const val MINI_JUMP_MS = 2000L

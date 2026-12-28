@@ -62,6 +62,10 @@ done
 order set --es json '{"visualizerStyle":"RING"}' > /dev/null; order run --ei ms 900 > /dev/null
 look look-RING  "a song changes under the look RING" 0,.1,1,.62    -- --es song "First Song" --ei at 21000 --ei n 45
 order set --es json "$LOOK" > /dev/null
+# the song screen closes after other songs came on, and opens (only to be looked at: its edge runs over everything)
+song "First Song" 21000; song "Second Song" 9000
+look closes     "the song screen closes" 0,0,1,1                   -- --es screen list --ei n 36
+look opens      "and opens" 0,0,1,1                                -- --es screen player --ei n 36
 # the list with the small player (the pill of the tabs at the right runs past quickly)
 order go --es screen list --ei ms 900 > /dev/null; order go --es screen SONGS --ei ms 900 > /dev/null
 look list       "a song changes in the list"                       -- --es song "Second Song" --ei at 9000 --ei n 45

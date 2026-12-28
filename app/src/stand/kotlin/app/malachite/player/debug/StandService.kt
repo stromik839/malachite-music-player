@@ -496,7 +496,7 @@ private class OffUi(svc: StandService, private val host: StandActivity?, private
             val playing = player.currentPath?.let { g.library.track(it) }
             app.malachite.player.ui.theme.coverPick = settings.coverPick
             val scheme = app.malachite.player.ui.theme.rememberSettledScheme(
-                app.malachite.player.ui.theme.rememberCoverScheme(playing, settings.shade(true), settings.coverColorsEverywhere), covered = { nav.covered },
+                app.malachite.player.ui.theme.rememberCoverScheme(playing, settings.shade(true), settings.coverColorsEverywhere), covered = nav.covered,
             )
             MalachiteTheme(settings, scheme) {
                 CompositionLocalProvider(

@@ -2,7 +2,6 @@ package app.malachite.player.ui.theme
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.flow.first
 import android.graphics.Bitmap
 import androidx.compose.animation.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -277,45 +276,31 @@ object ScrollActivity {
 fun rememberSettledScheme(
     target: ColorScheme?,
     /**
-     * The song screen covers what these colours are for. They wait then until it is closed: composing the hidden
-     * page anew took a fifth of the time the cover and the words above it needed to change smoothly, and done a
-     * moment later it was a hiccup of the lines and the visualizer in the middle of the song.
+     * The song screen covers what these colours are for ([app.malachite.player.ui.Navigator.covered]): they wait until
+     * the page under it is wanted again. Composing the hidden page anew took a fifth of the time the cover and the
+     * words above it needed to change smoothly, and done a moment later it was a hiccup in the middle of the song.
      */
-    covered: () -> Boolean = { false },
-    /** Whether something moves on the song screen: while nothing does, the page under it takes its colours unnoticed. */
-    moving: () -> Boolean = { true },
+    covered: Boolean = false,
 ): ColorScheme? {
     // (not a state: the composition itself puts here what it shows)
     val shown = remember { arrayOf(target) }
     var turn by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     @Suppress("UNUSED_EXPRESSION") turn
-    fun say(ms: Long) {
+    fun take(ms: Long) {
+        shown[0] = target
         if (app.malachite.player.data.FrameWatch.isOn) app.malachite.player.data.AppLog.i(
             "theme", "цвета темы сменены" + (if (target == null) " на цвета из настроек" else " на цвета обложки") + "; ждали $ms мс",
         )
     }
-    if (shown[0] !== target && ScrollActivity.quietFor(SETTLE_MS) && !androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { covered() }) {
-        shown[0] = target
-        say(0)
-    }
-    LaunchedEffect(target) {
-        if (shown[0] === target) return@LaunchedEffect
+    if (shown[0] !== target && !covered && ScrollActivity.quietFor(SETTLE_MS)) take(0)
+    LaunchedEffect(target, covered) {
+        if (covered || shown[0] === target) return@LaunchedEffect
         val asked = android.os.SystemClock.uptimeMillis()
         while (!ScrollActivity.quietFor(SETTLE_MS)) kotlinx.coroutines.delay(SETTLE_MS / 3)
-        while (covered()) {
-            // closed – at once; still open after a while – only if nothing moves there now
-            val closed = kotlinx.coroutines.withTimeoutOrNull(COVERED_MS) { androidx.compose.runtime.snapshotFlow { covered() }.first { !it } } != null
-            if (closed || !moving()) break
-        }
-        if (shown[0] === target) return@LaunchedEffect
-        shown[0] = target
-        say(android.os.SystemClock.uptimeMillis() - asked)
+        take(android.os.SystemClock.uptimeMillis() - asked)
         turn++
     }
     return shown[0]
 }
 
 private const val SETTLE_MS = 300L
-
-/** How long after a new song at the least the colours of a page under the song screen wait (see [rememberSettledScheme]). */
-private const val COVERED_MS = 1800L

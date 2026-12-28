@@ -45,8 +45,9 @@ private const val GRAVITY = 1.25e-5f
 private const val PEAK_HOLD_MS = 450f
 private const val PEAK_GRAVITY = 2.5e-6f
 
-/** A bar rises to its height in about this long (ms), so it is there with the sound and does not flicker. */
-private const val RISE_MS = 24f
+/** A bar rises to its height in about this long (ms), at the softest and at the sharpest. */
+private const val SOFTEST_MS = 90f
+private const val SHARPEST_MS = 6.0
 
 /**
  * What makes hills of single bars. Every place leans on its neighbours ([kernel]: the shares of the bar
@@ -123,6 +124,15 @@ private class Motion(val n: Int) {
     val target = FloatArray(n)
     val level = FloatArray(n)
     val peak = FloatArray(n)
+    /** How the bars move and stand (a setting). */
+    var tune = app.malachite.player.data.VisualizerTune()
+    /** The height without the swinging, the swinging itself and its speed; every bar swings in its own time. */
+    private val base = FloatArray(n)
+    private val swing = FloatArray(n)
+    private val swingSpeed = FloatArray(n)
+    private val own = FloatArray(n) { 0.72f + 0.56f * ((it * 0.618034f) % 1f) }
+    /** How far a bar stands from the strongest one (0…1). */
+    private val away = FloatArray(n) { it / (n - 1f) }
     private val even = FloatArray(n)
     private val spread = FloatArray(n)
     private val falling = FloatArray(n)
@@ -145,7 +155,7 @@ private class Motion(val n: Int) {
         if (h.ranks != null) {
             val full = target.sum() / n
             fullest = max(full, fullest * (1f - FORGET_HILL * dt / 1000f))
-            swell = 1f - Hills.SWELL + Hills.SWELL * Math.pow((full / max(fullest, 0.05f)).toDouble(), Hills.SWELL_CURVE).toFloat()
+            swell = 1f - tune.breathe + tune.breathe * Math.pow((full / max(fullest, 0.05f)).toDouble(), Hills.SWELL_CURVE).toFloat()
         }
         var mean = 0f
         for (i in 0 until n) {
@@ -186,7 +196,8 @@ private class Motion(val n: Int) {
                 f *= h.lift
                 d++
             }
-            spread[i] = v
+            // the bar as it sounds by itself, as much of it as is wanted
+            spread[i] = v * tune.smooth + rounded(target[i] * k * 0.8f, 0.85f) * (1f - tune.smooth)
         }
     }
 
@@ -194,16 +205,29 @@ private class Motion(val n: Int) {
     fun step(fresh: Boolean, dt: Float, hills: Hills, gain: Float): Boolean {
         if (fresh) shape(hills, dt, gain) else spread.fill(0f)
         var moving = false
+        val rise = SOFTEST_MS * Math.pow(SHARPEST_MS / SOFTEST_MS.toDouble(), tune.rise.toDouble()).toFloat()
+        hills.ranks?.let { r -> for (k in 0 until n) away[r[k]] = k / (n - 1f) }
         for (i in 0 until n) {
             val t = spread[i]
-            var l = level[i]
+            val was = base[i]
+            var l = was
             if (t >= l) {
-                l += (t - l) * min(1f, dt / RISE_MS)
+                l += (t - l) * min(1f, dt / (rise * (1f + 7f * tune.lag * away[i])))
                 falling[i] = 0f
             } else {
                 falling[i] += GRAVITY * fall * dt
                 l = max(t, l - falling[i] * dt)
                 if (l == t) falling[i] = 0f
+            }
+            base[i] = l
+            // a jump sets the bar swinging, like a thing on a spring
+            if (tune.spring > 0f) {
+                val step = min(dt, 34f)
+                val w = 0.0377f * own[i]
+                swingSpeed[i] += max(0f, l - was) * 0.0125f - (w * w * swing[i] + 0.36f * w * swingSpeed[i]) * step
+                swing[i] += swingSpeed[i] * step
+                if (kotlin.math.abs(swing[i]) < 1e-4f && kotlin.math.abs(swingSpeed[i]) < 1e-6f) { swing[i] = 0f; swingSpeed[i] = 0f }
+                l = (l + swing[i] * tune.spring).coerceIn(0f, 1f)
             }
             var p = peak[i]
             if (l >= p) {
@@ -220,12 +244,13 @@ private class Motion(val n: Int) {
             level[i] = l
             peak[i] = p
         }
-        // each falls by itself, but none may stand higher than the one that is stronger than it
+        // each falls by itself, but none may stand (much) higher than the one that is stronger than it
+        val slack = 0.1f * tune.spring + 0.1f * (1f - tune.smooth)
         val ranks = hills.ranks
         if (ranks != null) for (k in n - 2 downTo 0) {
             val a = ranks[k]
             val b = ranks[k + 1]
-            if (level[b] > level[a]) level[a] = level[b]
+            if (level[b] - slack > level[a]) level[a] = level[b] - slack
             if (peak[b] > peak[a]) peak[a] = peak[b]
         }
         return moving
@@ -273,12 +298,37 @@ private class Scope {
     val shown = FloatArray(Spectrum.WAVE_POINTS)
     var gain = 1f
 
-    fun step(fresh: Boolean, wave: FloatArray, dt: Float): Boolean {
+    private val soft = FloatArray(Spectrum.WAVE_POINTS)
+    /** The line as it stood a moment ago, two moments ago… ([TRAIL] of them, the newest at [newest]), with its height. */
+    val trail = Array(TRAIL) { FloatArray(Spectrum.WAVE_POINTS) }
+    var newest = 0
+        private set
+    private var since = 0f
+
+    fun step(fresh: Boolean, wave: FloatArray, dt: Float, tune: app.malachite.player.data.VisualizerTune): Boolean {
         var moved = false
         var peak = 0f
-        val k = per(0.55f, dt)
+        val n = shown.size
+        // the thorns are what is quick in the sound: averaged over the neighbours only the slow waves stay
+        val sigma = 9f * tune.scopeSmooth * tune.scopeSmooth
+        if (sigma < 0.3f) wave.copyInto(soft) else {
+            val reach = (sigma * 2.5f).toInt() + 1
+            for (i in 0 until n) {
+                var v = 0f
+                var all = 0f
+                for (d in -reach..reach) { val w = kotlin.math.exp(-d * d / (2f * sigma * sigma)); v += w * wave[(i + d).coerceIn(0, n - 1)]; all += w }
+                soft[i] = v / all
+            }
+        }
+        val span = 1f - 0.75f * tune.scopeZoom.coerceIn(0f, 1f)
+        val k = per(tune.scopeSpeed.coerceIn(0.05f, 0.98f), dt)
+        since += dt
+        if (since > 45f) { since = 0f; newest = (newest + 1) % TRAIL; for (i in 0 until n) trail[newest][i] = shown[i] * gain }
         for (i in shown.indices) {
-            val target = if (fresh) wave[i] else 0f
+            val at = (n - 1) * (0.5f + (i / (n - 1f) - 0.5f) * span)
+            val from = at.toInt().coerceIn(0, n - 2)
+            val end = kotlin.math.sin(Math.PI.toFloat() * i / (n - 1f)).coerceAtLeast(0f)
+            val target = if (fresh) (soft[from] + (soft[from + 1] - soft[from]) * (at - from)) * (1f - tune.scopeEdges * (1f - end)) else 0f
             val before = shown[i]
             shown[i] = before + (target - before) * k
             if (kotlin.math.abs(shown[i]) < 1e-4f) shown[i] = 0f
@@ -286,9 +336,11 @@ private class Scope {
             peak = max(peak, kotlin.math.abs(shown[i]))
         }
         // a quiet song fills the height too: the wave is lifted until its peaks touch 90 %
-        gain = if (peak * gain > 0.9f) 0.9f / peak else min(gain * (1f + 0.03f * dt / 22.2f), 12f)
+        gain = if (!tune.scopeAuto) 1.6f else if (peak * gain > 0.95f) 0.95f / peak else min(gain * (1f + 0.03f * dt / 22.2f), 30f)
         return moved
     }
+
+    companion object { const val TRAIL = 6 }
 }
 
 /**
@@ -372,9 +424,13 @@ fun Visualizer(
     flare: Boolean = true,
     flareStrength: Float = 1f,
     flareLook: FlareLook = FlareLook(),
+    tune: app.malachite.player.data.VisualizerTune = app.malachite.player.data.VisualizerTune(),
 ) {
     val n = Spectrum.BANDS
     val motion = remember { Motion(n) }
+    motion.tune = tune
+    val tuneNow = androidx.compose.runtime.rememberUpdatedState(tune)
+    LaunchedEffect(tune.scopeSmooth) { Spectrum.softWave = (tune.scopeSmooth * 2f).coerceIn(0f, 1f) }
     motion.fall = fall.coerceIn(0.2f, 4f)
     LaunchedEffect(react) { Spectrum.react = react.ordinal }
     val gain = androidx.compose.runtime.rememberUpdatedState(sensitivity.coerceIn(0.25f, 4f))
@@ -430,7 +486,7 @@ fun Visualizer(
                 last = t
                 clock[0] = t
                 moved = when (style) {
-                    VisualizerStyle.SCOPE -> scope.step(Spectrum.wave(waveIn), waveIn, dt)
+                    VisualizerStyle.SCOPE -> scope.step(Spectrum.wave(waveIn), waveIn, dt, tuneNow.value)
                     VisualizerStyle.PULSE -> pulse.step(Spectrum.meter(meter), meter, t, dt)
                     else -> {
                         val fresh = Spectrum.now(heard)
@@ -659,24 +715,42 @@ fun Visualizer(
                 VisualizerStyle.SCOPE -> {
                     // the sound wave itself, as on an oscilloscope: a glowing line over a faint middle line
                     val mid = size.height / 2
-                    val amp = mid - 4.dp.toPx()
+                    val tu = tuneNow.value
+                    val most = mid - 2.dp.toPx()
+                    val amp = (mid - 4.dp.toPx()) * tu.scopeSize.coerceIn(0.2f, 1.6f)
                     val pts = Spectrum.WAVE_POINTS
+                    val area = Path()
                     val xs = FloatArray(pts) { it * size.width / (pts - 1) }
                     val ys = FloatArray(pts)
                     val line = Path()
                     val edge = Brush.horizontalGradient(listOf(lerp(low, tip, 0.35f), lerp(high, tip, 0.35f)))
-                    val glow = Stroke(7.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                    val sharp = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    val thick = tu.scopeWidth.coerceIn(0.5f, 12f).dp.toPx()
+                    val glow = Stroke(thick * 3f + 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    val sharp = Stroke(thick, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    fun put(of: FloatArray, k: Float) {
+                        for (i in 0 until pts) ys[i] = mid - (of[i] * k * amp).coerceIn(-most, most)
+                        line.reset()
+                        line.smooth(xs, ys, start = true)
+                    }
                     onDrawBehind {
                         @Suppress("UNUSED_EXPRESSION") frame.intValue
                         val a = alpha()
                         if (a <= 0.01f) return@onDrawBehind
-                        for (i in 0 until pts) ys[i] = mid - scope.shown[i] * scope.gain * amp * a
-                        line.reset()
-                        line.smooth(xs, ys, start = true)
                         drawLine(low.copy(alpha = 0.18f), Offset(0f, mid), Offset(size.width, mid), 1.dp.toPx(), alpha = a)
-                        drawPath(line, edge, alpha = a * 0.18f, style = glow)
-                        drawPath(line, edge, alpha = a, style = sharp)
+                        for (side in if (tu.scopeMirror) BOTH else ONE) {
+                            // where the line was a moment ago, fading out
+                            if (tu.scopeTrail > 0.01f) for (age in Scope.TRAIL - 1 downTo 0) {
+                                put(scope.trail[(scope.newest - age + Scope.TRAIL) % Scope.TRAIL], a * side)
+                                drawPath(line, edge, alpha = a * tu.scopeTrail * 0.45f * (1f - age / Scope.TRAIL.toFloat()), style = sharp)
+                            }
+                            put(scope.shown, scope.gain * a * side)
+                            if (tu.scopeFill > 0.01f) {
+                                area.reset(); area.addPath(line); area.lineTo(size.width, mid); area.lineTo(0f, mid); area.close()
+                                drawPath(area, edge, alpha = a * tu.scopeFill * 0.6f)
+                            }
+                            if (tu.scopeGlow > 0.01f) drawPath(line, edge, alpha = a * 0.36f * tu.scopeGlow, style = glow)
+                            drawPath(line, edge, alpha = a, style = sharp)
+                        }
                     }
                 }
                 VisualizerStyle.PULSE -> {
@@ -949,3 +1023,26 @@ data class FlareLook(
     val shakeSpeed: Float = 0.6f,
     val glowAmount: Float = 0.7f,
 )
+
+private val ONE = floatArrayOf(1f)
+private val BOTH = floatArrayOf(1f, -1f)
+
+/** The visualizer [style] with everything set for it in [s]: the new one or, if so chosen, the one from before. */
+@Composable
+fun OwnVisualizer(style: VisualizerStyle, s: app.malachite.player.data.AppSettings, modifier: Modifier, alpha: () -> Float = { 1f }) {
+    val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    val tip = lerp(colors.primary, colors.onSurface, 0.7f)
+    val flare = FlareLook(
+        s.visualizerFlareColor, s.visualizerFlareScale, s.visualizerFlareShake, s.visualizerFlareGlow,
+        s.shimmerVisualizer == app.malachite.player.data.ShimmerMode.HARMONY || s.shimmerVisualizer == app.malachite.player.data.ShimmerMode.RAINBOW,
+        rarity = s.visualizerFlareRarity, fade = s.visualizerFlareFade,
+        shakeAmount = s.visualizerShakeAmount, shakeSpeed = s.visualizerShakeSpeed, glowAmount = s.visualizerGlowAmount,
+    )
+    if (s.visualizerOld) app.malachite.player.ui.nowplaying.old.VisualizerOld(
+        style, s.visualizerOrder, modifier, colors.primary, colors.tertiary, tip, alpha, s.visualizerReact, s.visualizerSensitivity, s.visualizerFall,
+        s.visualizerFlare, s.visualizerFlareStrength, flare,
+    ) else Visualizer(
+        style, s.visualizerOrder, modifier, colors.primary, colors.tertiary, tip, alpha, s.visualizerReact, s.visualizerSensitivity, s.visualizerFall,
+        s.visualizerFlare, s.visualizerFlareStrength, flare, s.visualizerTune,
+    )
+}

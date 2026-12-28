@@ -6972,3 +6972,117 @@ The player in a window of any size
 
 Половина экрана, маленькое плавающее окно, телефон на боку, планшет: экран песни, списки, меню и вопросы складываются под то место, что есть. Лишнее уходит, нужное остаётся на виду. В совсем крошечном окне всё просто мельче.
 Half of the screen, a small floating window, the phone on its side, a tablet: the song screen, the lists, the menus and the questions arrange themselves in the room there is. What is not needed goes, what is stays in sight. In a really tiny window everything is simply smaller.
+
+Живой
+Lively
+
+Резкий
+Sharp
+
+Желе
+Jelly
+
+Ровный холм
+Even hill
+
+Гладкая волна
+Smooth wave
+
+Неон
+Neon
+
+Лента
+Ribbon
+
+С шипами
+With thorns
+
+Какой визуализатор
+Which visualizer
+
+Новый
+New
+
+Прежний
+The one before
+
+Такой, каким был до конца декабря: со своим слухом и своим движением. Тонкая настройка есть только у нового
+As it was until the end of December: with its own ear and its own movement. Only the new one has the fine tuning
+
+Тонкая настройка
+Fine tuning
+
+Плавность линии
+Smoothness of the line
+
+Больше — остаются только медленные волны, шипов нет в любой песне. Меньше — видно каждый звук
+More: only the slow waves stay, no thorns in any song. Less: every sound is seen
+
+Крупность волны
+How large the wave is
+
+Быстрота линии
+How quick the line is
+
+Размах
+Swing
+
+%.1f dp
+%.1f dp
+
+Сужение к краям
+Narrowing towards the ends
+
+Свечение линии
+Glow of the line
+
+Заливка под линией
+Fill under the line
+
+След за линией
+Trail of the line
+
+Отражение
+Mirror
+
+Вторая такая же линия навстречу первой
+A second line like the first, facing it
+
+Поднимать тихие песни
+Lift quiet songs
+
+Волна всегда занимает всю высоту, как бы тихо ни играла песня
+The wave always takes the whole height, however quiet the song is
+
+Плавность формы
+Smoothness of the shape
+
+Больше — один ровный холм. Меньше — каждая полоса сама по себе
+More: one even hill. Less: every bar for itself
+
+Резкость прыжка
+Sharpness of the jump
+
+Упругость
+Springiness
+
+Полосы качаются после прыжка, каждая в своём ритме
+The bars swing after a jump, each in its own time
+
+Волна от сильной полосы
+Wave from the strongest bar
+
+Дальние полосы подхватывают прыжок чуть позже
+The bars further away follow the jump a little later
+
+Общее дыхание
+Breathing as one
+
+Насколько вся картинка поднимается и опадает разом
+How much the whole picture rises and sinks at once
+
+Включите песню — пример пойдёт вместе с ней
+Play a song: the example goes along with it
+
+Настроить с живым примером
+Tune with a live example

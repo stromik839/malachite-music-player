@@ -1,5 +1,14 @@
 package app.malachite.player.ui.settings
 
+import app.malachite.player.data.VisualizerTune
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.collectAsState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
 import app.malachite.core.i18n.tr
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +49,12 @@ fun VisualizerGroup(s: AppSettings, up: Change) = Group(tr("Визуализат
         VisualizerStyle.entries.forEach { v -> FilterChip(s.visualizerStyle == v, { up { it.copy(visualizerStyle = v) } }, label = { Text(v.title) }) }
     }
     Hint(s.visualizerStyle.about)
+    Head(tr("Какой визуализатор"))
+    Chips {
+        FilterChip(!s.visualizerOld, { up { it.copy(visualizerOld = false) } }, label = { Text(tr("Новый")) })
+        FilterChip(s.visualizerOld, { up { it.copy(visualizerOld = true) } }, label = { Text(tr("Прежний")) })
+    }
+    if (s.visualizerOld) Hint(tr("Такой, каким был до конца декабря: со своим слухом и своим движением. Тонкая настройка есть только у нового"))
     if (s.visualizerStyle != VisualizerStyle.LYRICS) LookRows(s.visualizerStyle, s, up)
     else {
         LineRows(s, up)
@@ -83,6 +98,7 @@ private fun HeightRow(s: AppSettings, up: Change, highest: Float = 192f) = Slide
 /** What can be set for [style]. */
 @Composable
 private fun LookRows(style: VisualizerStyle, s: AppSettings, up: Change, height: Boolean = true) {
+    if (!s.visualizerOld) TuneRows(style, s, up)
     if (style.ofBands) {
         Head(tr("Что показывать"))
         Chips { VisualizerReact.entries.forEach { r -> FilterChip(s.visualizerReact == r, { up { it.copy(visualizerReact = r) } }, label = { Text(r.title) }) } }
@@ -143,4 +159,75 @@ private fun FlareRows(s: AppSettings, up: Change) {
         SliderRow(tr("Сила встряски"), s.visualizerShakeAmount, 0.1f..2f, { percent(it) }) { v -> up { it.copy(visualizerShakeAmount = kotlin.math.round(v * 10) / 10f) } }
         SliderRow(tr("Скорость встряски"), s.visualizerShakeSpeed, 0.1f..2f, { percent(it) }) { v -> up { it.copy(visualizerShakeSpeed = kotlin.math.round(v * 10) / 10f) } }
     }
+}
+
+/** The fine tuning: how the bars or the line of the oscilloscope move and look. */
+@Composable
+private fun TuneRows(style: VisualizerStyle, s: AppSettings, up: Change) {
+    val t = s.visualizerTune
+    fun put(f: (VisualizerTune) -> VisualizerTune) = up { it.copy(visualizerTune = f(it.visualizerTune)) }
+    @Composable fun row(name: String, v: Float, about: String? = null, range: ClosedFloatingPointRange<Float> = 0f..1f, label: (Float) -> String = { percent(it) }, set: (VisualizerTune, Float) -> VisualizerTune) {
+        SliderRow(name, v, range, label) { x -> put { set(it, kotlin.math.round(x * 50) / 50f) } }
+        if (about != null) Hint(about)
+    }
+    val scope = style == VisualizerStyle.SCOPE
+    if (!scope && !style.ofBands) return
+    Head(tr("Тонкая настройка"))
+    // (a set of the bars leaves the oscilloscope as it is, and the other way round)
+    Chips {
+        (if (scope) VisualizerTune.SCOPE else VisualizerTune.BARS).forEach { (name, p) ->
+            val made = if (scope) p.copy(smooth = t.smooth, rise = t.rise, spring = t.spring, lag = t.lag, breathe = t.breathe)
+            else t.copy(smooth = p.smooth, rise = p.rise, spring = p.spring, lag = p.lag, breathe = p.breathe)
+            FilterChip(t == made, { put { made } }, label = { Text(name) })
+        }
+    }
+    if (scope) {
+        row(tr("Плавность линии"), t.scopeSmooth, tr("Больше — остаются только медленные волны, шипов нет в любой песне. Меньше — видно каждый звук")) { x, v -> x.copy(scopeSmooth = v) }
+        row(tr("Крупность волны"), t.scopeZoom) { x, v -> x.copy(scopeZoom = v) }
+        row(tr("Быстрота линии"), t.scopeSpeed, range = 0.06f..0.98f) { x, v -> x.copy(scopeSpeed = v) }
+        row(tr("Размах"), t.scopeSize, range = 0.2f..1.6f) { x, v -> x.copy(scopeSize = v) }
+        row(tr("Толщина линии"), t.scopeWidth, range = 0.6f..10f, label = { tr("%.1f dp").format(it) }) { x, v -> x.copy(scopeWidth = v) }
+        row(tr("Сужение к краям"), t.scopeEdges) { x, v -> x.copy(scopeEdges = v) }
+        row(tr("Свечение линии"), t.scopeGlow, range = 0f..2f) { x, v -> x.copy(scopeGlow = v) }
+        row(tr("Заливка под линией"), t.scopeFill) { x, v -> x.copy(scopeFill = v) }
+        row(tr("След за линией"), t.scopeTrail) { x, v -> x.copy(scopeTrail = v) }
+        SwitchRow(tr("Отражение"), t.scopeMirror, tr("Вторая такая же линия навстречу первой")) { v -> put { it.copy(scopeMirror = v) } }
+        SwitchRow(tr("Поднимать тихие песни"), t.scopeAuto, tr("Волна всегда занимает всю высоту, как бы тихо ни играла песня")) { v -> put { it.copy(scopeAuto = v) } }
+    } else {
+        row(tr("Плавность формы"), t.smooth, tr("Больше — один ровный холм. Меньше — каждая полоса сама по себе")) { x, v -> x.copy(smooth = v) }
+        row(tr("Резкость прыжка"), t.rise) { x, v -> x.copy(rise = v) }
+        row(tr("Упругость"), t.spring, tr("Полосы качаются после прыжка, каждая в своём ритме")) { x, v -> x.copy(spring = v) }
+        row(tr("Волна от сильной полосы"), t.lag, tr("Дальние полосы подхватывают прыжок чуть позже")) { x, v -> x.copy(lag = v) }
+        if (s.visualizerOrder.name.startsWith("STRONG")) row(tr("Общее дыхание"), t.breathe, tr("Насколько вся картинка поднимается и опадает разом"), range = 0f..0.9f) { x, v -> x.copy(breathe = v) }
+    }
+}
+
+/** The page of the visualizer: a small one at the top goes with the song playing now and shows every change at once. */
+@Composable
+fun VisualizerScreen() {
+    val g = app.malachite.player.MalachiteApp.graph
+    val s by g.settings.state.collectAsState()
+    val st by g.player.state.collectAsState()
+    val style = if (s.visualizerStyle == VisualizerStyle.LYRICS) s.visualizerInstead else s.visualizerStyle
+    androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
+        if (s.visualizer) androidx.compose.foundation.layout.Box(
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp).height(if (style.round) 190.dp else 130.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer),
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            app.malachite.player.ui.nowplaying.OwnVisualizer(style, s, Modifier.fillMaxSize().padding(10.dp))
+            if (!st.isPlaying) Text(tr("Включите песню — пример пойдёт вместе с ней"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        androidx.compose.foundation.layout.Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp)) {
+            VisualizerGroup(s) { f -> g.settings.update(f) }
+        }
+    }
+}
+
+/** The way to it from the page of the sound. */
+@Composable
+fun VisualizerEntry(s: AppSettings, up: Change) = Group(tr("Визуализатор")) {
+    val nav = app.malachite.player.ui.LocalNavigator.current
+    SwitchRow(tr("Показывать под обложкой"), s.visualizer) { v -> up { it.copy(visualizer = v) } }
+    androidx.compose.material3.Button(onClick = { nav.push(app.malachite.player.ui.Screen.SettingsVisualizer) }, modifier = Modifier.fillMaxWidth()) { Text(tr("Настроить с живым примером")) }
 }

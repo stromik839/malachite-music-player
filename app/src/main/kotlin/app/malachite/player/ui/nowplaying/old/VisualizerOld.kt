@@ -1,0 +1,730 @@
+package app.malachite.player.ui.nowplaying.old
+
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.dp
+import app.malachite.player.data.VisualizerOrder
+import app.malachite.player.data.VisualizerStyle
+import app.malachite.player.playback.SpectrumOld
+import app.malachite.player.ui.nowplaying.FlareLook
+import kotlinx.coroutines.delay
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** A bar falls from the very top in about 0.4 s, speeding up like a dropped thing (per ms²). */
+private const val GRAVITY = 1.25e-5f
+
+/** A cap stays at the highest point for a moment and then falls, slower than the bar. */
+private const val PEAK_HOLD_MS = 450f
+private const val PEAK_GRAVITY = 2.5e-6f
+
+/**
+ * How every band moves: up at once with the music, down with gravity; a cap marks where the band
+ * was highest a moment ago. A loud band lifts its neighbours a little, so the picture flows like a
+ * range of hills instead of flickering bar by bar.
+ */
+private class Motion(val n: Int) {
+    /** How fast the bars fall: 1 like a dropped thing, less slower, more faster (a setting). */
+    var fall = 1f
+    val target = FloatArray(n)
+    private val spread = FloatArray(n)
+    val level = FloatArray(n)
+    private val falling = FloatArray(n)
+    val peak = FloatArray(n)
+    private val hold = FloatArray(n)
+    private val peakFalling = FloatArray(n)
+
+    /** One frame [dt] ms long; [width]: how much a band lifts its neighbours (0…1). Returns whether anything moved. */
+    fun step(fresh: Boolean, dt: Float, width: Float): Boolean {
+        if (!fresh) target.fill(0f)
+        for (i in 0 until n) {
+            var v = target[i]
+            var f = width
+            var d = 1
+            while (f > 0.03f && d < n) {
+                val a = if (i - d >= 0) target[i - d] else 0f
+                val b = if (i + d < n) target[i + d] else 0f
+                v = max(v, max(a, b) * f)
+                f *= width
+                d++
+            }
+            spread[i] = v
+        }
+        var moving = false
+        for (i in 0 until n) {
+            val t = spread[i].let { if (it.isNaN()) 0f else it.coerceIn(0f, 1f) }
+            var l = level[i]
+            if (t >= l) {
+                l += (t - l) * min(1f, dt / 18f)
+                falling[i] = 0f
+            } else {
+                falling[i] += GRAVITY * fall * dt
+                l = max(t, l - falling[i] * dt)
+                if (l == t) falling[i] = 0f
+            }
+            var p = peak[i]
+            if (l >= p) {
+                p = l
+                hold[i] = PEAK_HOLD_MS
+                peakFalling[i] = 0f
+            } else if (hold[i] > 0f) {
+                hold[i] -= dt
+            } else {
+                peakFalling[i] += PEAK_GRAVITY * fall * dt
+                p = max(l, p - peakFalling[i] * dt)
+            }
+            if (l != level[i] || p != peak[i]) moving = true
+            level[i] = l
+            peak[i] = p
+        }
+        return moving
+    }
+}
+
+/** The oscilloscope: the wave heard now, smoothed between pictures, and its own sensitivity. */
+private class Scope {
+    val shown = FloatArray(SpectrumOld.WAVE_POINTS)
+    var gain = 1f
+
+    fun step(fresh: Boolean, wave: FloatArray): Boolean {
+        var moved = false
+        var peak = 0f
+        for (i in shown.indices) {
+            val target = if (fresh) wave[i] else 0f
+            val before = shown[i]
+            shown[i] = before + (target - before) * 0.55f
+            if (kotlin.math.abs(shown[i]) < 1e-4f) shown[i] = 0f
+            if (shown[i] != before) moved = true
+            peak = max(peak, kotlin.math.abs(shown[i]))
+        }
+        // a quiet song fills the height too: the wave is lifted until its peaks touch 90 %
+        gain = if (peak * gain > 0.9f) 0.9f / peak else min(gain * 1.03f, 12f)
+        return moved
+    }
+}
+
+/** The pulse: the loudness of the last [COLUMNS] moments (one every [STEP_MS]), the newest last. */
+private class Pulse {
+    companion object {
+        const val COLUMNS = 48
+        const val STEP_MS = 60L
+    }
+
+    private val values = FloatArray(COLUMNS)
+    private var head = 0
+    private var lastAt = 0L
+    private var level = 0f
+
+    /** Column [c] from the left (0 is the oldest). */
+    fun value(c: Int) = values[(head + c) % COLUMNS]
+
+    fun step(fresh: Boolean, meter: FloatArray, now: Long): Boolean {
+        // the louder channel, its body and a little of its peaks: beats stand out
+        val target = if (fresh) (0.7f * max(meter[0], meter[1]) + 0.3f * max(meter[2], meter[3])).coerceIn(0f, 1f) else 0f
+        level = if (target > level) target else level + (target - level) * 0.35f
+        if (now - lastAt < STEP_MS) return false
+        lastAt = now
+        values[head] = level * level
+        head = (head + 1) % COLUMNS
+        // all quiet and nothing left on the screen: no need to draw again
+        return values.any { it > 0.001f }
+    }
+}
+
+/** "Around the cover": the share of the place the round cover takes; the rays go from its edge. */
+const val RING_COVER = 0.64f
+
+/**
+ * The music as a picture under the cover, its bands in the chosen [order]. [low] and [high] are
+ * the colours of the two ends (the theme's), [tip] the bright tops and caps; [alpha] is how far it
+ * has appeared (the bars also grow out of the floor with it). Nothing is computed while it is not
+ * on the screen, and a still picture is not drawn again.
+ */
+@Composable
+fun VisualizerOld(
+    style: VisualizerStyle,
+    order: VisualizerOrder,
+    modifier: Modifier,
+    low: Color,
+    high: Color,
+    tip: Color,
+    alpha: () -> Float = { 1f },
+    react: app.malachite.player.data.VisualizerReact = app.malachite.player.data.VisualizerReact.BALANCED,
+    /** How high the bars go for the same sound (1: as measured). */
+    sensitivity: Float = 1f,
+    /** How fast the bars fall (1: the usual). */
+    fall: Float = 1f,
+    /** The loudest moments light the picture up. */
+    flare: Boolean = true,
+    flareStrength: Float = 1f,
+    flareLook: FlareLook = FlareLook(),
+) {
+    val n = SpectrumOld.BANDS
+    val motion = remember { Motion(n) }
+    motion.fall = fall.coerceIn(0.2f, 4f)
+    LaunchedEffect(react) { SpectrumOld.react = react.ordinal }
+    val gain = androidx.compose.runtime.rememberUpdatedState(sensitivity.coerceIn(0.25f, 4f))
+    val scope = remember { Scope() }
+    val pulse = remember { Pulse() }
+    val frame = remember { mutableIntStateOf(0) }
+    // 0…1: how close the sound is to the loudest this song has been (read only by the layer below)
+    val hot = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    val flareOn = androidx.compose.runtime.rememberUpdatedState(flare)
+    val lookNow = androidx.compose.runtime.rememberUpdatedState(flareLook)
+    val flareK = androidx.compose.runtime.rememberUpdatedState(flareStrength.coerceIn(0.3f, 2.5f))
+    // the colour the loudest moments lean to: white or grey bars got no brighter, now they take it on
+    // and warmer: the colour turns towards a hot white-orange, so a loud moment reads at once
+    val flareTint = remember(high, flareLook.color) {
+        // the opposite side of the colour wheel: cold bars flare warm, warm bars flare cold
+        val hsv = FloatArray(3)
+        android.graphics.Color.colorToHSV(android.graphics.Color.argb(255, (high.red * 255).toInt(), (high.green * 255).toInt(), (high.blue * 255).toInt()), hsv)
+        val grey = hsv[1] < 0.15f
+        if (flareLook.color == app.malachite.player.data.FlareColor.WARM) Color(0xFFFFB25E)
+        else if (flareLook.color == app.malachite.player.data.FlareColor.COLD) Color(0xFF7FD4FF)
+        else if (grey) when (app.malachite.player.MalachiteApp.graph.settings.value.greyTint) {
+            app.malachite.player.data.GreyTint.COLD -> Color(0xFF7FD4FF)
+            app.malachite.player.data.GreyTint.WARM -> Color(0xFFFFB25E)
+            app.malachite.player.data.GreyTint.NEUTRAL -> Color.White
+        }
+        else Color(android.graphics.Color.HSVToColor(floatArrayOf((hsv[0] + 180f) % 360f, 0.8f, 1f)))
+    }
+    DisposableEffect(Unit) {
+        SpectrumOld.startWatching()
+        onDispose { SpectrumOld.stopWatching() }
+    }
+    LaunchedEffect(style, order) {
+        // bands sorted by strength are smooth already; by frequency a band lifts its neighbours
+        val width = when {
+            order == VisualizerOrder.STRONG_CENTER || order == VisualizerOrder.STRONG_LEFT || order == VisualizerOrder.STRONG_RIGHT -> 0.15f
+            style == VisualizerStyle.WAVE -> 0.7f
+            style == VisualizerStyle.CIRCLE || style == VisualizerStyle.RING -> 0.3f
+            else -> 0.42f
+        }
+        val heard = FloatArray(n)
+        val sorted = FloatArray(n)
+        val fromCentre = centreOutwards(n)
+        val waveIn = FloatArray(SpectrumOld.WAVE_POINTS)
+        val meter = FloatArray(4)
+        var last = 0L
+        var still = 0
+        var loudest = 0.25f
+        var heat = 0f
+        // the last few seconds' level: a burst above it is a loud moment, wherever the song is
+        var recent = 0.1f
+        while (true) {
+            var moved = false
+            withFrameMillis { t ->
+                // about 60 pictures a second at most: a 120 Hz screen would draw twice the work for nothing
+                if (last != 0L && t - last < 15) { moved = true; return@withFrameMillis }
+                val dt = if (last == 0L) 16f else (t - last).coerceIn(1, 100).toFloat()
+                last = t
+                moved = when (style) {
+                    VisualizerStyle.SCOPE -> scope.step(SpectrumOld.wave(waveIn), waveIn)
+                    VisualizerStyle.PULSE -> pulse.step(SpectrumOld.meter(meter), meter, t)
+                    else -> {
+                        val fresh = SpectrumOld.now(heard)
+                        if (fresh) {
+                            val k = gain.value
+                            if (k != 1f) for (i in 0 until n) heard[i] = (heard[i] * k).coerceIn(0f, 1f)
+                            arrange(heard, motion.target, order, sorted, fromCentre)
+                        }
+                        motion.step(fresh, dt, width)
+                    }
+                }
+                if (moved) frame.intValue++
+                // the loudest moments: the level against the loudest the song has reached (slowly forgotten)
+                if (flareOn.value) {
+                    var sum = 0f
+                    for (i in 0 until n) sum += motion.level[i]
+                    val now = sum / n
+                    loudest = max(now, loudest * 0.999f).coerceAtLeast(0.12f)
+                    recent += (now - recent) * 0.012f
+                    // loud against the last seconds (a drop, a chorus coming in) or near the song's loudest
+                    // rarer: a bigger rise is needed, closer to the song's loudest
+                    val rare = lookNow.value.rarity.coerceIn(0f, 1f)
+                    val burstAt = 1.05f + 0.55f * rare
+                    val topAt = 0.55f + 0.4f * rare
+                    val burst = ((now / recent.coerceAtLeast(0.05f) - burstAt) / 0.4f).coerceIn(0f, 1f)
+                    val top = ((now / loudest - topAt) / (1f - topAt).coerceAtLeast(0.05f)).coerceIn(0f, 1f)
+                    val want = max(burst, top)
+                    // quick to light up, slower to calm down
+                    heat += (want - heat) * (if (want > heat) 0.35f else (0.06f * lookNow.value.fade.coerceIn(0.2f, 3f)).coerceAtMost(0.5f))
+                    if (kotlin.math.abs(hot.floatValue - heat) > 0.01f) hot.floatValue = heat
+                } else if (hot.floatValue != 0f) hot.floatValue = 0f
+            }
+            // nothing playing: look for the music a few times a second instead of on every frame
+            still = if (moved) 0 else still + 1
+            if (still > 30) { delay(150); last = 0L }
+        }
+    }
+    Spacer(
+        modifier.graphicsLayer {
+            val k = flareK.value
+            val h = hot.floatValue * k
+            // the loudest moments: brighter and richer, and as chosen bigger, shaking, glowing, recoloured
+            if (flareLook.scale) {
+                scaleX = 1f + 0.06f * h.coerceAtMost(1.5f)
+                scaleY = 1f + 0.06f * h.coerceAtMost(1.5f)
+            }
+            if (flareLook.shake && h > 0.05f) {
+                val f = frame.intValue
+                val sp = flareLook.shakeSpeed.coerceIn(0.1f, 2f)
+                val am = flareLook.shakeAmount.coerceIn(0.1f, 2f)
+                translationX = kotlin.math.sin(f * 1.9f * sp) * 3.dp.toPx() * am * h.coerceAtMost(1.5f)
+                translationY = kotlin.math.cos(f * 2.3f * sp) * 2.dp.toPx() * am * h.coerceAtMost(1.5f)
+            } else { translationX = 0f; translationY = 0f }
+            renderEffect = if (h > 0.02f && android.os.Build.VERSION.SDK_INT >= 31) {
+                val m = android.graphics.ColorMatrix().apply { setSaturation(1f + 0.8f * h) }
+                val lift = 1f + 0.25f * h
+                m.postConcat(android.graphics.ColorMatrix(floatArrayOf(lift, 0f, 0f, 0f, 0f, 0f, lift, 0f, 0f, 0f, 0f, 0f, lift, 0f, 0f, 0f, 0f, 0f, 1f, 0f)))
+                // mixed towards the tint colour: seen on white bars too (not while the colours flow by
+                // themselves: the flare kept fighting the rainbow)
+                val recolour = flareLook.color != app.malachite.player.data.FlareColor.NONE && !(flareLook.flowing && flareLook.color == app.malachite.player.data.FlareColor.OPPOSITE)
+                val a = if (recolour) (0.42f * h).coerceAtMost(0.8f) else 0f
+                val r = flareTint.red * 255f * a; val gg = flareTint.green * 255f * a; val b = flareTint.blue * 255f * a
+                m.postConcat(android.graphics.ColorMatrix(floatArrayOf(1 - a, 0f, 0f, 0f, r, 0f, 1 - a, 0f, 0f, gg, 0f, 0f, 1 - a, 0f, b, 0f, 0f, 0f, 1f, 0f)))
+                val colour = android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(m))
+                if (flareLook.glow) {
+                    // a soft light of the same picture under it
+                    val r = (10.dp.toPx() * flareLook.glowAmount.coerceIn(0.1f, 2f) * h.coerceAtMost(1.5f)).coerceAtLeast(0.5f)
+                    val glow = android.graphics.RenderEffect.createBlendModeEffect(
+                        android.graphics.RenderEffect.createBlurEffect(r, r, android.graphics.Shader.TileMode.DECAL),
+                        android.graphics.RenderEffect.createOffsetEffect(0f, 0f),
+                        android.graphics.BlendMode.SRC_OVER,
+                    )
+                    android.graphics.RenderEffect.createChainEffect(colour, glow).asComposeRenderEffect()
+                } else colour.asComposeRenderEffect()
+            } else null
+        }.drawWithCache {
+            val gap = 3.dp.toPx()
+            val w = (size.width - gap * (n - 1)) / n
+            when (style) {
+                VisualizerStyle.LYRICS -> onDrawBehind { }
+                VisualizerStyle.BARS -> {
+                    val base = size.height * 0.76f
+                    val capH = 2.dp.toPx()
+                    val capGap = 2.dp.toPx()
+                    val room = base - capH - capGap
+                    val minH = 2.dp.toPx()
+                    val mirrorTop = base + 2.dp.toPx()
+                    val radius = CornerRadius(min(w / 2, 3.dp.toPx()))
+                    val glow = 3.dp.toPx()
+                    val glowRadius = CornerRadius(radius.x + glow)
+                    // Few brushes shared by all bars, drawn layer after layer: the graphics chip gets a
+                    // handful of draws per picture however many bars there are.
+                    // the colours of the theme from the bass to the highs, across the whole width
+                    val across = Brush.horizontalGradient(listOf(low, high), startX = 0f, endX = size.width)
+                    // the tops of tall bars shine
+                    val shine = Brush.verticalGradient(0f to tip.copy(alpha = 0.6f), 1f to tip.copy(alpha = 0f), startY = base - room, endY = base - room * 0.45f)
+                    // the reflection fades out downwards
+                    val mirror = Brush.verticalGradient(0f to low.copy(alpha = 0.3f), 1f to low.copy(alpha = 0f), startY = mirrorTop, endY = size.height)
+                    val floor = Brush.horizontalGradient(listOf(low.copy(alpha = 0.25f), high.copy(alpha = 0.25f)), startX = 0f, endX = size.width)
+                    onDrawBehind {
+                        @Suppress("UNUSED_EXPRESSION") frame.intValue
+                        val a = alpha()
+                        if (a <= 0.01f) return@onDrawBehind
+                        fun x(i: Int) = i * (w + gap)
+                        // the bars rise out of the floor as the visualizer appears and sink back when it goes
+                        fun h(i: Int) = max(minH, motion.level[i] * a * room)
+                        drawRect(floor, Offset(0f, base), Size(size.width, 1.dp.toPx()), alpha = a)
+                        for (i in 0 until n) {
+                            val lv = motion.level[i]
+                            if (lv > 0.15f) drawRoundRect(across, Offset(x(i) - glow, base - h(i) - glow), Size(w + 2 * glow, h(i) + 2 * glow), glowRadius, alpha = a * 0.18f * lv)
+                        }
+                        for (i in 0 until n) drawRoundRect(across, Offset(x(i), base - h(i)), Size(w, h(i)), radius, alpha = a)
+                        for (i in 0 until n) {
+                            if (motion.level[i] > 0.45f) drawRoundRect(shine, Offset(x(i), base - h(i)), Size(w, h(i)), radius, alpha = a)
+                        }
+                        for (i in 0 until n) {
+                            val rh = min(size.height - mirrorTop, h(i) * 0.35f)
+                            if (rh > 0.5f) drawRect(mirror, Offset(x(i), mirrorTop), Size(w, rh), alpha = a)
+                        }
+                        for (i in 0 until n) {
+                            val p = motion.peak[i] * a
+                            if (p > 0.03f) drawRect(tip, Offset(x(i), base - p * room - capGap - capH), Size(w, capH), alpha = a * 0.9f)
+                        }
+                    }
+                }
+                VisualizerStyle.LEDS -> {
+                    val cell = 3.dp.toPx()
+                    val cellGap = 2.dp.toPx()
+                    val rows = max(4, ((size.height + cellGap) / (cell + cellGap)).toInt())
+                    fun cellTop(r: Int) = size.height - (r + 1) * cell - r * cellGap
+                    // the unlit cells, drawn faintly: the panel is seen even in silence
+                    val ghost = Path().apply {
+                        for (i in 0 until n) for (r in 0 until rows) {
+                            val x = i * (w + gap)
+                            addRect(Rect(x, cellTop(r), x + w, cellTop(r) + cell))
+                        }
+                    }
+                    val warm = lerp(high, Color(0xFFFF5A4E), 0.75f)
+                    val heat = Brush.verticalGradient(
+                        0f to warm, 0.16f to warm, 0.2f to lerp(high, tip, 0.35f), 0.55f to low, 1f to low,
+                        startY = cellTop(rows - 1), endY = size.height,
+                    )
+                    onDrawBehind {
+                        @Suppress("UNUSED_EXPRESSION") frame.intValue
+                        val a = alpha()
+                        if (a <= 0.01f) return@onDrawBehind
+                        drawPath(ghost, low, alpha = a * 0.09f)
+                        for (i in 0 until n) {
+                            val x = i * (w + gap)
+                            val lv = motion.level[i] * a
+                            val lit = if (lv < 0.01f) 0 else ceil(lv * rows - 0.25f).toInt().coerceIn(1, rows)
+                            for (r in 0 until lit) drawRect(heat, Offset(x, cellTop(r)), Size(w, cell), alpha = a)
+                            val pr = (motion.peak[i] * a * rows).roundToInt() - 1
+                            if (pr >= lit && pr < rows) drawRect(tip, Offset(x, cellTop(pr)), Size(w, cell), alpha = a * 0.95f)
+                        }
+                    }
+                }
+                VisualizerStyle.MOUNTAINS -> {
+                    // an area graph: hills of the spectrum standing on the floor, a bright ridge on top
+                    val floorY = size.height - 1.dp.toPx()
+                    val room = floorY - 4.dp.toPx()
+                    val k = n + 2
+                    val xs = FloatArray(k) { if (it == 0) 0f else if (it == k - 1) size.width else (it - 0.5f) * size.width / n }
+                    val ys = FloatArray(k)
+                    val caps = FloatArray(k)
+                    val hill = Path()
+                    val ridge = Path()
+                    val trail = Path()
+                    val fill = Brush.verticalGradient(
+                        0f to lerp(high, tip, 0.3f).copy(alpha = 0.85f), 0.6f to low.copy(alpha = 0.45f), 1f to low.copy(alpha = 0.08f),
+                        startY = floorY - room, endY = floorY,
+                    )
+                    val edge = Brush.horizontalGradient(listOf(lerp(low, tip, 0.5f), lerp(high, tip, 0.5f)))
+                    val thick = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    val thin = Stroke(1.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    onDrawBehind {
+                        @Suppress("UNUSED_EXPRESSION") frame.intValue
+                        val a = alpha()
+                        if (a <= 0.01f) return@onDrawBehind
+                        ys[0] = floorY; ys[k - 1] = floorY; caps[0] = floorY; caps[k - 1] = floorY
+                        for (i in 0 until n) {
+                            ys[i + 1] = floorY - motion.level[i] * a * room
+                            caps[i + 1] = floorY - motion.peak[i] * a * room
+                        }
+                        hill.reset()
+                        hill.smooth(xs, ys, start = true)
+                        hill.lineTo(size.width, floorY)
+                        hill.lineTo(0f, floorY)
+                        hill.close()
+                        ridge.reset()
+                        ridge.smooth(xs, ys, start = true)
+                        trail.reset()
+                        trail.smooth(xs, caps, start = true)
+                        drawPath(hill, fill, alpha = a)
+                        drawPath(trail, tip, alpha = a * 0.4f, style = thin)
+                        drawPath(ridge, edge, alpha = a, style = thick)
+                    }
+                }
+                VisualizerStyle.DOTS -> {
+                    // round lights in columns, like a matrix display; unlit ones glimmer faintly
+                    val pitch = max(w + gap, 6.dp.toPx())
+                    val radius = min(w, pitch - gap) / 2f
+                    val rows = max(4, (size.height / pitch).toInt())
+                    fun cy(r: Int) = size.height - pitch / 2 - r * pitch
+                    val ghost = Path().apply {
+                        for (i in 0 until n) for (r in 0 until rows) {
+                            val cx = i * (w + gap) + w / 2
+                            addOval(Rect(cx - radius, cy(r) - radius, cx + radius, cy(r) + radius))
+                        }
+                    }
+                    val heat = Brush.verticalGradient(
+                        0f to lerp(high, tip, 0.6f), 0.35f to high, 1f to low,
+                        startY = cy(rows - 1) - radius, endY = size.height,
+                    )
+                    onDrawBehind {
+                        @Suppress("UNUSED_EXPRESSION") frame.intValue
+                        val a = alpha()
+                        if (a <= 0.01f) return@onDrawBehind
+                        drawPath(ghost, low, alpha = a * 0.1f)
+                        for (i in 0 until n) {
+                            val cx = i * (w + gap) + w / 2
+                            val lv = motion.level[i] * a
+                            val lit = if (lv < 0.01f) 0 else ceil(lv * rows - 0.25f).toInt().coerceIn(1, rows)
+                            for (r in 0 until lit) drawCircle(heat, radius, Offset(cx, cy(r)), alpha = a)
+                            val pr = (motion.peak[i] * a * rows).roundToInt() - 1
+                            if (pr >= lit && pr < rows) drawCircle(tip, radius, Offset(cx, cy(pr)), alpha = a * 0.95f)
+                        }
+                    }
+                }
+                VisualizerStyle.SCOPE -> {
+                    // the sound wave itself, as on an oscilloscope: a glowing line over a faint middle line
+                    val mid = size.height / 2
+                    val amp = mid - 4.dp.toPx()
+                    val pts = SpectrumOld.WAVE_POINTS
+                    val xs = FloatArray(pts) { it * size.width / (pts - 1) }
+                    val ys = FloatArray(pts)
+                    val line = Path()
+                    val edge = Brush.horizontalGradient(listOf(lerp(low, tip, 0.35f), lerp(high, tip, 0.35f)))
+                    val glow = Stroke(7.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    val sharp = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    onDrawBehind {
+                        @Suppress("UNUSED_EXPRESSION") frame.intValue
+                        val a = alpha()
+                        if (a <= 0.01f) return@onDrawBehind
+                        for (i in 0 until pts) ys[i] = mid - scope.shown[i] * scope.gain * amp * a
+                        line.reset()
+                        line.smooth(xs, ys, start = true)
+                        drawLine(low.copy(alpha = 0.18f), Offset(0f, mid), Offset(size.width, mid), 1.dp.toPx(), alpha = a)
+                        drawPath(line, edge, alpha = a * 0.18f, style = glow)
+                        drawPath(line, edge, alpha = a, style = sharp)
+                    }
+                }
+                VisualizerStyle.PULSE -> {
+                    // the loudness of the last seconds running from right to left: every beat a spike
+                    val mid = size.height / 2
+                    val amp = mid - 2.dp.toPx()
+                    val count = Pulse.COLUMNS
+                    val colGap = 2.dp.toPx()
+                    val colW = (size.width - colGap * (count - 1)) / count
+                    val across = Brush.horizontalGradient(listOf(low, high), startX = 0f, endX = size.width)
+                    val radius = CornerRadius(min(colW / 2, 2.dp.toPx()))
+                    onDrawBehind {
+                        @Suppress("UNUSED_EXPRESSION") frame.intValue
+                        val a = alpha()
+                        if (a <= 0.01f) return@onDrawBehind
+                        for (c in 0 until count) {
+                            val v = pulse.value(c) * a
+                            val h = max(1.5.dp.toPx(), v * amp)
+                            // older columns fade towards the left
+                            drawRoundRect(across, Offset(c * (colW + colGap), mid - h), Size(colW, 2 * h), radius, alpha = a * (0.3f + 0.7f * c / (count - 1)))
+                        }
+                    }
+                }
+                VisualizerStyle.CIRCLE, VisualizerStyle.RING -> {
+                    // the bands around a circle, each twice (the right half and its mirror on the left),
+                    // the bass at the top. "Circle": a disc in the middle breathes with the bass. "Ring":
+                    // the round cover lies in the middle (drawn over this) and the rays start at its edge.
+                    val ring = style == VisualizerStyle.RING
+                    val cx = size.width / 2
+                    val cy = size.height / 2
+                    // never below a pixel: a gradient with a radius of 0 throws while the area is tiny
+                    val outer = max(4f, min(size.width, size.height) / 2 - 2.dp.toPx())
+                    val inner = if (ring) min(size.width, size.height) / 2 * RING_COVER + 6.dp.toPx() else outer * 0.3f
+                    val room = max(0f, outer - inner - 3.dp.toPx())
+                    // four rays a band (between two bands their height is shared): a full, dense crown
+                    val count = n * 4
+                    val cosA = FloatArray(count)
+                    val sinA = FloatArray(count)
+                    for (s in 0 until count) {
+                        val angle = -Math.PI / 2 + 2 * Math.PI * (s + 0.5) / count
+                        cosA[s] = kotlin.math.cos(angle).toFloat()
+                        sinA[s] = kotlin.math.sin(angle).toFloat()
+                    }
+                    val spokeW = max(2.dp.toPx(), (2 * Math.PI * inner / count * 0.62).toFloat())
+                    val lens = FloatArray(count)
+                    val tipX = FloatArray(count + 1)
+                    val tipY = FloatArray(count + 1)
+                    val outline = Path()
+                    val crownFill = Brush.radialGradient(
+                        0f to low.copy(alpha = 0f), (inner / outer).coerceIn(0f, 0.99f) to low.copy(alpha = 0.35f), 1f to high.copy(alpha = 0.05f),
+                        center = Offset(cx, cy), radius = outer,
+                    )
+                    val around = Brush.sweepGradient(listOf(low, high, low), Offset(cx, cy))
+                    val disc = Brush.radialGradient(listOf(lerp(high, tip, 0.35f).copy(alpha = 0.55f), low.copy(alpha = 0.08f)), Offset(cx, cy), max(1f, inner))
+                    val edgeLine = Stroke(1.5.dp.toPx())
+                    val startGap = 2.dp.toPx()
+                    // each ray a little like its neighbours: an even, round outline instead of a ragged one
+                    val even = FloatArray(n)
+                    onDrawBehind {
+                        @Suppress("UNUSED_EXPRESSION") frame.intValue
+                        val a = alpha()
+                        if (a <= 0.01f) return@onDrawBehind
+                        for (i in 0 until n) {
+                            val l = motion.level[i]
+                            val before = motion.level[if (i == 0) 0 else i - 1]
+                            val after = motion.level[if (i == n - 1) n - 1 else i + 1]
+                            even[i] = (before + 2 * l + after) / 4f
+                        }
+                        var bass = 0f
+                        for (i in 0 until min(4, n)) bass += motion.level[i]
+                        bass /= min(4, n).coerceAtLeast(1)
+                        if (ring) {
+                            // a thin light around the cover, a little wider with the bass
+                            drawCircle(around, inner - startGap, Offset(cx, cy), alpha = a * (0.45f + 0.4f * bass), style = Stroke(1.5.dp.toPx() + 2.dp.toPx() * bass))
+                        } else {
+                            val r = inner * (0.82f + 0.18f * bass * a)
+                            drawCircle(disc, r, Offset(cx, cy), alpha = a)
+                            drawCircle(around, r, Offset(cx, cy), alpha = a * 0.7f, style = edgeLine)
+                        }
+                        val half = count / 2
+                        for (s in 0 until count) {
+                            // the right half from the bass at the top down to the highs, the left its mirror
+                            val h = if (s < half) s else count - 1 - s
+                            val f = h.toFloat() / (half - 1) * (n - 1)
+                            val i0 = f.toInt().coerceIn(0, n - 1)
+                            val i1 = (i0 + 1).coerceAtMost(n - 1)
+                            val t = f - i0
+                            lens[s] = max(1.dp.toPx(), (even[i0] * (1 - t) + even[i1] * t) * a * room)
+                            val r = inner + startGap + lens[s]
+                            tipX[s] = cx + cosA[s] * r
+                            tipY[s] = cy + sinA[s] * r
+                        }
+                        tipX[count] = tipX[0]; tipY[count] = tipY[0]
+                        // the outline through the tips of the rays, filled softly: the crown has a body
+                        outline.reset()
+                        outline.moveTo(tipX[0], tipY[0])
+                        for (s in 1..count) {
+                            val mx = (tipX[s - 1] + tipX[s]) / 2
+                            val my = (tipY[s - 1] + tipY[s]) / 2
+                            outline.quadraticTo(tipX[s - 1], tipY[s - 1], mx, my)
+                        }
+                        outline.close()
+                        drawPath(outline, crownFill, alpha = a)
+                        drawPath(outline, around, alpha = a * 0.5f, style = edgeLine)
+                        for (s in 0 until count) {
+                            val i = run { val h = if (s < half) s else count - 1 - s; (h.toFloat() / (half - 1) * (n - 1)).toInt().coerceIn(0, n - 1) }
+                            val len = lens[s]
+                            val from = inner + startGap
+                            drawLine(
+                                around,
+                                Offset(cx + cosA[s] * from, cy + sinA[s] * from),
+                                Offset(cx + cosA[s] * (from + len), cy + sinA[s] * (from + len)),
+                                spokeW, cap = StrokeCap.Round, alpha = a,
+                            )
+                            val p = motion.peak[i] * a
+                            if (p > 0.04f) {
+                                val at = from + p * room + spokeW
+                                drawCircle(tip, spokeW * 0.5f, Offset(cx + cosA[s] * at, cy + sinA[s] * at), alpha = a * 0.85f)
+                            }
+                        }
+                    }
+                }
+                VisualizerStyle.WAVE -> {
+                    val mid = size.height / 2
+                    val amp = mid - 3.dp.toPx()
+                    val k = n + 2
+                    val xs = FloatArray(k) { if (it == 0) 0f else if (it == k - 1) size.width else (it - 0.5f) * size.width / n }
+                    val rx = FloatArray(k) { xs[k - 1 - it] }
+                    val up = FloatArray(k)
+                    val down = FloatArray(k)
+                    val caps = FloatArray(k)
+                    val body = Path()
+                    val crest = Path()
+                    val trail = Path()
+                    val fill = Brush.horizontalGradient(listOf(low.copy(alpha = 0.55f), high.copy(alpha = 0.55f)))
+                    val edge = Brush.horizontalGradient(listOf(lerp(low, tip, 0.45f), lerp(high, tip, 0.45f)))
+                    val thick = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    val thin = Stroke(1.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    onDrawBehind {
+                        @Suppress("UNUSED_EXPRESSION") frame.intValue
+                        val a = alpha()
+                        if (a <= 0.01f) return@onDrawBehind
+                        up[0] = mid; up[k - 1] = mid; caps[0] = mid; caps[k - 1] = mid
+                        for (i in 0 until n) {
+                            up[i + 1] = mid - motion.level[i] * a * amp
+                            caps[i + 1] = mid - motion.peak[i] * a * amp
+                        }
+                        for (j in 0 until k) down[j] = 2 * mid - up[k - 1 - j]
+                        body.reset()
+                        body.smooth(xs, up, start = true)
+                        body.smooth(rx, down, start = false)
+                        body.close()
+                        crest.reset()
+                        crest.smooth(xs, up, start = true)
+                        trail.reset()
+                        trail.smooth(xs, caps, start = true)
+                        drawLine(low.copy(alpha = 0.2f), Offset(0f, mid), Offset(size.width, mid), 1.dp.toPx(), alpha = a)
+                        drawPath(body, fill, alpha = a)
+                        drawPath(trail, tip, alpha = a * 0.45f, style = thin)
+                        drawPath(crest, edge, alpha = a * 0.95f, style = thick)
+                    }
+                }
+            }
+        },
+    )
+}
+
+/** Positions from the middle outwards: middle, left of it, right of it, and so on. */
+private fun centreOutwards(n: Int): IntArray {
+    val out = IntArray(n)
+    val c = n / 2
+    var k = 0
+    out[k++] = c
+    var d = 1
+    while (k < n) {
+        if (c - d >= 0) out[k++] = c - d
+        if (k < n && c + d < n) out[k++] = c + d
+        d++
+    }
+    return out
+}
+
+/**
+ * Puts the heard bands ([src], bass first) into the places of the picture ([dst]) in the chosen
+ * [order]: by frequency (as heard, reversed, or mirrored with the bass in the middle) or by
+ * strength at this moment (the loudest in the middle, on the left or on the right).
+ */
+private fun arrange(src: FloatArray, dst: FloatArray, order: VisualizerOrder, sorted: FloatArray, fromCentre: IntArray) {
+    val n = src.size
+    when (order) {
+        VisualizerOrder.FREQUENCY -> src.copyInto(dst)
+        VisualizerOrder.REVERSED -> for (i in 0 until n) dst[i] = src[n - 1 - i]
+        VisualizerOrder.MIRROR -> {
+            val c = (n - 1) / 2f
+            for (i in 0 until n) dst[i] = src[(kotlin.math.abs(i - c) * 2).toInt().coerceIn(0, n - 1)]
+        }
+        else -> {
+            src.copyInto(sorted)
+            sorted.sort()
+            // sorted[n - 1 - k] is the k-th strongest
+            for (k in 0 until n) {
+                val v = sorted[n - 1 - k]
+                when (order) {
+                    VisualizerOrder.STRONG_LEFT -> dst[k] = v
+                    VisualizerOrder.STRONG_RIGHT -> dst[n - 1 - k] = v
+                    else -> dst[fromCentre[k]] = v
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A smooth line through the middles between neighbouring points, each point pulling it like a
+ * magnet; it starts at the first point ([start]: a new figure) and ends at the last.
+ */
+private fun Path.smooth(x: FloatArray, y: FloatArray, start: Boolean) {
+    val k = x.size
+    if (start) moveTo(x[0], y[0]) else lineTo(x[0], y[0])
+    var sx = (x[0] + x[1]) / 2
+    var sy = (y[0] + y[1]) / 2
+    lineTo(sx, sy)
+    for (i in 1 until k - 1) {
+        val ex = (x[i] + x[i + 1]) / 2
+        val ey = (y[i] + y[i + 1]) / 2
+        cubicTo(
+            sx + 2f / 3f * (x[i] - sx), sy + 2f / 3f * (y[i] - sy),
+            ex + 2f / 3f * (x[i] - ex), ey + 2f / 3f * (y[i] - ey),
+            ex, ey,
+        )
+        sx = ex
+        sy = ey
+    }
+    lineTo(x[k - 1], y[k - 1])
+}
+

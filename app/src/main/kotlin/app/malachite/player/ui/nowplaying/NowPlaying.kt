@@ -323,27 +323,10 @@ private fun NowPlayingContent(look: SongLook, st: PlayerUiState) {
                 // the lines of the song before stay where they were while they go
                 shown.lyrics?.let { l -> MiniLyrics(shown.track, l, st.speed, Modifier.fillMaxSize().flowing(), pos.of(shown.track.path)) { showLyrics = true } }
                     ?: Spacer(Modifier.fillMaxSize())
-            } else Visualizer(
-                shown.style,
-                settings.visualizerOrder,
-                // the words stand in the middle of all the room under the cover, a picture on the floor of its own place
+            } else OwnVisualizer(
+                shown.style, settings,
                 (if (gap != null) Modifier.standingIn(gap).padding(top = if (shown.style == app.malachite.player.data.VisualizerStyle.CIRCLE) 4.dp else 8.dp, bottom = if (shown.style == app.malachite.player.data.VisualizerStyle.CIRCLE) 4.dp else 0.dp) else Modifier).fillMaxSize(),
-                low = MaterialTheme.colorScheme.primary,
-                high = MaterialTheme.colorScheme.tertiary,
-                tip = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onSurface, 0.7f),
-                alpha = { barsShown },
-                react = settings.visualizerReact,
-                sensitivity = settings.visualizerSensitivity,
-                fall = settings.visualizerFall,
-                flare = settings.visualizerFlare,
-                flareStrength = settings.visualizerFlareStrength,
-                flareLook = FlareLook(
-                    settings.visualizerFlareColor, settings.visualizerFlareScale, settings.visualizerFlareShake, settings.visualizerFlareGlow,
-                    settings.shimmerVisualizer == app.malachite.player.data.ShimmerMode.HARMONY || settings.shimmerVisualizer == app.malachite.player.data.ShimmerMode.RAINBOW,
-                    rarity = settings.visualizerFlareRarity, fade = settings.visualizerFlareFade,
-                    shakeAmount = settings.visualizerShakeAmount, shakeSpeed = settings.visualizerShakeSpeed, glowAmount = settings.visualizerGlowAmount,
-                ),
-            )
+            ) { barsShown }
         }
     } } }
     // the cover, square or with the rays around it

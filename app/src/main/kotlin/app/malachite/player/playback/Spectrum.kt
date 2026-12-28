@@ -191,6 +191,7 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
     private var placeUs = 0L
 
     override fun flush(sampleRateHz: Int, channelCount: Int, encoding: Int) {
+        SpectrumOld.flush(sampleRateHz, channelCount, encoding)
         synchronized(this) {
             rate = sampleRateHz.coerceAtLeast(8000)
             channels = channelCount.coerceAtLeast(1)
@@ -213,10 +214,13 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
     /** Called by the audio output before it takes a buffer whose first sample is at [presentationUs]. */
     fun inputAt(presentationUs: Long) {
         inputUs = presentationUs
+        SpectrumOld.inputAt(presentationUs)
     }
 
     /** Called by the audio output with the place of the stream it plays now. */
     fun heard(positionUs: Long) {
+        SpectrumOld.speed = speed
+        SpectrumOld.heard(positionUs)
         val now = SystemClock.uptimeMillis()
         if (positionUs != heardUs) {
             heardUs = positionUs
@@ -226,6 +230,7 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
     }
 
     override fun handleBuffer(buffer: ByteBuffer) {
+        SpectrumOld.handleBuffer(buffer.duplicate())
         // the place of this buffer's first sample (taken even when nothing is shown, to stay in step)
         val start = inputUs
         if (start != Long.MIN_VALUE) {
@@ -424,14 +429,19 @@ object Spectrum : TeeAudioProcessor.AudioBufferSink {
      * wave shown before – what the trigger of a real oscilloscope is for: a note stands and breathes
      * instead of jumping to another place in every picture.
      */
+    /** 0: the wave with every spike of it, 1: averaged over each of its points (a setting of the oscilloscope). */
+    @Volatile var softWave = 1f
+
     private fun shape(wave: FloatArray) {
         val per = max(1, short / WAVE_POINTS)
         val count = min(slices.size, size / per)
         for (p in 0 until count) {
-            // the sample of the largest swing in each slice keeps the shape (peaks are not averaged away)
+            // the sample of the largest swing in each slice keeps the shape (peaks are not averaged away); for a
+            // smooth line they are: single samples of a busy song stood as thorns on it
             var v = 0f
-            for (i in p * per until (p + 1) * per) if (kotlin.math.abs(window[i]) > kotlin.math.abs(v)) v = window[i]
-            slices[p] = v
+            var sum = 0f
+            for (i in p * per until (p + 1) * per) { sum += window[i]; if (kotlin.math.abs(window[i]) > kotlin.math.abs(v)) v = window[i] }
+            slices[p] = v + (sum / per - v) * softWave
         }
         var start = 0
         var best = Float.NEGATIVE_INFINITY

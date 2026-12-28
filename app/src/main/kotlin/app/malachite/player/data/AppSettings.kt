@@ -207,6 +207,54 @@ enum class VisualizerReact(val title: String) {
     BEAT(tr("Ритм")),
 }
 
+/** How the visualizer moves and looks, to be tuned by hand (every value 0…1 unless said otherwise). */
+@kotlinx.serialization.Serializable
+data class VisualizerTune(
+    /** Single bars, each for itself … one smooth hill. */
+    val smooth: Float = 0.65f,
+    /** How sharply a bar jumps up. */
+    val rise: Float = 0.6f,
+    /** How much it swings after a jump. */
+    val spring: Float = 0.35f,
+    /** How much later the bars further from the strongest one follow. */
+    val lag: Float = 0.3f,
+    /** How much the whole picture rises and sinks as one. */
+    val breathe: Float = 0.3f,
+    val scopeSmooth: Float = 0.6f,
+    /** The whole piece of the wave … a quarter of it, drawn large. */
+    val scopeZoom: Float = 0f,
+    /** How quickly the line follows the sound. */
+    val scopeSpeed: Float = 0.55f,
+    /** 1: as high as the place. */
+    val scopeSize: Float = 0.9f,
+    /** dp */
+    val scopeWidth: Float = 2.5f,
+    val scopeGlow: Float = 0.5f,
+    val scopeFill: Float = 0.15f,
+    val scopeTrail: Float = 0.3f,
+    /** How much the line narrows towards its ends. */
+    val scopeEdges: Float = 0.5f,
+    val scopeMirror: Boolean = false,
+    /** Quiet songs are lifted to the full height. */
+    val scopeAuto: Boolean = true,
+) {
+    companion object {
+        /** Starting points for the bars and for the oscilloscope. */
+        val BARS = listOf(
+            tr("Живой") to VisualizerTune(),
+            tr("Резкий") to VisualizerTune(smooth = 0.3f, rise = 0.9f, spring = 0.15f, lag = 0.1f, breathe = 0.1f),
+            tr("Желе") to VisualizerTune(smooth = 0.8f, rise = 0.5f, spring = 1f, lag = 0.6f, breathe = 0.35f),
+            tr("Ровный холм") to VisualizerTune(smooth = 1f, rise = 0.49f, spring = 0f, lag = 0f, breathe = 0.48f),
+        )
+        val SCOPE = listOf(
+            tr("Гладкая волна") to VisualizerTune(),
+            tr("Неон") to VisualizerTune(scopeSmooth = 0.7f, scopeWidth = 3.5f, scopeGlow = 1f, scopeFill = 0f, scopeTrail = 0.8f, scopeEdges = 0.7f),
+            tr("Лента") to VisualizerTune(scopeSmooth = 0.75f, scopeZoom = 0.4f, scopeWidth = 1.5f, scopeFill = 0.6f, scopeTrail = 0f, scopeMirror = true, scopeEdges = 1f),
+            tr("С шипами") to VisualizerTune(scopeSmooth = 0f, scopeWidth = 2f, scopeGlow = 0.5f, scopeFill = 0f, scopeTrail = 0f, scopeEdges = 0f, scopeSize = 1f),
+        )
+    }
+}
+
 /** In which order the bands stand in the visualizer; [round]: what that is in a look that goes round (each half of it from the top down). */
 enum class VisualizerOrder(val title: String, val round: String) {
     FREQUENCY(tr("Басы слева, высокие справа"), tr("Басы сверху, высокие снизу")),
@@ -525,6 +573,9 @@ data class AppSettings(
     /** How long the visualizer takes to appear when the music starts and to go when it stops (ms). */
     val visualizerFadeMs: Int = 900,
     val visualizerReact: VisualizerReact = VisualizerReact.BALANCED,
+    /** The visualizer as it was until the end of December 2026: its own ear and its own movement. */
+    val visualizerOld: Boolean = false,
+    val visualizerTune: VisualizerTune = VisualizerTune(),
     /** How high the bars go for the same sound (1: as measured). */
     val visualizerSensitivity: Float = 1f,
     /** How fast the bars fall back (1: like a dropped thing; less: slower, more: faster). */

@@ -708,7 +708,7 @@ fun SettingsPlaybackScreen() {
             ) { v -> up { it.copy(crossfadeSec = v.toInt()) } }
             Hint(tr("Конец песни затихает, а следующая в это время набирает громкость. Работает для песен на телефоне; онлайн-песни и «Повтор одной» сменяются как обычно."))
         }
-        VisualizerGroup(s) { change -> up(change) }
+        VisualizerEntry(s) { change -> up(change) }
         DislikedGroup()
         Group(tr("Прочее")) {
             SwitchRow(tr("Пропускать тишину"), s.skipSilence) { v -> g.player.setSkipSilence(v) }

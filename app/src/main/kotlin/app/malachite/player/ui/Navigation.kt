@@ -31,6 +31,7 @@ sealed interface Screen {
     data object SettingsLibrary : Screen
     data object SettingsLyrics : Screen
     data object SettingsPlayback : Screen
+    data object SettingsVisualizer : Screen
     data object SettingsWidgets : Screen
     data object SettingsBackup : Screen
     data object Equalizer : Screen

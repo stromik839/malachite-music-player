@@ -158,6 +158,7 @@ class LibraryRepository(private val context: Context, private val settings: Sett
         st.saveIndex(list)
         publish(list)
         tellNew(base.mapTo(HashSet()) { it.path }, list, notNew)
+        SongAhead.forget(null)
         _data.value = st.loadLibrary()
         _playlists.value = st.listPlaylists()
         _scan.value = ScanState(false, list.size, list.size, "")
@@ -572,6 +573,7 @@ class LibraryRepository(private val context: Context, private val settings: Sett
 
     fun reloadData() {
         val st = store ?: return
+        SongAhead.forget(null)
         _data.value = st.loadLibrary()
         _playlists.value = st.listPlaylists()
     }

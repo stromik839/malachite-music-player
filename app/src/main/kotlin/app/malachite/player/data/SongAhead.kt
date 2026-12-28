@@ -48,9 +48,9 @@ object SongAhead {
         return made
     }
 
-    /** The words of [path] were saved anew or deleted. */
-    fun forget(path: String) {
-        synchronized(kept) { kept.remove(path) }
+    /** The words of [path] – null: of any song, by healing or from a backup – were saved anew or deleted. */
+    fun forget(path: String?) {
+        synchronized(kept) { if (path == null) kept.clear() else kept.remove(path) }
         revision++
     }
 

@@ -201,10 +201,11 @@ object LastLook {
 @Composable
 fun rememberGlidingColor(color: Color, animate: Boolean): State<Color> {
     val glide = remember { Animatable(color) }
+    val seen = app.malachite.player.ui.components.LocalSeen.current
     LaunchedEffect(color, animate) {
         // (it is there already the first time: no half a second of frames for nothing)
         if (glide.value == color && !glide.isRunning) return@LaunchedEffect
-        if (animate) glide.animateTo(color, tween(450, easing = FastOutSlowInEasing)) else glide.snapTo(color)
+        if (animate && seen()) glide.animateTo(color, tween(450, easing = FastOutSlowInEasing)) else glide.snapTo(color)
     }
     return glide.asState()
 }

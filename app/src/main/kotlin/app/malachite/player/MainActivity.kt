@@ -96,7 +96,8 @@ class MainActivity : ComponentActivity() {
                 ),
                 covered = nav.covered,
             )
-            MalachiteTheme(settings, coverColours) {
+            // (the page under the song screen changes its colours out of sight)
+            CompositionLocalProvider(app.malachite.player.ui.components.LocalSeen provides remember(nav) { { !nav.unseen } }) { MalachiteTheme(settings, coverColours) {
                 // the window behind the app (seen during transitions, behind the keyboard) follows the theme too
                 val windowBg = MaterialTheme.colorScheme.background.toArgb()
                 // dark icons of the status / navigation bar on a light theme and the other way round
@@ -146,7 +147,7 @@ class MainActivity : ComponentActivity() {
                     }
                     }
                 }
-            }
+            } }
         }
     }
 

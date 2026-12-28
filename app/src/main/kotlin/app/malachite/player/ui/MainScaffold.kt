@@ -330,7 +330,7 @@ fun MainScaffold() {
             if (!playing) { delay(REST_MS); resting = true }
         }
     }
-    androidx.compose.runtime.SideEffect { nav.covered = covered && wanted && !resting }
+    androidx.compose.runtime.SideEffect { nav.covered = covered && wanted && !resting; nav.unseen = covered }
     // nor is it there for the phone's accessibility services: while one is on, Compose builds a copy of
     // the whole screen's structure after every change, and the lists under the song screen were half of it
     val hideWhenCovered = Modifier.drawWithContent { if (!covered) drawContent() }
@@ -383,7 +383,7 @@ fun MainScaffold() {
         enter = if (settings.animations) slideInVertically { it } else androidx.compose.animation.EnterTransition.None,
         exit = if (settings.animations) slideOutVertically { it } else androidx.compose.animation.ExitTransition.None,
     ) {
-        NowPlayingScreen()
+        androidx.compose.runtime.CompositionLocalProvider(app.malachite.player.ui.components.LocalSeen provides ALWAYS) { NowPlayingScreen() }
     }
     // above the song screen too: what was said from it ("best moment marked"…) used to stay hidden under it
     Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -598,6 +598,8 @@ private fun MiniPlayer(style: PartStyle, frost: Bitmap?, animate: Boolean, heigh
         }
     }
 }
+
+private val ALWAYS = { true }
 
 /** How many frames the page under the song screen has to go on to the song playing now before that one slides away. */
 private const val CATCH_UP_FRAMES = 2

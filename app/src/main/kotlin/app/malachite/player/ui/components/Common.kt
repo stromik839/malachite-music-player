@@ -167,7 +167,7 @@ fun rememberFrost(track: TrackInfo?, waiting: Boolean = false): Bitmap? {
 fun FrostLayer(frost: Bitmap?, opacity: Float, animate: Boolean, modifier: Modifier = Modifier.fillMaxSize()) {
     androidx.compose.animation.Crossfade(
         frost,
-        animationSpec = if (animate) androidx.compose.animation.core.tween(450) else androidx.compose.animation.core.snap(),
+        animationSpec = if (animate && inSight()) androidx.compose.animation.core.tween(450) else androidx.compose.animation.core.snap(),
         label = "frost",
     ) { f ->
         // the picture drawn at [opacity] itself: a see-through layer the size of the window was

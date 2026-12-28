@@ -498,7 +498,7 @@ private class OffUi(svc: StandService, private val host: StandActivity?, private
             val scheme = app.malachite.player.ui.theme.rememberSettledScheme(
                 app.malachite.player.ui.theme.rememberCoverScheme(playing, settings.shade(true), settings.coverColorsEverywhere), covered = nav.covered,
             )
-            MalachiteTheme(settings, scheme) {
+            CompositionLocalProvider(app.malachite.player.ui.components.LocalSeen provides remember { { !nav.unseen } }) { MalachiteTheme(settings, scheme) {
                 CompositionLocalProvider(
                     LocalNavigator provides nav, LocalOnBackPressedDispatcherOwner provides svc, LocalActivityResultRegistryOwner provides svc,
                 ) {
@@ -506,7 +506,7 @@ private class OffUi(svc: StandService, private val host: StandActivity?, private
                         Box(Modifier.fillMaxSize()) { MainScaffold() }
                     }
                 }
-            }
+            } }
         }
     }
 

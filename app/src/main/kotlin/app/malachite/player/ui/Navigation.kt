@@ -84,6 +84,9 @@ class Navigator(firstTab: Tab) {
 
     /** The song screen lies over the whole window and stands still: nobody sees the pages under it. */
     var covered by mutableStateOf(false)
+
+    /** Nothing of the pages under the song screen is drawn now (they may be going on to its song, see [covered]). */
+    var unseen by mutableStateOf(false)
     var dialog by mutableStateOf<DialogRequest?>(null)
     var snackbar by mutableStateOf<String?>(null)
 

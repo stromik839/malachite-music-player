@@ -105,6 +105,16 @@ import kotlinx.coroutines.launch
  */
 val LocalMotion = staticCompositionLocalOf { true }
 
+/**
+ * Whether this place is in sight now – asked when something is about to move. The page under the song screen goes on
+ * to another song just before that one slides away: what changes there out of sight has nothing to show and is ready at once.
+ */
+val LocalSeen = staticCompositionLocalOf<() -> Boolean> { { true } }
+
+/** The same, asked while composing (nothing is composed again when it changes). */
+@Composable
+fun inSight(): Boolean { val seen = LocalSeen.current; return androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { seen() } }
+
 private const val QUICK = 150
 private const val USUAL = 240
 
@@ -371,7 +381,7 @@ fun <T> Instead(
     val all = remember { mutableStateListOf(There(now, state, true)) }
     val before = remember { arrayOf(now) }
     if (before[0] != now) {
-        val how = if (motion) move(before[0], now) else Movement(EnterTransition.None, ExitTransition.None)
+        val how = if (motion && inSight()) move(before[0], now) else Movement(EnterTransition.None, ExitTransition.None)
         before[0] = now
         all.forEach { if (it.on.targetState) { it.leave = how.leave; it.on.targetState = false } }
         // back to what is still leaving: it turns round where it is
